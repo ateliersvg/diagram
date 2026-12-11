@@ -78,4 +78,27 @@ final class VennLayoutEngineTest extends TestCase
         $this->assertGreaterThan(3, \count($texts));
         $this->assertNotEmpty(array_filter($texts, static fn (TextNode $node): bool => str_contains($node->text, 'Shared') || str_contains($node->text, 'capability')));
     }
+
+    public function testTargetCanvasPlacesTheThirdSetCentredBelowTheFirstTwo(): void
+    {
+        $diagram = (new VennDiagramBuilder())
+            ->set('Alpha')
+            ->set('Beta')
+            ->set('Gamma')
+            ->regionLabel('ABC', 'Core')
+            ->targetSize(300, 300)
+            ->build();
+
+        $scene = (new VennLayoutEngine())->layout($diagram, Theme::default());
+
+        $circles = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof CircleNode));
+        $this->assertCount(3, $circles);
+        [$a, $b, $c] = $circles;
+        \assert($a instanceof CircleNode && $b instanceof CircleNode && $c instanceof CircleNode);
+        $this->assertSame($a->cy, $b->cy);
+        $this->assertEqualsWithDelta(150.0, $c->cx, 1e-9);
+        $this->assertEqualsWithDelta(150.0, ($a->cx + $b->cx) / 2.0, 1e-9);
+        $this->assertGreaterThan($a->cy, $c->cy);
+        $this->assertNotEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'Core' === $node->text));
+    }
 }

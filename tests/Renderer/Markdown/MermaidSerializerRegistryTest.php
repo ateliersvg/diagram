@@ -8,6 +8,7 @@ use Atelier\Diagram\Architecture\ArchitectureDiagram;
 use Atelier\Diagram\Block\BlockDiagram;
 use Atelier\Diagram\C4\C4Diagram;
 use Atelier\Diagram\ClassDiagram\ClassDiagram;
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Flow\Flowchart;
@@ -29,6 +30,17 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(MermaidSerializer::class)]
 final class MermaidSerializerRegistryTest extends TestCase
 {
+    public function testRegistryDispatchesToTheSerializerOfTheModelClass(): void
+    {
+        $registry = new MermaidSerializerRegistry([
+            new MermaidSerializer(StateDiagram::class, static fn (StateDiagram $_diagram): string => 'state output'),
+            new MermaidSerializer(GitGraph::class, static fn (GitGraph $_diagram): string => 'git output'),
+        ]);
+
+        $this->assertSame([StateDiagram::class, GitGraph::class], $registry->modelClasses());
+        $this->assertSame('git output', $registry->serialize(Diagram::git()->commit()->build()));
+    }
+
     public function testDefaultRegistryIsCached(): void
     {
         $this->assertSame(MermaidSerializerRegistry::default(), MermaidSerializerRegistry::default());

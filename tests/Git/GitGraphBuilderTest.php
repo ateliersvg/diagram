@@ -218,6 +218,18 @@ final class GitGraphBuilderTest extends TestCase
         }
     }
 
+    public function testCherryPickRejectsABranchWithoutCommits(): void
+    {
+        $this->expectException(InvalidDiagramException::class);
+        $this->expectExceptionMessage('Cannot cherry-pick onto branch "main": it has no commits.');
+
+        (new GitGraphBuilder())
+            ->branch('feature')
+            ->commit('fix')
+            ->checkout('main')
+            ->cherryPick('fix');
+    }
+
     public function testMergeRejectsAnIdAlreadyTaken(): void
     {
         $this->expectException(InvalidDiagramException::class);

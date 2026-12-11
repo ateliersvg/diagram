@@ -55,6 +55,16 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
     private const string MESSAGE = 'sequence.message';
     private const string NOTE = 'sequence.note';
 
+    /**
+     * The block kind each branch keyword continues; the BRANCH rule matches
+     * these keywords only.
+     */
+    private const array BRANCH_BLOCKS = [
+        'else' => SequenceBlockKind::Alt->value,
+        'and' => SequenceBlockKind::Par->value,
+        'option' => SequenceBlockKind::Critical->value,
+    ];
+
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): SequenceDiagram
     {
         $builder = new SequenceDiagramBuilder();
@@ -199,12 +209,7 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
 
     private function branchFrame(BlockScanner $blocks, Line $line, string $branch): BlockFrame
     {
-        $expected = match ($branch) {
-            'else' => SequenceBlockKind::Alt->value,
-            'and' => SequenceBlockKind::Par->value,
-            'option' => SequenceBlockKind::Critical->value,
-            default => throw ParseErrors::syntax($line, \sprintf('Unsupported sequence branch "%s"', $branch), ParserDiagnosticCode::UnsupportedBranch),
-        };
+        $expected = self::BRANCH_BLOCKS[$branch];
 
         try {
             return $blocks->assertCurrentKind($line, 'sequence', $expected);

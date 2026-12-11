@@ -12,6 +12,8 @@ use Atelier\Diagram\Block\BlockRelationship;
 use Atelier\Diagram\Layout\Block\BlockLayoutEngine;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
+use Atelier\Diagram\Scene\LineNode;
+use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
@@ -68,6 +70,21 @@ final class BlockLayoutEngineTest extends TestCase
         $this->assertStringContainsString('LayoutSolver', $svg);
         $this->assertStringContainsString('Primitives', $svg);
         $this->assertStringContainsString('solves', $svg);
+    }
+
+    public function testAnUnlabelledRelationshipDrawsOnlyItsArrow(): void
+    {
+        $diagram = (new BlockDiagramBuilder())
+            ->block('Solver', 'LayoutSolver')
+            ->block('Grid', 'Grid')
+            ->relationship('Solver', 'Grid')
+            ->build();
+
+        $scene = (new BlockLayoutEngine())->layout($diagram, Theme::default());
+        $texts = array_map(static fn (TextNode $node): string => $node->text, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode)));
+
+        $this->assertSame(['LayoutSolver', 'Solver', 'Grid', 'Grid'], $texts);
+        $this->assertNotEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode || $node instanceof PathNode));
     }
 
     public function testRootBlockIsCentredBetweenItsFirstRowTargets(): void

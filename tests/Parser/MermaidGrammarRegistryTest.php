@@ -9,6 +9,7 @@ use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Model\DiagramModel;
 use Atelier\Diagram\Parser\MermaidDiagramParserInterface;
 use Atelier\Diagram\Parser\MermaidGrammar;
+use Atelier\Diagram\Parser\MermaidGrammarMatch;
 use Atelier\Diagram\Parser\MermaidGrammarRegistry;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
@@ -16,6 +17,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(MermaidGrammarRegistry::class)]
+#[CoversClass(MermaidGrammarMatch::class)]
 final class MermaidGrammarRegistryTest extends TestCase
 {
     public function testDefaultHeadersAreUniqueAndComplete(): void
@@ -102,6 +104,16 @@ final class MermaidGrammarRegistryTest extends TestCase
         ]);
 
         $this->assertSame('"solo"', $registry->expectedHeaders());
+    }
+
+    public function testExpectedHeadersJoinTheLastHeaderWithOr(): void
+    {
+        $registry = new MermaidGrammarRegistry([
+            new MermaidGrammar('first', ['demo-v2', 'demo'], $this->stubParser()),
+            new MermaidGrammar('second', ['other'], $this->stubParser()),
+        ]);
+
+        $this->assertSame('"demo-v2", "demo" or "other"', $registry->expectedHeaders());
     }
 
     public function testDuplicateHeaderIsRejectedAtConstructionTime(): void

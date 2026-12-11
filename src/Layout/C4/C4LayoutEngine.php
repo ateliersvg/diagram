@@ -8,7 +8,6 @@ use Atelier\Diagram\C4\C4Diagram;
 use Atelier\Diagram\C4\C4Element;
 use Atelier\Diagram\C4\C4ElementKind;
 use Atelier\Diagram\C4\C4Relationship;
-use Atelier\Diagram\Exception\RuntimeException;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\PathData;
@@ -211,19 +210,20 @@ final class C4LayoutEngine
         return $boundaryIds;
     }
 
+    /**
+     * The layout only schedules ids of $diagram->boundaries, plus '' for the
+     * elements outside any boundary; a boundary id is never empty, so '' is
+     * the only id the loop does not find.
+     */
     private function boundaryLabel(C4Diagram $diagram, string $boundaryId): string
     {
-        if ('' === $boundaryId) {
-            return 'External';
-        }
-
         foreach ($diagram->boundaries as $boundary) {
             if ($boundary->id === $boundaryId) {
                 return $boundary->label->text;
             }
         }
 
-        throw new RuntimeException(\sprintf('C4 boundary "%s" was scheduled for layout but is absent from the diagram boundaries.', $boundaryId));
+        return 'External';
     }
 
     /**

@@ -51,13 +51,10 @@ final readonly class MermaidSerializerRegistry
 
     public static function default(): self
     {
+        /** @var self|null $default */
         static $default = null;
 
-        if (!$default instanceof self) {
-            $default = self::buildDefault();
-        }
-
-        return $default;
+        return $default ??= self::buildDefault();
     }
 
     private static function buildDefault(): self

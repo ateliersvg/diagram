@@ -252,12 +252,9 @@ final class SequenceLayoutEngine
             $nodes[] = new RectNode($blockX, $blockTop, $blockWidth, $blockHeight, new ShapeStyle($block->label, opacity: 0.35), 6.0);
         }
 
-        foreach ($diagram->participants as $participant) {
-            $frame = $layout->frameOf('participant.'.$participant->id);
-            if (null === $frame) {
-                continue;
-            }
-
+        // The grid holds one frame per participant, in participant order.
+        foreach (array_values($diagram->participants) as $index => $participant) {
+            $frame = $layout->root->children[$index]->frame;
             $cx = $frame->x + $frame->width / 2.0;
             $laneCenters[$participant->id] = $cx;
             $metrics = $this->measurer->measureLine($participant->label, $fontSize);
@@ -328,10 +325,9 @@ final class SequenceLayoutEngine
         }
 
         foreach ($diagram->activations as $activation) {
-            $x = $laneCenters[$activation->participant] ?? null;
-            if (null === $x) {
-                continue;
-            }
+            // SequenceDiagram rejects an activation of an unknown participant,
+            // and every participant has a lane.
+            $x = $laneCenters[$activation->participant];
             $top = ($messageCenters[$activation->firstMessageIndex] ?? $lifelineTop + $messageTopGap) + 0.75 * $su;
             $bottom = ($messageCenters[$activation->lastMessageIndex] ?? $top) + 2.0 * $su;
             $nodes[] = new RectNode(

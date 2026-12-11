@@ -99,6 +99,30 @@ final class JourneyLayoutEngineTest extends TestCase
         }
     }
 
+    public function testScoreWashFallsBackToTheNodeFillWhenTheAccentIsNotSixDigitHex(): void
+    {
+        $diagram = (new JourneyDiagramBuilder())
+            ->section('Browse')
+            ->task('Open product page', 5, ['Customer'])
+            ->build();
+
+        $scene = (new JourneyLayoutEngine())->layout($diagram, new Theme(
+            backgroundColor: '#ffffff',
+            nodeFillColor: '#f8fafc',
+            nodeStrokeColor: '#334155',
+            textColor: '#1e293b',
+            mutedTextColor: '#64748b',
+            accentColors: ['rebeccapurple'],
+            fontFamily: 'Helvetica, Arial, sans-serif',
+            fontSize: 14.0,
+            spacingUnit: 8.0,
+        ));
+
+        $cards = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 'rebeccapurple' === $node->style->stroke));
+        $this->assertCount(1, $cards);
+        $this->assertSame('#f8fafc', $cards[0]->style->fill);
+    }
+
     public function testMixFallsBackWhenNodeFillIsNotSixDigitHex(): void
     {
         $diagram = (new JourneyDiagramBuilder())

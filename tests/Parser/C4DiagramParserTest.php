@@ -167,6 +167,17 @@ final class C4DiagramParserTest extends TestCase
         }
     }
 
+    public function testRejectsAnArgumentListOfOnlyBlanks(): void
+    {
+        try {
+            (new C4DiagramParser())->parse("C4Context\nPerson( )\n");
+            $this->fail('Expected a ParseException.');
+        } catch (ParseException $exception) {
+            $this->assertSame('Invalid C4 element argument count at line 2: "Person( )"', $exception->getMessage());
+            $this->assertSame('parser.syntax_error', $exception->getDiagnostic()->code);
+        }
+    }
+
     public function testRejectsUnclosedBoundary(): void
     {
         try {

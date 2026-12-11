@@ -128,6 +128,30 @@ final class LineParserRunnerTest extends TestCase
         }
     }
 
+    public function testWrapsStatementBuilderErrorsAtStatementLineAfterAProvidedHeader(): void
+    {
+        try {
+            LineParserRunner::exact(['demo'], '"demo"')->parseWithHeader(
+                "demo\nvalid\ninvalid\n",
+                new RunnerTestBuilder(),
+                static function (RunnerTestBuilder $builder, Line $line): void {
+                    if ('invalid' === $line->content) {
+                        throw new InvalidArgumentException('Bad statement.');
+                    }
+
+                    $builder->add($line->number, $line->content);
+                },
+                static fn (RunnerTestBuilder $builder): RunnerTestModel => $builder->build(),
+                new HeaderMatch(new Line(1, 'demo'), 5),
+            );
+            $this->fail('Expected a ParseException.');
+        } catch (ParseException $exception) {
+            $this->assertSame('Bad statement at line 3: "invalid"', $exception->getMessage());
+            $this->assertSame('parser.semantic_error', $exception->getDiagnostic()->code);
+            $this->assertSame(3, $exception->getDiagnostic()->lineNumber());
+        }
+    }
+
     public function testWrapsBuildErrorsAtHeaderLine(): void
     {
         try {

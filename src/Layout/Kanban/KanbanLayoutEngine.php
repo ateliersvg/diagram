@@ -22,7 +22,6 @@ use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextLayout;
 use Atelier\Layout\Text\TextMeasurerInterface;
-use Atelier\Layout\Track\PlacedTrack;
 use Atelier\Layout\Track\TrackGroup;
 use Atelier\Layout\Value\Dimension;
 
@@ -90,11 +89,11 @@ final class KanbanLayoutEngine
         }
 
         $laneLayout = $this->laneLayout($diagram, $margin, $top, $width - 2.0 * $margin, $height - $top - $margin, $columnWidth, $columnGap, $headerHeight);
-        foreach ($diagram->columns as $columnIndex => $column) {
-            $lane = $laneLayout->track($column->id);
-            if (!$lane instanceof PlacedTrack) {
-                continue;
-            }
+        foreach (array_values($diagram->columns) as $columnIndex => $column) {
+            // laneLayout() adds one track per column, in column order, and
+            // place() keeps that order. Looking the lane up by position rather
+            // than by id keeps columns that share an id in their own lanes.
+            $lane = $laneLayout->tracks[$columnIndex];
             $accent = $theme->accentColors[$columnIndex % \count($theme->accentColors)];
             $nodes[] = new RectNode($lane->frame->x, $lane->frame->y, $lane->frame->width, $lane->frame->height, $columnStyle, 7.0);
             $nodes[] = new RectNode($lane->headerFrame->x, $lane->headerFrame->y, $lane->headerFrame->width, $lane->headerFrame->height, new ShapeStyle($accent, null, opacity: 0.16), 7.0);

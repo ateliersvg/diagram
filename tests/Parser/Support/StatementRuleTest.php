@@ -31,6 +31,20 @@ final class StatementRuleTest extends TestCase
         $this->assertNull($match->optional(2));
     }
 
+    public function testDoesNotMatchAnotherStatement(): void
+    {
+        $this->assertNull(StatementRule::regex('title', '/^title\s+(.+)$/')->match(new Line(3, 'section Build')));
+    }
+
+    public function testOptionalAndCapturesReturnTheCapturedGroups(): void
+    {
+        $match = StatementRule::regex('title', '/^title\s+(.+)$/')->match(new Line(3, 'title Checkout'));
+        self::assertNotNull($match);
+
+        $this->assertSame('Checkout', $match->optional(1));
+        $this->assertSame(['title Checkout', 'Checkout'], $match->captures());
+    }
+
     public function testStatementMatcherCanMatchNamedRule(): void
     {
         $matcher = new StatementMatcher(new Line(4, 'section Build'));
@@ -99,5 +113,19 @@ final class StatementRuleTest extends TestCase
         $this->expectExceptionMessage('Statement rule "test.catalog.conflict" is already registered with a different pattern.');
 
         StatementRules::get('test.catalog.conflict', '/^section\s+(.+)$/');
+    }
+
+    public function testStatementRulesConstructorIsPrivateStaticOnlyHelper(): void
+    {
+        $class = new \ReflectionClass(StatementRules::class);
+        $constructor = $class->getConstructor();
+
+        $this->assertNotNull($constructor);
+        $this->assertTrue($constructor->isPrivate());
+
+        // Invoke the guarded constructor body to confirm it is inert.
+        $instance = $class->newInstanceWithoutConstructor();
+        $constructor->invoke($instance);
+        $this->assertInstanceOf(StatementRules::class, $instance);
     }
 }

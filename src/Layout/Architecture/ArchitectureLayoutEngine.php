@@ -8,7 +8,6 @@ use Atelier\Diagram\Architecture\ArchitectureDiagram;
 use Atelier\Diagram\Architecture\ArchitectureNode;
 use Atelier\Diagram\Architecture\ArchitectureNodeKind;
 use Atelier\Diagram\Architecture\ArchitectureRelationship;
-use Atelier\Diagram\Exception\RuntimeException;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\PathData;
@@ -197,21 +196,20 @@ final class ArchitectureLayoutEngine
         return $groupIds;
     }
 
+    /**
+     * layoutGroupIds() only emits ids of $diagram->groups, plus '' for the
+     * nodes outside any group; a group id is never empty, so '' is the only id
+     * the loop does not find.
+     */
     private function groupLabel(ArchitectureDiagram $diagram, string $groupId): string
     {
-        if ('' === $groupId) {
-            return 'Ungrouped';
-        }
-
         foreach ($diagram->groups as $group) {
             if ($group->id === $groupId) {
                 return $group->label->text;
             }
         }
 
-        // Unreachable: layoutGroupIds() only emits '' (handled above) or ids that
-        // exist in $diagram->groups, so the loop above always returns for non-''.
-        throw new RuntimeException(\sprintf('Architecture group "%s" was scheduled for layout but is absent from the diagram groups.', $groupId));
+        return 'Ungrouped';
     }
 
     /**

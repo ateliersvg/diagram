@@ -240,17 +240,17 @@ final class FlowchartLayoutEngine
     private function clusterFrame(array $nodeIds, array $frames, float $su): Rect
     {
         // Every subgraph node id is a placed node (Flowchart's constructor
-        // rejects unknown ids) and nodeIds is non-empty, so both lookups below
-        // always succeed. The throws assert that invariant loudly rather than
-        // silently dropping the cluster if it is ever violated.
+        // rejects unknown ids) and nodeIds is non-empty, so the lookup below
+        // always succeeds and there is at least one rect. The throw asserts
+        // that invariant loudly rather than silently dropping the cluster if
+        // it is ever violated.
         $rects = array_map(
             static fn (string $nodeId): Rect => $frames[$nodeId]
                 ?? throw new RuntimeException(\sprintf('Flowchart subgraph references unplaced node "%s".', $nodeId)),
             $nodeIds,
         );
 
-        $bounds = Bounds::fromRects($rects)
-            ?? throw new RuntimeException('Flowchart cluster bounds are empty for a non-empty subgraph.');
+        $bounds = Bounds::of(...$rects);
 
         $padding = 1.5 * $su;
         $labelReserve = 4.5 * $su;

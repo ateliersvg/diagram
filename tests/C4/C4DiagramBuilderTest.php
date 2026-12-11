@@ -23,6 +23,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(C4Relationship::class)]
 #[CoversClass(C4ElementKind::class)]
 #[CoversClass(C4View::class)]
+#[CoversClass(Label::class)]
 final class C4DiagramBuilderTest extends TestCase
 {
     public function testBuildsBoundariesElementsAndRelationshipsInOrder(): void
@@ -117,6 +118,17 @@ final class C4DiagramBuilderTest extends TestCase
         (new C4DiagramBuilder())
             ->container('api')
             ->container('api');
+    }
+
+    public function testRejectsDuplicateBoundaries(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Duplicate C4 boundary id "shop"');
+
+        (new C4DiagramBuilder())
+            ->boundary('shop')
+            ->endBoundary()
+            ->boundary('shop');
     }
 
     public function testRejectsUnknownRelationshipEndpoint(): void

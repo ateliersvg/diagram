@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Layout\Kanban;
 
+use Atelier\Diagram\Kanban\KanbanColumn;
+use Atelier\Diagram\Kanban\KanbanDiagram;
 use Atelier\Diagram\Kanban\KanbanDiagramBuilder;
 use Atelier\Diagram\Layout\Kanban\KanbanLayoutEngine;
 use Atelier\Diagram\Scene\RectNode;
@@ -34,6 +36,25 @@ final class KanbanLayoutEngineTest extends TestCase
         $this->assertNotEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'REQ-1' === $node->text));
     }
 
+    public function testColumnsSharingAnIdEachGetTheirOwnLane(): void
+    {
+        $diagram = new KanbanDiagram([
+            new KanbanColumn('lane', 'Todo'),
+            new KanbanColumn('lane', 'Done'),
+        ]);
+
+        $scene = (new KanbanLayoutEngine())->layout($diagram, Theme::default());
+
+        $headers = [];
+        foreach ($scene->nodes as $node) {
+            if ($node instanceof TextNode && \in_array($node->text, ['Todo', 'Done'], true)) {
+                $headers[$node->text] = $node->x;
+            }
+        }
+        $this->assertCount(2, $headers);
+        $this->assertGreaterThan($headers['Todo'], $headers['Done']);
+    }
+
     public function testCardsHaveNoEdgeStrip(): void
     {
         $diagram = (new KanbanDiagramBuilder())
@@ -61,5 +82,19 @@ final class KanbanLayoutEngineTest extends TestCase
         );
 
         $this->assertGreaterThanOrEqual(2, \count($labelLines));
+    }
+
+    public function testColumnsKeyedOtherwiseThanByPositionKeepTheirLanes(): void
+    {
+        $diagram = new KanbanDiagram([1 => new KanbanColumn('todo', 'Todo'), 2 => new KanbanColumn('done', 'Done')]);
+
+        $headers = [];
+        foreach ((new KanbanLayoutEngine())->layout($diagram, Theme::default())->nodes as $node) {
+            if ($node instanceof TextNode && \in_array($node->text, ['Todo', 'Done'], true)) {
+                $headers[$node->text] = $node->x;
+            }
+        }
+        $this->assertCount(2, $headers);
+        $this->assertGreaterThan($headers['Todo'], $headers['Done']);
     }
 }

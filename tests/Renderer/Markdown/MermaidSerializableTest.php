@@ -13,6 +13,20 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(MermaidSerializable::class)]
 final class MermaidSerializableTest extends TestCase
 {
+    public function testConstructorIsPrivateStaticOnlyHelper(): void
+    {
+        $class = new \ReflectionClass(MermaidSerializable::class);
+        $constructor = $class->getConstructor();
+
+        $this->assertNotNull($constructor);
+        $this->assertTrue($constructor->isPrivate());
+
+        // Invoke the guarded constructor body to confirm it is inert.
+        $instance = $class->newInstanceWithoutConstructor();
+        $constructor->invoke($instance);
+        $this->assertInstanceOf(MermaidSerializable::class, $instance);
+    }
+
     public function testStrictIdRejectsUnsupportedIdentifier(): void
     {
         $this->expectException(InvalidArgumentException::class);

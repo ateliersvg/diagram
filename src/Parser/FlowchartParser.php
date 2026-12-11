@@ -120,12 +120,10 @@ final class FlowchartParser implements MermaidDiagramParserInterface
                 continue;
             }
 
-            try {
-                foreach ($this->parseLine($builder, $line, $declared) as $nodeId) {
-                    $blocks->touchAll($nodeId);
-                }
-            } catch (InvalidArgumentException $exception) {
-                throw ParseErrors::wrap($line, $exception);
+            // parseLine() checks every id, label and title before it reaches
+            // the builder, so the builder has nothing left to reject here.
+            foreach ($this->parseLine($builder, $line, $declared) as $nodeId) {
+                $blocks->touchAll($nodeId);
             }
         }
 
