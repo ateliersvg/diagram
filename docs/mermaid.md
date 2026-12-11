@@ -1,7 +1,7 @@
 ---
 order: 50
 title: Mermaid
-description: Parse and emit canonical Mermaid for eighteen diagram grammars. Each supported subset is small, exactly specified, and symmetric.
+description: Parse and emit canonical Mermaid for sixteen diagram types. Each supported subset is small, exactly specified, and symmetric.
 ---
 # Mermaid Support
 
@@ -52,7 +52,7 @@ Mermaid settings other than the theme (`themeVariables`, `look`, `flowchart`, a 
 
 ## Lenient mode
 
-Mermaid sources often carry presentation statements: classes, inline styles, click handlers. A strict parse rejects the ones it cannot draw, like any statement outside the grammar. A lenient parse drops them and renders the rest:
+Mermaid sources often carry presentation statements: classes, inline styles, click handlers. A strict parse rejects the ones it cannot draw, like any statement outside the grammar. `strict: false` drops the presentation statements listed in the table below, such as `click` or a style statement with a property outside the supported set (the whole statement, not the one property), and `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()`; the styles a grammar reads are drawn in both modes. A grammar missing from the table drops nothing:
 
 ```php
 $diagram = Diagram::fromMermaid($source, strict: false);
@@ -71,6 +71,7 @@ foreach ($result->getWarnings() as $warning) {
 | `block-beta`, `block` | a `classDef`, `class` or `style` that a strict parse rejects |
 | `classDiagram` | `click`, `link`, `callback`, a `classDef`, `cssClass` or `style` that a strict parse rejects, and the `:::name` of a statement it rejects |
 | `sequenceDiagram` | `link`, `links`, `properties` |
+| `mindmap` | `::icon()` and `:::class` lines |
 | `C4Context`, `C4Container`, `C4Component` | `Update*()` macros |
 
 Only presentation is dropped. A statement that would change the structure of the diagram still fails, in either mode.
@@ -405,10 +406,10 @@ use Atelier\Diagram\Exception\ParseException;
 try {
     Diagram::fromMermaid($source);
 } catch (ParseException $e) {
-    $e->getMessage();     // 'Unsupported gitGraph statement at line 4: "cherry-pick"'
+    $e->getMessage();     // 'A cherry-pick names the commit it copies with id: "..." at line 4: "cherry-pick"'
     $e->getLineNumber();  // 4 (1-based, counted in the raw input)
     $e->getSourceLine();  // 'cherry-pick'
-    $e->getDiagnostic()->code;             // 'parser.unsupported_syntax'
+    $e->getDiagnostic()->code;             // 'parser.syntax_error'
     $e->getDiagnostic()->span->startLine;  // 4
 }
 ```
@@ -488,7 +489,7 @@ The parser and the markdown renderer are inverses over each grammar:
 - `parse(renderMermaid($model))` yields a model that renders byte-identical SVG to `$model`, except for the git legend flag, which the grammar has no statement for and the renderer drops.
 - The canonical form is Mermaid that Mermaid reads: `tools/mermaid` parses every canonical fixture and every Mermaid block of these docs with Mermaid itself, and CI runs it.
 - `renderMermaid(parse($text))` is canonical: parsing the result and rendering again returns the same string. Equivalent spellings normalize (`A : d` → `state "d" as A`, `switch` → `checkout`, attribute order `id`, `tag`, then `type`, `Animal <|-- Dog` → `Dog --|> Animal`, `A -- yes --> B` → `A -->|yes| B`, `A->>+B` → `activate B`); the user's original formatting is left behind.
-- Titles are serialized for every type that has one: as a `title` statement where Mermaid has it (sequence, timeline, journey, C4, architecture), in a frontmatter block otherwise (flowchart, state, class, ER, kanban, git graph, block).
+- Titles are serialized for every type that has one: as a `title` statement where Mermaid has it (sequence, timeline, pie, gantt, journey, C4, architecture), in a frontmatter block otherwise (flowchart, state, class, ER, kanban, git graph, block).
 - Auto-generated commit ids are deterministic and omitted on rendering, so they survive any number of round-trips.
 - Auto-declared participants, flow nodes, and classes are serialized explicitly, so the canonical form is stable.
 - Sequence blocks at any depth, activations and notes, composite states, and nested flowchart subgraphs are serialized canonically.

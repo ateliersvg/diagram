@@ -83,6 +83,9 @@ Diagram::of($diagram)->saveSvg('checkout.svg');
   | `$score` | `int` | Experience score from `1` to `5`. |
   | `$actors` | `non-empty-list<string>` | Actors involved in the task. |
 
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+
 `build()`
 : Assembles the immutable `JourneyDiagram`. A diagram without sections or a section without tasks throws.
 

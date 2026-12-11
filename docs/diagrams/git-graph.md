@@ -124,6 +124,9 @@ Diagram::of($diagram)->saveSvg('history.svg');
 `withoutLegend()`
 : Disables the automatic branch-to-color legend, which is enabled by default.
 
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+
 `build()`
 : Assembles the immutable `GitGraph`.
 
@@ -140,9 +143,9 @@ Diagram::of($diagram)->saveSvg('history.svg');
 
 `Layout\Git\GitLayoutEngine` lays out one lane per branch in creation order, with commits on the axis in operation order at uniform spacing. Edges are straight within a lane and smooth cubic curves across lanes (branch points and merges). Regular commits are filled dots in their branch accent color; merge commits are hollow dots.
 
-<img src="../images/git-graph-no-title.svg" alt="The same history rendered without a title">
+<img src="../images/git-graph-title.svg" alt="The same history with the title Release history above it">
 
-The same history built without a title. The heading is optional, and dropping it reclaims its vertical space.
+The same history with `title('Release history')`. The title is optional; it sits above the graph and adds its height to the drawing.
 
 ## Themes
 

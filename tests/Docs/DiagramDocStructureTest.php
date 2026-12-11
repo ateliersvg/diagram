@@ -9,13 +9,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Enforces the canonical structure of per-diagram-type documentation pages
- * (tools/diagram/_diagram-template.md in the workspace, outside this package): the
- * eight required sections in order, a complete
- * table of contents, and working cross-references.
- *
- * The migrated-pages map grows as pages are brought to the template. Once all
- * 15 type pages conform, every type key belongs here.
+ * Enforces the canonical structure of the per-diagram-type documentation
+ * pages: the seven required sections in order, a complete table of contents,
+ * and working cross-references. Every one of the seventeen type pages is
+ * listed below.
  */
 #[CoversNothing]
 final class DiagramDocStructureTest extends TestCase
@@ -34,7 +31,7 @@ final class DiagramDocStructureTest extends TestCase
     ];
 
     /**
-     * Per-type documentation pages already migrated to the template.
+     * The per-type documentation pages.
      *
      * @return iterable<string, array{string}>
      */

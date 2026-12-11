@@ -48,7 +48,7 @@ Colors are plain strings: `#rrggbb` or CSS named colors. The constructor throws 
 | `Theme::mono()` | grayscale ink: white field, near-black outlines and text, no accent hues |
 | `Theme::neutral()` | warm paper: soft beige field, low-contrast sand nodes, hairline strokes |
 
-One state machine, five presets. Same model, same layout, same call: only the argument to `toSvg()` changed.
+One state machine, five presets. Same model, same call: only the argument to `toSvg()` changed. A preset also sets the font, its size, the spacing unit and the stroke width, so the drawing can change size with it.
 
 <div class="figure-grid">
 <figure><img src="images/theme-default.svg" alt="A state machine on a white field with slate text"><figcaption><code>default()</code></figcaption></figure>

@@ -220,9 +220,11 @@ final class Diagram
      * Parses Mermaid source and wraps the model. The grammar is detected
      * from the header line; see docs/mermaid.md for the supported set.
      *
-     * With $strict false, presentation statements (classDef, style, click,
-     * linkStyle, C4 Update* macros) are dropped so the structure still renders;
-     * tryFromMermaid() reports them as warnings.
+     * With $strict false, the presentation statements listed in
+     * docs/mermaid.md (click, a style statement with a property outside the
+     * supported set, C4 Update* macros…) are dropped so the structure still
+     * renders; the styles a grammar reads are drawn in both modes.
+     * tryFromMermaid() reports the dropped statements as warnings.
      *
      * A theme set by the source (frontmatter `config: theme:` or an init
      * directive) is kept when it names a preset: default, dark or neutral.

@@ -103,6 +103,9 @@ Diagram::of($diagram)->saveSvg('requirements.svg');
   | `$kind` | `RequirementRelationshipKind\|string` | Relationship enum case or keyword. |
   | `$to` | `string` | Target node identifier. |
 
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+
 `build()`
 : Assembles the immutable `RequirementDiagram`; fields retain declaration order.
 

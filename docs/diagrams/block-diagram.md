@@ -129,6 +129,9 @@ Diagram::of($diagram)->saveSvg('layout-kernel.svg');
   | `$style` | `Style\|string` | Properties such as `'fill:#fee2e2,stroke:#b91c1c'`. |
   | `...$ids` / `$id` | `string` | Blocks to style; an id that names none declares one. |
 
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+
 `build()`
 : Assembles the immutable `BlockDiagram`. An open group, an empty diagram, or a group without members throws.
 

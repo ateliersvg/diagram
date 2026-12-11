@@ -7,7 +7,7 @@ title: Flowchart
 A flowchart is a set of shaped nodes connected by edges, optionally labeled, with subgraph clusters grouping related nodes.
 
 <figure class="diagram-intro">
-<img src="../images/flowchart.svg" alt="A deployment workflow flowing from top to bottom">
+<img src="../images/flowchart.svg" alt="A checkout flow from top to bottom, with a payment-checks subgraph inside a checkout subgraph">
 <figcaption>A directed workflow with labeled nodes, edges, and subgraphs.</figcaption>
 </figure>
 
@@ -178,8 +178,10 @@ Header keyword: `flowchart` or `graph`, followed by `TD`, `TB`, `LR`, `BT` or `R
 ```php
 $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
-$lenient = Diagram::fromMermaid($source, strict: false); // drops classDef, style, click, linkStyle
+$lenient = Diagram::fromMermaid($source, strict: false); // drops the presentation statements it cannot draw
 ```
+
+`strict: false` drops the presentation statements a strict parse rejects, such as `click` or a `classDef`, `style` or `linkStyle` with a property outside the supported set, and `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()`; supported `classDef`, `class`, `style` and `linkStyle` statements are drawn in both modes.
 
 `toMermaid()` / `toMarkdown()` serialize a built model back, including the title and nested subgraphs. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#flowchart-subset).
 

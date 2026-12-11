@@ -9,8 +9,10 @@ declare(strict_types=1);
  *   examples/output/mermaid-tour/<name>.svg   the drawing
  *   examples/output/mermaid-tour/<name>.mmd   the canonical form, which Mermaid reads too
  *
- * Sources are parsed in lenient mode, so presentation statements (classDef,
- * style, click) are dropped and listed; see lenient-styles.mmd.
+ * Sources are parsed in lenient mode: the presentation statements a strict
+ * parse rejects (click, a style property outside the supported set) are
+ * dropped and listed, and supported classDef, class, style and linkStyle
+ * statements are drawn; see lenient-styles.mmd.
  */
 
 use Atelier\Diagram\Diagram;
