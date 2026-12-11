@@ -126,7 +126,7 @@ Two sets instead of three. The layout engine places circles and region labels fr
 
 ## Themes
 
-Venn diagrams fill the circles with `accentColors` at 0.5 opacity so intersections stay readable; the same palette drives the legend swatches. They also use `nodeStrokeColor` for circle strokes, `textColor` for set and region labels, and `fontFamily` / `fontSize` for text. A palette of at least 2 (3 for a triple diagram) distinct accent colors reads best; colors are cycled by set index.
+Venn diagrams fill the circles with `accentColors` at 0.3 opacity and outline them in the full color; the same palette drives the legend swatches. A `targetSize()` diagram outlines its circles in `nodeStrokeColor` instead. Region labels, and set labels drawn inside a circle, are in `inkOn()` of the color they sit on; set labels outside use `textColor`. Text uses `fontFamily` / `fontSize`. A palette of at least 2 (3 for a triple diagram) distinct accent colors reads best; colors are cycled by set index.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 

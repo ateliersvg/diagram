@@ -18,16 +18,17 @@ A diagram gets its own theme from `withTheme()`, or from the Mermaid source: fro
 
 ## Fields
 
-`Theme` is `final readonly`; all fields are constructor-promoted and public.
+`Theme` is `final readonly`; all fields are public.
 
 | Field | Type | Role |
 |---|---|---|
 | `backgroundColor` | `string` | diagram background |
 | `nodeFillColor` | `string` | default node fill (state boxes, badges) |
-| `nodeStrokeColor` | `string` | default node outline and edge color |
+| `nodeStrokeColor` | `string` | default node outline |
+| `edgeColor` | `string` | connectors: edges, arrowheads, sequence messages and autonumber discs, class and ER relations, ER cardinalities, state pseudo-states, mindmap branches. Constructor argument `?string $edgeColor = null`, the last one; null follows `nodeStrokeColor` |
 | `textColor` | `string` | primary text |
 | `mutedTextColor` | `string` | secondary text (edge labels, legends, commit ids) |
-| `accentColors` | `list<string>` | non-empty; cycled for git branch lanes, Venn circles, and typed architecture/C4 nodes |
+| `accentColors` | `list<string>` | non-empty; cycled for git branch lanes, Venn circles, pie slices, gantt and timeline sections, and typed architecture/C4 nodes |
 | `fontFamily` | `string` | font family for all text |
 | `fontSize` | `float` | base font size, px (titles 1.15×, captions smaller) |
 | `spacingUnit` | `float` | base spacing unit, px; all layout gaps are multiples of it |
@@ -36,17 +37,25 @@ A diagram gets its own theme from `withTheme()`, or from the Mermaid source: fro
 | `minNodeHeight` | `float|null` | optional minimum node height, px, used by layouts that support box nodes |
 | `backgroundPattern` | `Scene\BackgroundPattern|null` | optional canvas decoration (grid or dots) painted behind the nodes |
 
-Colors are plain strings: `#rrggbb` or CSS named colors. The constructor throws `InvalidArgumentException` for an empty `accentColors` list or non-positive `fontSize`, `spacingUnit`, `strokeWidth`, `minNodeWidth`, or `minNodeHeight`.
+Colors are plain strings: `#rrggbb` or CSS named colors. The constructor throws `InvalidArgumentException` for an empty `accentColors` list, a blank `edgeColor`, or non-positive `fontSize`, `spacingUnit`, `strokeWidth`, `minNodeWidth`, or `minNodeHeight`.
 
 ## Built-in themes
 
 | Factory | Look |
 |---|---|
 | `Theme::default()` | light: white background, slate text, six accent colors, Helvetica at 14px, 8px spacing unit |
-| `Theme::dark()` | deep navy background, light text, cyan outlines, six saturated accents |
+| `Theme::dark()` | deep navy background, light text, cyan outlines, six saturated accents; same sizes as `default()` |
 | `Theme::blueprint()` | technical-drawing: navy field with a cyan minor grid and a heavier major grid, mono text, thin strokes |
-| `Theme::mono()` | grayscale ink: white field, near-black outlines and text, no accent hues |
-| `Theme::neutral()` | warm paper: soft beige field, low-contrast sand nodes, hairline strokes |
+| `Theme::mono()` | grayscale ink: white field, near-black outlines and text, six grays as accents |
+| `Theme::neutral()` | warm paper: soft beige field, sand nodes, taupe outlines, darker connectors, six earth accents |
+
+| Preset | Background | Node fill | Outline | Edge | Text | Muted text | Accents |
+|---|---|---|---|---|---|---|---|
+| `default()` | `#ffffff` | `#f1f5f9` | `#334155` | outline | `#1e293b` | `#5b6577` | `#2563eb #d97706 #db2777 #dc2626 #0f766e #15803d` |
+| `dark()` | `#020617` | `#111827` | `#67e8f9` | outline | `#f8fafc` | `#94a3b8` | `#22d3ee #fbbf24 #34d399 #a78bfa #fb7185 #f97316` |
+| `blueprint()` | `#06182b` | `#08243d` | `#e6fbff` | outline | `#ffffff` | `#bae6fd` | `#67e8f9 #fcd34d #f9a8d4 #a5b4fc #e6fbff #86efac` |
+| `mono()` | `#ffffff` | `#ffffff` | `#111111` | outline | `#111111` | `#4b5563` | `#111111 #4b5563 #8b919a #262a30 #6b7280 #374151` |
+| `neutral()` | `#f5f3ef` | `#e4ded4` | `#7d7567` | `#655e53` | `#201f1c` | `#5f594f` | `#9a4f2e #3f5f7f #4f6b45 #74466a #80621a #3d6b66` |
 
 One state machine, five presets. Same model, same call: only the argument to `toSvg()` changed. A preset also sets the font, its size, the spacing unit and the stroke width, so the drawing can change size with it.
 
@@ -55,10 +64,28 @@ One state machine, five presets. Same model, same call: only the argument to `to
 <figure><img src="images/theme-dark.svg" alt="The same state machine on a deep navy field with cyan outlines"><figcaption><code>dark()</code></figcaption></figure>
 <figure><img src="images/theme-blueprint.svg" alt="The same state machine as a technical drawing on a navy grid"><figcaption><code>blueprint()</code></figcaption></figure>
 <figure><img src="images/theme-mono.svg" alt="The same state machine in grayscale, with no accent hue"><figcaption><code>mono()</code></figcaption></figure>
-<figure><img src="images/theme-neutral.svg" alt="The same state machine on warm beige paper with hairline strokes"><figcaption><code>neutral()</code></figcaption></figure>
+<figure><img src="images/theme-neutral.svg" alt="The same state machine on warm beige paper with taupe outlines"><figcaption><code>neutral()</code></figcaption></figure>
 </div>
 
 These five carry their own colours, which is why they do not follow the page theme the way the other figures in this documentation do. That is the point of a preset: it decides the palette instead of inheriting one.
+
+## Contrast
+
+Text drawn on a colored fill (pie percentages, gantt bars, timeline dates, journey scores, ER and requirement headers, architecture badges, the mindmap root, Venn regions, sequence autonumbers) takes `Theme::inkOn($fill)`: `textColor` or `backgroundColor`, whichever has the higher WCAG contrast ratio with the fill. A `style` or `classDef` that sets `fill` without `color`, in a flowchart, state, class, ER or block diagram, gets the same choice. Ties, and fills it cannot read, give `textColor`.
+
+`Theme\Contrast` computes the ratios: `ratio($a, $b)` (1 to 21), `luminance($color)`, and `over($color, $opacity, $base)` for a translucent fill. It reads hex, CSS named colors, `rgb()`, `hsl()`, and the fallback of `var(--name, fallback)`; anything else gives null.
+
+Every preset meets these ratios:
+
+| Pairing | Minimum | Lowest preset value |
+|---|---|---|
+| `textColor` and `mutedTextColor` on background and node fill | 4.5 | 5.18 (neutral muted text on fill) |
+| `nodeStrokeColor` on background and node fill | 3 | 3.40 (neutral outline on fill) |
+| `edgeColor` on background | 4.5, as it also colors ER cardinalities | 5.78 (neutral) |
+| each accent on background | 3 | 3.17 (mono `#8b919a`) |
+| `inkOn(accent)` on each accent | 4.5 | 4.59 (default `#d97706`, with dark text) |
+
+Neighbouring accents stay apart under deuteranopia and protanopia as well as for normal vision, so adjacent pie slices and sections differ; colors repeat from the seventh item. For a palette of your own, give at least six accents, each 3:1 on the background and with `textColor` or `backgroundColor` at 4.5:1 on it.
 
 ## A custom theme
 
@@ -74,7 +101,8 @@ $theme = Theme::dark()
 |---|---|
 | `withBackgroundColor(string)` | `backgroundColor` |
 | `withNodeFillColor(string)` | `nodeFillColor` |
-| `withNodeStrokeColor(string)` | `nodeStrokeColor` |
+| `withNodeStrokeColor(string)` | `nodeStrokeColor`; also the edges while `edgeColor` is not set |
+| `withEdgeColor(?string)` | `edgeColor`; null follows `nodeStrokeColor` again |
 | `withTextColor(string)` | `textColor` |
 | `withMutedTextColor(string)` | `mutedTextColor` |
 | `withAccentColors(list<string>)` | `accentColors` |

@@ -203,7 +203,7 @@ final class FlowchartLayoutEngine
             }
             $weight = FlowLine::Thick === $edge->line ? 2.0 : 1.0;
             $styled = $flowchart->styles->forLink($edgeIndex++);
-            $stroke = $styled?->stroke() ?? $theme->nodeStrokeColor;
+            $stroke = $styled?->stroke() ?? $theme->edgeColor;
             $lineStyle = FlowLine::Dotted === $edge->line ? LineStyle::Dotted : LineStyle::Solid;
             $edgeStyle = new ShapeStyle(
                 stroke: $stroke,
@@ -247,7 +247,9 @@ final class FlowchartLayoutEngine
                 $styled?->strokeWidth() ?? $theme->strokeWidth,
                 true === $styled?->dashed() ? LineStyle::Dashed : LineStyle::Solid,
             );
-            $textStyle = new TextStyle($theme->fontFamily, $theme->fontSize, self::weight($styled), TextAnchor::Middle, $styled?->color() ?? $theme->textColor);
+            // A fill without a text color gets whichever theme ink reads on it.
+            $fill = $styled?->fill();
+            $textStyle = new TextStyle($theme->fontFamily, $theme->fontSize, self::weight($styled), TextAnchor::Middle, $styled?->color() ?? (null === $fill ? $theme->textColor : $theme->inkOn($fill)));
             $frame = $frames[$node->id];
             $nodes = [...$nodes, ...$this->shapeNodes($node->shape, $frame, $nodeStyle, $su)];
             $metrics = $this->measurer->measureLine($node->label, $theme->fontSize, $textStyle->fontWeight);

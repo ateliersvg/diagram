@@ -184,7 +184,7 @@ Diagram::state()
 
 ## Themes
 
-State diagrams use `nodeFillColor` and `nodeStrokeColor` for the state boxes, `nodeStrokeColor` for edges and the pseudo-states, `textColor` for state labels, `mutedTextColor` for transition labels and for note outlines and links, and `backgroundColor` for the halo behind each transition label.
+State diagrams use `nodeFillColor` and `nodeStrokeColor` for the state boxes, `edgeColor` for edges and the pseudo-states, `textColor` for state labels, `mutedTextColor` for transition labels and for note outlines and links, and `backgroundColor` for the halo behind each transition label.
 
 A state can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. See [Mermaid support](../mermaid.md#state-diagram-subset).
 

@@ -151,7 +151,7 @@ Use `flowchart LR` instead of `flowchart TD` to render the same nodes, edges, an
 
 ## Themes
 
-Flowcharts use `nodeFillColor` and `nodeStrokeColor` for node boxes, `nodeStrokeColor` for edges and arrowheads, `textColor` for node labels, and `mutedTextColor` for cluster borders and cluster labels.
+Flowcharts use `nodeFillColor` and `nodeStrokeColor` for node boxes, `edgeColor` for edges and arrowheads, `textColor` for node labels (`inkOn()` of the fill when a style sets a fill but no `color`), and `mutedTextColor` for cluster borders and cluster labels.
 
 A node or an edge can override the theme with the Mermaid style statements, read from a source or set on the builder:
 

@@ -101,7 +101,7 @@ final class MindmapLayoutEngine
                 $isRoot ? 1.12 * $theme->fontSize : $theme->fontSize,
                 $isRoot ? FontWeight::Bold : FontWeight::Normal,
                 TextAnchor::Middle,
-                $isRoot ? $theme->backgroundColor : $theme->textColor,
+                $isRoot ? $theme->inkOn($accent) : $theme->textColor,
             );
             $metrics = $this->measurer->measureLine($node->label, $textStyle->fontSize, $textStyle->fontWeight);
 
@@ -193,7 +193,7 @@ final class MindmapLayoutEngine
 
         return new PathNode(
             PathData::cubic($sx, $sy, $sx + $bend, $sy, $tx - $bend, $ty, $tx, $ty),
-            ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth),
+            ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth),
         );
     }
 

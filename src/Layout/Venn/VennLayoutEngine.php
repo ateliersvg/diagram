@@ -14,6 +14,7 @@ use Atelier\Diagram\Scene\Style\ShapeStyle;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\Theme\Contrast;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Diagram\Venn\VennDiagram;
 use Atelier\Layout\Alignment;
@@ -48,8 +49,11 @@ final class VennLayoutEngine
     /** Distance between circle centers, as a fraction of the radius. */
     private const float CENTER_DISTANCE_FACTOR = 1.2;
 
-    /** Fill opacity of the set circles -- overlaps must stay readable. */
-    private const float FILL_OPACITY = 0.5;
+    /**
+     * Fill opacity of the set circles: low enough that region text reaches
+     * 4.5:1 on every preset, where three circles overlap too.
+     */
+    private const float FILL_OPACITY = 0.3;
 
     /** Canvas margin, in theme spacing units. */
     private const float MARGIN_UNITS = 3.0;
@@ -169,17 +173,16 @@ final class VennLayoutEngine
         }
         $canvasHeight = $contentBottom + $margin;
 
-        // Circles first, text on top.
+        // Circles first, then their outlines at full color, text on top.
         $accentCount = \count($theme->accentColors);
+        $outlines = [];
         foreach ($diagram->sets as $index => $set) {
             [$cx, $cy] = $centers[$set->id];
-            $nodes[] = new CircleNode(
-                $offsetX + $cx,
-                $circlesTop + $cy,
-                $radius,
-                new ShapeStyle(fill: $theme->accentColors[$index % $accentCount], opacity: self::FILL_OPACITY),
-            );
+            $accent = $theme->accentColors[$index % $accentCount];
+            $nodes[] = new CircleNode($offsetX + $cx, $circlesTop + $cy, $radius, new ShapeStyle(fill: $accent, opacity: self::FILL_OPACITY));
+            $outlines[] = new CircleNode($offsetX + $cx, $circlesTop + $cy, $radius, new ShapeStyle(stroke: $accent, strokeWidth: $theme->strokeWidth));
         }
+        $nodes = [...$nodes, ...$outlines];
 
         $setLabelStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
         $labelBoxWidth = max(6.0 * $unit, min(16.0 * $unit, $distance - $unit));
@@ -196,7 +199,6 @@ final class VennLayoutEngine
         }
 
         $regionFontSize = 0.86 * $theme->fontSize;
-        $regionLabelStyle = new TextStyle($theme->fontFamily, $regionFontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
         $regionBoxWidth = max(5.0 * $unit, min(12.0 * $unit, 0.85 * $radius));
         $regionBoxHeight = 3.4 * $regionMetrics->height;
         foreach (VennDiagram::REGIONS as $region) {
@@ -205,6 +207,7 @@ final class VennLayoutEngine
                 continue;
             }
             [$x, $y] = $regionAnchors[$region];
+            $regionLabelStyle = new TextStyle($theme->fontFamily, $regionFontSize, FontWeight::Normal, TextAnchor::Middle, $theme->inkOn($this->regionFill($region, $diagram, $theme)));
             $layout = TextBlock::of('venn.region.'.$region, $label->text, $regionFontSize)
                 ->lineHeight(1.12)
                 ->align(Alignment::Center, Alignment::Center)
@@ -256,28 +259,27 @@ final class VennLayoutEngine
         /** @var list<\Atelier\Diagram\Scene\NodeInterface> $nodes */
         $nodes = [];
         $accentCount = \count($theme->accentColors);
+        // Circles first, then their outlines at full colour, as in layout().
+        $outlines = [];
+        $strokeWidth = $diagram->circleStrokeWidth > 0.0 ? $diagram->circleStrokeWidth : $theme->strokeWidth;
         foreach ($diagram->sets as $index => $set) {
             [$cx, $cy] = $centers[$set->id];
-            $nodes[] = new CircleNode(
-                $cx,
-                $cy,
-                $radius,
-                new ShapeStyle(
-                    fill: $theme->accentColors[$index % $accentCount],
-                    stroke: $theme->nodeStrokeColor,
-                    strokeWidth: $diagram->circleStrokeWidth,
-                    opacity: self::FILL_OPACITY,
-                ),
-            );
+            $accent = $theme->accentColors[$index % $accentCount];
+            $nodes[] = new CircleNode($cx, $cy, $radius, new ShapeStyle(fill: $accent, opacity: self::FILL_OPACITY));
+            $outlines[] = new CircleNode($cx, $cy, $radius, new ShapeStyle(
+                stroke: $diagram->circleStrokeWidth > 0.0 ? $theme->nodeStrokeColor : $accent,
+                strokeWidth: $strokeWidth,
+            ));
         }
+        $nodes = [...$nodes, ...$outlines];
 
-        $setLabelStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
         foreach ($diagram->sets as $set) {
             [$cx, $cy] = $centers[$set->id];
+            $setLabelStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($this->regionFill($set->id, $diagram, $theme)));
             $circle = new Circle(new Point($cx, $cy), $radius);
             $labelBox = $circle->safeSquare(
                 $this->percentInsets(2.0 * $radius, 2.0 * $radius, $diagram->innerPaddingPercent),
-                $diagram->circleStrokeWidth,
+                $strokeWidth,
                 StrokePlacement::Inside,
             );
             $layout = TextBlock::of('set.'.$set->id, $set->label, $theme->fontSize)
@@ -288,7 +290,6 @@ final class VennLayoutEngine
             }
         }
 
-        $regionLabelStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
         foreach (VennDiagram::REGIONS as $region) {
             $label = $diagram->regionLabels[$region] ?? null;
             if (null === $label || !isset($regionAnchors[$region])) {
@@ -301,6 +302,7 @@ final class VennLayoutEngine
                 $radius,
                 $radius / 2.0,
             );
+            $regionLabelStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->inkOn($this->regionFill($region, $diagram, $theme)));
             $layout = TextBlock::of('region.'.$region, $label->text, $theme->fontSize)
                 ->align(Alignment::Center, Alignment::Center)
                 ->breakWords()
@@ -311,6 +313,22 @@ final class VennLayoutEngine
         }
 
         return new Scene($canvasWidth, $canvasHeight, $theme->backgroundColor, $nodes, title: $diagram->title?->text);
+    }
+
+    /**
+     * The color a region shows: the circles over it, painted in set order
+     * at the fill opacity over the background.
+     */
+    private function regionFill(string $region, VennDiagram $diagram, Theme $theme): string
+    {
+        $fill = $theme->backgroundColor;
+        foreach ($diagram->sets as $index => $set) {
+            if (str_contains($region, $set->id)) {
+                $fill = Contrast::over($theme->accentColors[$index % \count($theme->accentColors)], self::FILL_OPACITY, $fill);
+            }
+        }
+
+        return $fill;
     }
 
     private function percentInsets(float $width, float $height, float $percent): Insets

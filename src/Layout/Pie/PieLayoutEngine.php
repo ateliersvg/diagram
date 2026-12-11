@@ -86,7 +86,6 @@ final class PieLayoutEngine
         }
 
         $n = PathData::number(...);
-        $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->backgroundColor);
         $labels = [];
         $start = 0.0;
         foreach ($chart->slices as $index => $slice) {
@@ -94,7 +93,8 @@ final class PieLayoutEngine
             if (0.0 === $share) {
                 continue;
             }
-            $style = new ShapeStyle($this->color($theme, $index), $theme->backgroundColor, $theme->strokeWidth);
+            $color = $this->color($theme, $index);
+            $style = new ShapeStyle($color, $theme->backgroundColor, $theme->strokeWidth);
             $end = $start + $share;
             if ($share >= 1.0) {
                 // A whole pie has no edge to draw an arc between.
@@ -110,6 +110,7 @@ final class PieLayoutEngine
 
             if ($share >= self::LABELLED_SHARE) {
                 $text = \sprintf('%d%%', (int) round(100.0 * $share));
+                $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($color));
                 $metrics = $this->textMeasurer->measureLine($text, $labelStyle->fontSize, FontWeight::Bold);
                 [$lx, $ly] = $share >= 1.0 ? [$cx, $cy] : self::point($cx, $cy, self::LABEL_RADIUS * $radius, $start + $share / 2.0);
                 $labels[] = new TextNode($lx, $ly - $metrics->height / 2.0 + $metrics->ascent, $text, $labelStyle);

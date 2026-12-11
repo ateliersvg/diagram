@@ -219,7 +219,7 @@ final class SequenceLayoutEngine
         $textStyle = new TextStyle($theme->fontFamily, $fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
         $headerStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth);
         $lifelineStyle = new ShapeStyle(null, $theme->mutedTextColor, $theme->strokeWidth, LineStyle::Dotted, 0.75);
-        $messageStyle = new ShapeStyle(null, $theme->nodeStrokeColor, $theme->strokeWidth);
+        $messageStyle = new ShapeStyle(null, $theme->edgeColor, $theme->strokeWidth);
 
         /** @var array<string, float> $laneCenters */
         $laneCenters = [];
@@ -366,12 +366,12 @@ final class SequenceLayoutEngine
             }
         }
 
-        $numberStyle = new TextStyle($theme->fontFamily, 0.7 * $fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->backgroundColor);
+        $numberStyle = new TextStyle($theme->fontFamily, 0.7 * $fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($theme->edgeColor));
         $numbers = self::messageNumbers($diagram);
         foreach ($diagram->messages as $index => $message) {
             $y = $messageCenters[$index] ?? $lifelineTop + $messageTopGap;
             $style = $message->arrow->isDashed()
-                ? new ShapeStyle(null, $theme->nodeStrokeColor, $theme->strokeWidth, LineStyle::Dashed)
+                ? new ShapeStyle(null, $theme->edgeColor, $theme->strokeWidth, LineStyle::Dashed)
                 : $messageStyle;
 
             $fromX = $laneCenters[$message->from] ?? $margin;
@@ -393,7 +393,7 @@ final class SequenceLayoutEngine
                 $numberMetrics = $this->measurer->measureLine($number, $numberStyle->fontSize, FontWeight::Bold);
                 // A self-message carries its number on the far side of its loop, clear of the label.
                 [$numberX, $numberY] = $fromX === $toX ? [$fromX + 4.0 * $su, $y + 0.8 * $su] : [$fromX, $y];
-                $nodes[] = new CircleNode($numberX, $numberY, 0.95 * $su, ShapeStyle::filled($theme->nodeStrokeColor));
+                $nodes[] = new CircleNode($numberX, $numberY, 0.95 * $su, ShapeStyle::filled($theme->edgeColor));
                 $nodes[] = new TextNode($numberX, $numberY - $numberMetrics->height / 2.0 + $numberMetrics->ascent, $number, $numberStyle);
             }
 
@@ -533,7 +533,7 @@ final class SequenceLayoutEngine
             return $this->arrowHead($x, $y, $direction, $theme);
         }
 
-        return $this->arrowHeads->node($head, $x, $y, $direction, 0.0, 1.15 * $theme->spacingUnit, 0.45 * $theme->spacingUnit, $theme->nodeStrokeColor, $theme->strokeWidth);
+        return $this->arrowHeads->node($head, $x, $y, $direction, 0.0, 1.15 * $theme->spacingUnit, 0.45 * $theme->spacingUnit, $theme->edgeColor, $theme->strokeWidth);
     }
 
     private function arrowHead(float $x, float $y, float $direction, Theme $theme): PathNode
@@ -551,7 +551,7 @@ final class SequenceLayoutEngine
             PathData::number($y + $half),
         );
 
-        return new PathNode($path, ShapeStyle::filled($theme->nodeStrokeColor));
+        return new PathNode($path, ShapeStyle::filled($theme->edgeColor));
     }
 
     /**

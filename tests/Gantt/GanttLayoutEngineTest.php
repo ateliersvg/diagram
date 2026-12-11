@@ -39,7 +39,7 @@ final class GanttLayoutEngineTest extends TestCase
         [$research, $prototype, $done, $critical] = $bars;
         $this->assertSame([$theme->accentColors[0], $theme->accentColors[0]], [$research->style->fill, $research->style->stroke]);
         $this->assertSame([$theme->nodeFillColor, $theme->accentColors[0]], [$prototype->style->fill, $prototype->style->stroke]);
-        $this->assertSame([$theme->mutedTextColor, 0.45], [$done->style->fill, $done->style->opacity]);
+        $this->assertSame([$theme->mutedTextColor, 0.35], [$done->style->fill, $done->style->opacity]);
         $this->assertSame([$theme->accentColors[1], $theme->textColor, 2.0 * $theme->strokeWidth], [$critical->style->fill, $critical->style->stroke, $critical->style->strokeWidth]);
         $this->assertEqualsWithDelta($research->x + $research->width, $prototype->x, 1e-9, 'The prototype starts when the research ends.');
         $this->assertGreaterThan($research->y, $prototype->y);

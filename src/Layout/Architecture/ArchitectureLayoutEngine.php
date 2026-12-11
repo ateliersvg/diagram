@@ -242,7 +242,7 @@ final class ArchitectureLayoutEngine
         [$fill, $stroke] = $this->colorsFor($node->kind, $theme);
         $boxStyle = new ShapeStyle($fill, $stroke, $theme->strokeWidth);
         $badgeStyle = ShapeStyle::filled($stroke);
-        $kindStyle = new TextStyle($theme->fontFamily, 0.66 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->backgroundColor);
+        $kindStyle = new TextStyle($theme->fontFamily, 0.66 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($stroke));
         $labelStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
         $kindText = $this->kindLabel($node->kind);
         $kindMetrics = $this->measurer->measureLine($kindText, $kindStyle->fontSize, FontWeight::Bold);
@@ -271,7 +271,7 @@ final class ArchitectureLayoutEngine
         $connection = $this->connector->connect($frames[$relationship->from], $frames[$relationship->to]);
         $start = $connection->startPoint();
         $end = $connection->endPoint();
-        $style = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
+        $style = ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth);
         $nodes = [];
 
         if ($labelsOnly) {
@@ -289,7 +289,7 @@ final class ArchitectureLayoutEngine
         } else {
             $nodes[] = new PathNode(PathData::connection($connection), $style);
         }
-        $nodes[] = $this->arrowHeads->arrow($end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, 1.15 * $theme->spacingUnit, 0.45 * $theme->spacingUnit, $theme->nodeStrokeColor);
+        $nodes[] = $this->arrowHeads->arrow($end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, 1.15 * $theme->spacingUnit, 0.45 * $theme->spacingUnit, $theme->edgeColor);
 
         return $nodes;
     }

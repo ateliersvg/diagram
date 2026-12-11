@@ -194,7 +194,7 @@ Diagram::sequence()
 
 ## Themes
 
-Sequence diagrams use `nodeFillColor` and `nodeStrokeColor` for participant headers and activation bars, `nodeStrokeColor` for message lines and arrowheads, `mutedTextColor` for lifelines and block frames, `textColor` for message labels, and `backgroundColor` behind label halos. Block frames are unfilled outlines stroked with `mutedTextColor`, so they sit cleanly on any preset.
+Sequence diagrams use `nodeFillColor` and `nodeStrokeColor` for participant headers and activation bars, `edgeColor` for message lines, arrowheads and autonumber discs, `mutedTextColor` for lifelines and block frames, `textColor` for message labels, and `backgroundColor` behind label halos. Block frames are unfilled outlines stroked with `mutedTextColor`, so they sit cleanly on any preset.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`); no `Scene\BackgroundPattern` is drawn for this type. See [Theming](../theming.md).
 

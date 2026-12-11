@@ -104,9 +104,9 @@ Diagram::of($diagram)->saveSvg('out.svg');
 
 ## Themes
 
-Timelines use `accentColors` per section: section index `n` takes `accentColors[n % count]`, coloring that lane's connector lines and axis dots, so palette size sets how many sections cycle before colors repeat. The axis uses `mutedTextColor`, lanes and event cards use `nodeFillColor` (lanes at reduced opacity) with `nodeStrokeColor`, and section and event labels use `textColor`. The date chip text is white.
+Timelines use `accentColors` per section: section index `n` takes `accentColors[n % count]`, coloring that lane's connector lines and axis dots, so palette size sets how many sections cycle before colors repeat. The axis uses `mutedTextColor`, lanes and event cards use `nodeFillColor` (lanes at reduced opacity) with `nodeStrokeColor`, and section and event labels use `textColor`. The date chip text is `inkOn()` of the section color.
 
-All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`); a small `accentColors` set (as in `mono()`) collapses the lanes toward one hue. See [Theming](../theming.md).
+All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`); with `mono()` the sections differ in gray only. See [Theming](../theming.md).
 
 <img src="../images/timeline-diagram-theme.svg" alt="The same timeline in the blueprint preset">
 

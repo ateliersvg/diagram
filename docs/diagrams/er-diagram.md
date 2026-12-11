@@ -132,7 +132,7 @@ Diagram::of($diagram)->saveSvg('schema.svg');
 
 ## Themes
 
-ER diagrams use `nodeFillColor` and `nodeStrokeColor` for entity boxes and connectors, `textColor` for attribute names, and `mutedTextColor` for attribute types. Entity headers use `accentColors[0]` with white title text.
+ER diagrams use `nodeFillColor` and `nodeStrokeColor` for entity boxes, `edgeColor` for connectors and cardinalities, `textColor` for attribute names, and `mutedTextColor` for attribute types. Entity headers use `accentColors[0]`, with the title in `inkOn()` of it.
 
 An entity can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. A fill fills the header too, whose title then takes `textColor`. See [Mermaid support](../mermaid.md#er-diagram-subset).
 

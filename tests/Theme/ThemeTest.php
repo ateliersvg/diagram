@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Tests\Theme;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Scene\BackgroundPattern;
 use Atelier\Diagram\Scene\PatternKind;
+use Atelier\Diagram\Theme\Contrast;
 use Atelier\Diagram\Theme\Theme;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -39,9 +40,122 @@ final class ThemeTest extends TestCase
         $this->assertSame('#67e8f9', $theme->nodeStrokeColor);
         $this->assertCount(6, $theme->accentColors);
         $this->assertSame('Helvetica, Arial, sans-serif', $theme->fontFamily);
-        $this->assertSame(15.0, $theme->fontSize);
-        $this->assertSame(9.0, $theme->spacingUnit);
         $this->assertSame(1.8, $theme->strokeWidth);
+    }
+
+    public function testDarkThemeHasTheDefaultSizesSoALightDarkSwapKeepsTheLayout(): void
+    {
+        $this->assertSame(Theme::default()->fontSize, Theme::dark()->fontSize);
+        $this->assertSame(Theme::default()->spacingUnit, Theme::dark()->spacingUnit);
+    }
+
+    /**
+     * @return iterable<string, array{Theme}>
+     */
+    public static function presets(): iterable
+    {
+        yield 'default' => [Theme::default()];
+        yield 'dark' => [Theme::dark()];
+        yield 'blueprint' => [Theme::blueprint()];
+        yield 'mono' => [Theme::mono()];
+        yield 'neutral' => [Theme::neutral()];
+    }
+
+    #[DataProvider('presets')]
+    public function testEveryPresetHasSixDistinctAccentColors(Theme $theme): void
+    {
+        $this->assertCount(6, $theme->accentColors);
+        $this->assertCount(6, array_unique($theme->accentColors));
+    }
+
+    #[DataProvider('presets')]
+    public function testEveryPresetTextReachesFourAndAHalfToOne(Theme $theme): void
+    {
+        $this->assertGreaterThanOrEqual(4.5, Contrast::ratio($theme->textColor, $theme->backgroundColor));
+        $this->assertGreaterThanOrEqual(4.5, Contrast::ratio($theme->textColor, $theme->nodeFillColor));
+        $this->assertGreaterThanOrEqual(4.5, Contrast::ratio($theme->mutedTextColor, $theme->backgroundColor));
+        $this->assertGreaterThanOrEqual(4.5, Contrast::ratio($theme->mutedTextColor, $theme->nodeFillColor));
+    }
+
+    #[DataProvider('presets')]
+    public function testEveryPresetOutlinesAndConnectorsReachThreeToOne(Theme $theme): void
+    {
+        $this->assertGreaterThanOrEqual(3.0, Contrast::ratio($theme->nodeStrokeColor, $theme->backgroundColor));
+        $this->assertGreaterThanOrEqual(3.0, Contrast::ratio($theme->nodeStrokeColor, $theme->nodeFillColor));
+        // Edges carry text too: ER cardinalities, requirement relation labels.
+        $this->assertGreaterThanOrEqual(4.5, Contrast::ratio($theme->edgeColor, $theme->backgroundColor));
+        // Sequence autonumbers are drawn on an edge-colored disc.
+        $this->assertGreaterThanOrEqual(4.5, Contrast::ratio($theme->inkOn($theme->edgeColor), $theme->edgeColor));
+    }
+
+    #[DataProvider('presets')]
+    public function testEveryPresetAccentReadsAsALineAndCarriesText(Theme $theme): void
+    {
+        foreach ($theme->accentColors as $accent) {
+            $this->assertGreaterThanOrEqual(3.0, Contrast::ratio($accent, $theme->backgroundColor), $accent);
+            $this->assertGreaterThanOrEqual(4.5, Contrast::ratio($theme->inkOn($accent), $accent), $accent);
+        }
+    }
+
+    public function testNeutralConnectorsAreDarkerThanItsOutlines(): void
+    {
+        $theme = Theme::neutral();
+
+        $this->assertSame('#7d7567', $theme->nodeStrokeColor);
+        $this->assertSame('#655e53', $theme->edgeColor);
+        $this->assertSame(1.0, $theme->strokeWidth);
+    }
+
+    public function testInkOnPicksTheThemeColorThatContrastsMoreWithTheFill(): void
+    {
+        $theme = Theme::default();
+
+        $this->assertSame('#ffffff', $theme->inkOn('#2563eb'));
+        $this->assertSame('#1e293b', $theme->inkOn('#d97706'));
+        $this->assertSame('#1e293b', $theme->inkOn('#dcfce7'));
+        $this->assertSame('#1e293b', $theme->inkOn('lightyellow'));
+        $this->assertSame('#ffffff', $theme->inkOn('navy'));
+        $this->assertSame('#020617', Theme::dark()->inkOn('#dbeafe'));
+        $this->assertSame('#f8fafc', Theme::dark()->inkOn('#1e3a8a'));
+    }
+
+    public function testInkOnReturnsACssVariableColorAsGivenAndJudgesItByItsFallback(): void
+    {
+        $theme = Theme::default()->withBackgroundColor('var(--canvas, #05070c)')->withTextColor('var(--ink, #e6e6ea)');
+
+        $this->assertSame('var(--canvas, #05070c)', $theme->inkOn('var(--brand, #6ea8fe)'));
+        $this->assertSame('var(--ink, #e6e6ea)', $theme->inkOn('var(--surface, #14141c)'));
+    }
+
+    public function testInkOnFallsBackToTheTextColorOnATieOrAColorItCannotRead(): void
+    {
+        $tie = new Theme('#000000', '#eeeeee', '#333333', '#000000', '#666666', ['#00f'], 'sans-serif', 14.0, 8.0);
+
+        $this->assertSame('#000000', $tie->inkOn('#ffffff'));
+        $this->assertSame('#1e293b', Theme::default()->inkOn('url(#gradient)'));
+        $this->assertSame('#1e293b', Theme::default()->withBackgroundColor('none')->inkOn('#2563eb'));
+    }
+
+    public function testTheEdgeColorFollowsTheNodeStrokeColorUntilSet(): void
+    {
+        $theme = Theme::default();
+
+        $this->assertSame($theme->nodeStrokeColor, $theme->edgeColor);
+        $this->assertSame('#ff0000', $theme->withNodeStrokeColor('#ff0000')->edgeColor);
+
+        $set = $theme->withEdgeColor('#00aa00');
+        $this->assertSame('#00aa00', $set->edgeColor);
+        $this->assertSame('#00aa00', $set->withNodeStrokeColor('#ff0000')->edgeColor);
+        $this->assertSame('#ff0000', $set->withEdgeColor(null)->withNodeStrokeColor('#ff0000')->edgeColor);
+        $this->assertSame('#00aa00', (new Theme('#fff', '#eee', '#333', '#111', '#666', ['#00f'], 'sans-serif', 14.0, 8.0, edgeColor: '#00aa00'))->edgeColor);
+    }
+
+    public function testRejectsABlankEdgeColor(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('edgeColor');
+
+        new Theme('#fff', '#eee', '#333', '#111', '#666', ['#00f'], 'sans-serif', 14.0, 8.0, edgeColor: '');
     }
 
     public function testBuiltInPaletteThemesHaveNoBackgroundPattern(): void
@@ -158,6 +272,7 @@ final class ThemeTest extends TestCase
             ->withBackgroundColor('#000000')
             ->withNodeFillColor('#101010')
             ->withNodeStrokeColor('#202020')
+            ->withEdgeColor('#303030')
             ->withTextColor('#fafafa')
             ->withMutedTextColor('#a0a0a0')
             ->withAccentColors(['#e64980', '#4dabf7'])
@@ -169,6 +284,7 @@ final class ThemeTest extends TestCase
         $this->assertSame('#000000', $theme->backgroundColor);
         $this->assertSame('#101010', $theme->nodeFillColor);
         $this->assertSame('#202020', $theme->nodeStrokeColor);
+        $this->assertSame('#303030', $theme->edgeColor);
         $this->assertSame('#fafafa', $theme->textColor);
         $this->assertSame('#a0a0a0', $theme->mutedTextColor);
         $this->assertSame(['#e64980', '#4dabf7'], $theme->accentColors);
@@ -231,6 +347,7 @@ final class ThemeTest extends TestCase
         yield 'zero font size' => [static fn (Theme $theme): Theme => $theme->withFontSize(0.0), 'fontSize'];
         yield 'negative font size with a family' => [static fn (Theme $theme): Theme => $theme->withFont('Inter', -1.0), 'fontSize'];
         yield 'zero spacing unit' => [static fn (Theme $theme): Theme => $theme->withSpacingUnit(0.0), 'spacingUnit'];
+        yield 'blank edge color' => [static fn (Theme $theme): Theme => $theme->withEdgeColor('  '), 'edgeColor'];
         yield 'zero stroke width' => [static fn (Theme $theme): Theme => $theme->withStrokeWidth(0.0), 'strokeWidth'];
         yield 'zero minimum width' => [static fn (Theme $theme): Theme => $theme->withMinNodeSize(0.0, null), 'minNodeWidth'];
         yield 'negative minimum height' => [static fn (Theme $theme): Theme => $theme->withMinNodeSize(null, -4.0), 'minNodeHeight'];

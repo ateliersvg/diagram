@@ -160,7 +160,7 @@ final class ErLayoutEngine
         $boxStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth);
         $headerStyle = ShapeStyle::filled($theme->accentColors[0]);
         $separatorStyle = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
-        $titleStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->backgroundColor);
+        $titleStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($theme->accentColors[0]));
         $attributeStyle = new TextStyle($theme->fontFamily, 0.9 * $theme->fontSize, FontWeight::Normal, TextAnchor::Start, $theme->textColor);
         $typeStyle = new TextStyle($theme->fontFamily, 0.82 * $theme->fontSize, FontWeight::Normal, TextAnchor::End, $theme->mutedTextColor);
 
@@ -170,10 +170,10 @@ final class ErLayoutEngine
             // fills the header too, which then takes the text colour.
             $styled = $diagram->styles->forElement($entity->id);
             $fill = $styled?->fill();
-            $ownTitle = ElementStyle::text($styled, null === $fill ? $titleStyle : new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor));
-            $ownAttribute = ElementStyle::text($styled, $attributeStyle);
-            $ownType = ElementStyle::text($styled, $typeStyle);
-            $ownKeys = ElementStyle::text($styled, new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor));
+            $ownTitle = ElementStyle::text($styled, $titleStyle, $theme);
+            $ownAttribute = ElementStyle::text($styled, $attributeStyle, $theme);
+            $ownType = ElementStyle::text($styled, $typeStyle, $theme);
+            $ownKeys = ElementStyle::text($styled, new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor), $theme);
             $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, ElementStyle::shape($styled, $boxStyle), 5.0);
             $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $headerHeight, null === $fill ? $headerStyle : ShapeStyle::filled($fill), 5.0);
             $nodes[] = new LineNode($frame->x, $frame->y + $headerHeight, $frame->right(), $frame->y + $headerHeight, ElementStyle::shape($styled, $separatorStyle));
@@ -210,12 +210,12 @@ final class ErLayoutEngine
         $start = $connection->startPoint();
         $end = $connection->endPoint();
         $style = $relationship->identifying
-            ? ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth)
-            : new ShapeStyle(stroke: $theme->nodeStrokeColor, strokeWidth: $theme->strokeWidth, lineStyle: LineStyle::Dashed);
+            ? ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth)
+            : new ShapeStyle(stroke: $theme->edgeColor, strokeWidth: $theme->strokeWidth, lineStyle: LineStyle::Dashed);
         $nodes = [];
 
         if ($labelsOnly) {
-            $cardinalityStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->nodeStrokeColor);
+            $cardinalityStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->edgeColor);
             $fromCardinality = $this->cardinalityPosition($connection, true, $theme);
             $toCardinality = $this->cardinalityPosition($connection, false, $theme);
             $nodes = [

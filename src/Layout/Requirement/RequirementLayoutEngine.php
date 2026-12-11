@@ -189,8 +189,8 @@ final class RequirementLayoutEngine
         $boxStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth);
         $headerStyle = ShapeStyle::filled($accent);
         $separatorStyle = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
-        $titleStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->backgroundColor);
-        $kindStyle = new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->backgroundColor);
+        $titleStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($accent));
+        $kindStyle = new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->inkOn($accent));
         $fieldStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Start, $theme->textColor);
         $fieldNameStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->textColor);
 
@@ -304,11 +304,11 @@ final class RequirementLayoutEngine
         $connection = $this->connector->connect($from, $to);
         $start = $connection->startPoint();
         $end = $connection->endPoint();
-        $style = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
+        $style = ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth);
         $nodes = [];
 
         if ($labelsOnly) {
-            $labelStyle = new TextStyle($theme->fontFamily, 0.8 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->nodeStrokeColor);
+            $labelStyle = new TextStyle($theme->fontFamily, 0.8 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->edgeColor);
 
             return $this->connectionLabels->nodes($relationship->kind->value, $connection, $labelAvoidIndex, $theme, $labelStyle);
         }

@@ -182,7 +182,7 @@ Diagram::of($diagram)->saveSvg('out.svg');
 
 C4 diagrams draw their notation colors from `accentColors`: people, internal systems, containers, and components stroke and wash with the first accent, databases with the fourth (cycled on shorter palettes), and external elements use `nodeFillColor` with a muted dashed outline. Fills are translucent washes of the accent, so they adapt to light and dark canvases.
 
-From the theme the layout also reads `fontFamily`, `fontSize`, `textColor`, and `mutedTextColor` for labels and stereotypes, `nodeFillColor` for boundary panels, `nodeStrokeColor` and `strokeWidth` for separators and relationship arrows, `spacingUnit` for spacing, and `backgroundColor` for the canvas. Every preset restyles the full drawing, including element fills. See [Theming](../theming.md).
+From the theme the layout also reads `fontFamily`, `fontSize`, `textColor`, and `mutedTextColor` for labels and stereotypes, `nodeFillColor` for boundary panels, `nodeStrokeColor` for separators, `edgeColor` for relationship arrows, `strokeWidth` for both, `spacingUnit` for spacing, and `backgroundColor` for the canvas. Every preset restyles the full drawing, including element fills. See [Theming](../theming.md).
 
 <img src="../images/c4-diagram-theme.svg" alt="The same C4 view in the neutral preset">
 

@@ -141,7 +141,7 @@ Diagram::classDiagram()
 
 ## Themes
 
-Class diagrams use `nodeFillColor` and `nodeStrokeColor` for the boxes and their row separators, `nodeStrokeColor` for relation edges and arrowheads, and `textColor` for class names and member rows.
+Class diagrams use `nodeFillColor` and `nodeStrokeColor` for the boxes and their row separators, `edgeColor` for relation edges and arrowheads, and `textColor` for class names and member rows.
 
 A class can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. See [Mermaid support](../mermaid.md#class-diagram-subset).
 
