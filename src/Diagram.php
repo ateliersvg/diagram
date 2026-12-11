@@ -22,6 +22,7 @@ use Atelier\Diagram\Model\DiagramModel;
 use Atelier\Diagram\Parser\MermaidParser;
 use Atelier\Diagram\Parser\Support\ParseResult;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
+use Atelier\Diagram\Parser\Support\Preamble;
 use Atelier\Diagram\Renderer\Markdown\MarkdownRenderer;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
 use Atelier\Diagram\Requirement\RequirementDiagramBuilder;
@@ -36,25 +37,24 @@ use Atelier\Svg\Document;
 /**
  * Facade: one obvious line from a diagram idea to its output.
  *
- * Mirrors the pipeline's two entry points. The builder factories
- * (state(), venn(), git(), sequence(), classDiagram(), er(), timeline(), mindmap(), requirement(), kanban(), block(), architecture(), c4()) return the fluent builders unchanged; the
- * facade adds nothing on top of them; build the model, then wrap it with
- * Diagram::of(). fromMermaid() parses text and wraps the model directly.
- * A wrapped diagram exits through toSvg() / toSvgDocument() / saveSvg()
- * (geometric) and toMarkdown() / toMermaid() (textual, Mermaid-backed diagrams only).
+ * Two ways in. The builder factories (state(), flowchart(), sequence(), ...)
+ * return the fluent builders unchanged; end the chain with ->diagram() to
+ * get a wrapped diagram, or ->build() for the bare model. fromMermaid()
+ * parses text and wraps the model directly. A wrapped diagram exits through
+ * toSvg() / toSvgDocument() / saveSvg() (geometric) and toMarkdown() /
+ * toMermaid() (textual, Mermaid-backed diagrams only).
  *
  * Engine dispatch is a match on the model class -- the documented reason
  * there is no LayoutEngineInterface. Advanced users compose the
  * underlying classes (engines, renderers, parser) directly.
  *
  * ```php
- * Diagram::of(
- *     Diagram::state()
- *         ->initial('Draft')
- *         ->transition('Draft', 'Done', 'finish')
- *         ->final('Done')
- *         ->build(),
- * )->saveSvg('diagram.svg');
+ * Diagram::state()
+ *     ->initial('Draft')
+ *     ->transition('Draft', 'Done', 'finish')
+ *     ->final('Done')
+ *     ->diagram()
+ *     ->saveSvg('diagram.svg');
  *
  * $markdown = Diagram::fromMermaid($mermaidSource)->toMarkdown();
  * ```
@@ -63,11 +63,13 @@ final class Diagram
 {
     private function __construct(
         private readonly DiagramModel $model,
+        private readonly ?string $accessibleTitle = null,
+        private readonly ?string $accessibleDescription = null,
     ) {
     }
 
     /**
-     * Starts a state diagram; finish with ->build() and Diagram::of().
+     * Starts a state diagram; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function state(): StateDiagramBuilder
     {
@@ -75,7 +77,7 @@ final class Diagram
     }
 
     /**
-     * Starts a Venn diagram; finish with ->build() and Diagram::of().
+     * Starts a Venn diagram; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function venn(): VennDiagramBuilder
     {
@@ -83,7 +85,7 @@ final class Diagram
     }
 
     /**
-     * Starts a git graph; finish with ->build() and Diagram::of().
+     * Starts a git graph; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function git(): GitGraphBuilder
     {
@@ -91,7 +93,7 @@ final class Diagram
     }
 
     /**
-     * Starts a sequence diagram; finish with ->build() and Diagram::of().
+     * Starts a sequence diagram; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function sequence(): SequenceDiagramBuilder
     {
@@ -99,7 +101,7 @@ final class Diagram
     }
 
     /**
-     * Starts a flowchart; finish with ->build() and Diagram::of().
+     * Starts a flowchart; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function flowchart(): FlowchartBuilder
     {
@@ -107,7 +109,7 @@ final class Diagram
     }
 
     /**
-     * Starts a class diagram; finish with ->build() and Diagram::of().
+     * Starts a class diagram; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function classDiagram(): ClassDiagramBuilder
     {
@@ -115,7 +117,7 @@ final class Diagram
     }
 
     /**
-     * Starts an ER diagram; finish with ->build() and Diagram::of().
+     * Starts an ER diagram; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function er(): ErDiagramBuilder
     {
@@ -123,7 +125,7 @@ final class Diagram
     }
 
     /**
-     * Starts a timeline diagram; finish with ->build() and Diagram::of().
+     * Starts a timeline diagram; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function timeline(): TimelineDiagramBuilder
     {
@@ -131,7 +133,7 @@ final class Diagram
     }
 
     /**
-     * Starts a user journey diagram; finish with ->build() and Diagram::of().
+     * Starts a user journey diagram; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function journey(): JourneyDiagramBuilder
     {
@@ -139,7 +141,7 @@ final class Diagram
     }
 
     /**
-     * Starts a mindmap; finish with ->build() and Diagram::of().
+     * Starts a mindmap; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function mindmap(): MindmapDiagramBuilder
     {
@@ -147,7 +149,7 @@ final class Diagram
     }
 
     /**
-     * Starts a requirement diagram; finish with ->build() and Diagram::of().
+     * Starts a requirement diagram; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function requirement(): RequirementDiagramBuilder
     {
@@ -155,7 +157,7 @@ final class Diagram
     }
 
     /**
-     * Starts a kanban board diagram; finish with ->build() and Diagram::of().
+     * Starts a kanban board diagram; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function kanban(): KanbanDiagramBuilder
     {
@@ -163,7 +165,7 @@ final class Diagram
     }
 
     /**
-     * Starts a block diagram; finish with ->build() and Diagram::of().
+     * Starts a block diagram; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function block(): BlockDiagramBuilder
     {
@@ -171,7 +173,7 @@ final class Diagram
     }
 
     /**
-     * Starts an architecture diagram; finish with ->build() and Diagram::of().
+     * Starts an architecture diagram; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function architecture(): ArchitectureDiagramBuilder
     {
@@ -179,7 +181,7 @@ final class Diagram
     }
 
     /**
-     * Starts a C4 diagram; finish with ->build() and Diagram::of().
+     * Starts a C4 diagram; finish with ->diagram(), or ->build() for the bare model.
      */
     public static function c4(): C4DiagramBuilder
     {
@@ -195,22 +197,48 @@ final class Diagram
     }
 
     /**
-     * Parses Mermaid source (stateDiagram-v2, gitGraph, sequenceDiagram, flowchart, classDiagram, erDiagram, timeline, journey, mindmap, requirementDiagram, kanban, block, architecture or C4) and wraps the model.
+     * Parses Mermaid source and wraps the model. The grammar is detected
+     * from the header line; see docs/mermaid.md for the supported set.
+     *
+     * With $strict false, presentation statements (classDef, style, click,
+     * linkStyle, C4 Update* macros) are dropped so the structure still renders;
+     * tryFromMermaid() reports them as warnings.
      *
      * @throws ParseException
      */
-    public static function fromMermaid(string $source, ?ParserInputLimits $limits = null): self
+    public static function fromMermaid(string $source, ?ParserInputLimits $limits = null, bool $strict = true): self
     {
-        return new self((new MermaidParser(limits: $limits))->parse($source));
+        return self::parsed(Preamble::read($source, $limits, $strict), $source, $limits, $strict);
     }
 
-    public static function tryFromMermaid(string $source, ?ParserInputLimits $limits = null): ParseResult
+    /**
+     * Non-throwing form of fromMermaid(). A lenient parse lists the
+     * statements it left out in ParseResult::getWarnings().
+     */
+    public static function tryFromMermaid(string $source, ?ParserInputLimits $limits = null, bool $strict = true): ParseResult
     {
         try {
-            return ParseResult::success(self::fromMermaid($source, $limits));
+            $preamble = Preamble::read($source, $limits, $strict);
+
+            return ParseResult::success(self::parsed($preamble, $source, $limits, $strict), $preamble->warnings);
         } catch (ParseException $exception) {
             return ParseResult::failure($exception);
         }
+    }
+
+    /**
+     * Returns a copy carrying an accessible name and description: the SVG
+     * title and desc elements, and Mermaid accTitle and accDescr.
+     */
+    public function describedAs(?string $title = null, ?string $description = null): self
+    {
+        foreach (['title' => $title, 'description' => $description] as $what => $value) {
+            if (null !== $value && '' === trim($value)) {
+                throw new InvalidArgumentException(\sprintf('The accessible %s must not be blank.', $what));
+            }
+        }
+
+        return new self($this->model, $title ?? $this->accessibleTitle, $description ?? $this->accessibleDescription);
     }
 
     /**
@@ -259,7 +287,11 @@ final class Diagram
      */
     public function toMarkdown(): string
     {
-        return (new MarkdownRenderer())->render($this->model);
+        if (null === $this->accessibleTitle && null === $this->accessibleDescription) {
+            return (new MarkdownRenderer())->render($this->model);
+        }
+
+        return "```mermaid\n".$this->toMermaid()."```\n";
     }
 
     /**
@@ -269,7 +301,16 @@ final class Diagram
      */
     public function toMermaid(): string
     {
-        return (new MarkdownRenderer())->renderMermaid($this->model);
+        return $this->withAccessibility((new MarkdownRenderer())->renderMermaid($this->model));
+    }
+
+    private static function parsed(Preamble $preamble, string $source, ?ParserInputLimits $limits, bool $strict): self
+    {
+        return new self(
+            (new MermaidParser(limits: $limits))->parse($source, strict: $strict),
+            $preamble->accessibleTitle,
+            $preamble->accessibleDescription,
+        );
     }
 
     private function layout(?Theme $theme): Scene
@@ -283,6 +324,58 @@ final class Diagram
             $scene = $scene->withBackgroundPattern($theme->backgroundPattern);
         }
 
+        if (null !== $this->accessibleTitle || null !== $this->accessibleDescription) {
+            $scene = $scene->withAccessibility($this->accessibleTitle, $this->accessibleDescription);
+        }
+
         return $scene;
+    }
+
+    /**
+     * A description that spans lines is written as an `accDescr { }` block,
+     * which Mermaid reads up to the first closing brace. Mermaid folds blank
+     * lines of a block, so they are left out.
+     *
+     * @return list<string>
+     */
+    private static function accessibleDescription(string $description): array
+    {
+        $lines = array_values(array_filter(
+            array_map('trim', preg_split('/\R/u', trim($description)) ?: [$description]),
+            static fn (string $line): bool => '' !== $line,
+        ));
+        if (1 === \count($lines)) {
+            return ['    accDescr: '.$lines[0]];
+        }
+        if (str_contains($description, '}')) {
+            throw new InvalidArgumentException('Cannot render the accessible description to Mermaid: a description that spans lines cannot hold "}".');
+        }
+
+        return ['    accDescr {', ...array_map(static fn (string $line): string => '        '.trim($line), $lines), '    }'];
+    }
+
+    /**
+     * Inserts accTitle and accDescr right after the header line.
+     */
+    private function withAccessibility(string $mermaid): string
+    {
+        $statements = [];
+        if (null !== $this->accessibleTitle) {
+            if (1 === preg_match('/\R/u', $this->accessibleTitle)) {
+                throw new InvalidArgumentException('Cannot render the accessible title to Mermaid: accTitle holds one line.');
+            }
+            $statements[] = '    accTitle: '.$this->accessibleTitle;
+        }
+        if (null !== $this->accessibleDescription) {
+            $statements = [...$statements, ...self::accessibleDescription($this->accessibleDescription)];
+        }
+        if ([] === $statements) {
+            return $mermaid;
+        }
+
+        $lines = explode("\n", $mermaid);
+        array_splice($lines, 1, 0, $statements);
+
+        return implode("\n", $lines);
     }
 }

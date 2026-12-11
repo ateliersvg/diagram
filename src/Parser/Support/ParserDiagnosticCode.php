@@ -19,6 +19,7 @@ enum ParserDiagnosticCode: string
     case ExpectedBlockKind = 'parser.expected_block_kind';
     case ExpectedHeader = 'parser.expected_header';
     case ExpectedOpenBlock = 'parser.expected_open_block';
+    case IgnoredStatement = 'parser.ignored_statement';
     case IndentationExpected = 'parser.indentation_expected';
     case IndentationSkip = 'parser.indentation_skip';
     case IndentationStep = 'parser.indentation_step';

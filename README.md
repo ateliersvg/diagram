@@ -85,20 +85,19 @@ states and transitions, participants and messages, commits and branches.
 ```php
 use Atelier\Diagram\Diagram;
 
-$order = Diagram::state()
+Diagram::state()
     ->title('Order lifecycle')
     ->initial('Draft')
     ->transition('Draft', 'Review', 'submit')
     ->transition('Review', 'Approved', 'approve')
     ->transition('Review', 'Draft', 'reject')
     ->final('Approved')
-    ->build();
-
-Diagram::of($order)->saveSvg('order.svg');
+    ->diagram()
+    ->saveSvg('order.svg');
 ```
 
-The builder returns a typed model, not markup, so it can be inspected, tested, and rendered more
-than once.
+`diagram()` wraps the model for rendering. `build()` returns the model itself, typed and
+immutable, to inspect, test, and render more than once through `Diagram::of($model)`.
 
 ## Parse Mermaid
 
@@ -108,8 +107,11 @@ silently rendering something else.
 
 ```php
 $diagram = Diagram::fromMermaid($source);   // throws on anything unsupported
-$maybe   = Diagram::tryFromMermaid($source); // null instead of an exception
+$maybe   = Diagram::tryFromMermaid($source); // a ParseResult instead of an exception
+$lenient = Diagram::fromMermaid($source, strict: false); // drops classDef, style, click and renders the structure
 ```
+
+Frontmatter titles, `accTitle` / `accDescr` and `%%` comment lines are read for every grammar.
 
 What the parser accepts, the Markdown renderer emits, and round-trip tests hold both sides to
 it. See [Mermaid support](docs/mermaid.md).

@@ -9,6 +9,7 @@ use Atelier\Diagram\C4\C4DiagramBuilder;
 use Atelier\Diagram\C4\C4ElementKind;
 use Atelier\Diagram\C4\C4View;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
+use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\LineParserRunner;
 use Atelier\Diagram\Parser\Support\ParseErrors;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
@@ -31,26 +32,18 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): C4Diagram
     {
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
+        $builder = new C4DiagramBuilder();
+        if (null !== $header?->title) {
+            $builder->title($header->title);
+        }
+
         $this->openBoundaryLine = null;
         $runner = LineParserRunner::exact(['C4Context', 'C4Container', 'C4Component'], '"C4Context", "C4Container" or "C4Component"', '"C4Context"');
-        if (null === $header) {
-            return $runner->parse(
-                $source,
-                new C4DiagramBuilder(),
-                function (C4DiagramBuilder $builder, Line $line): void {
-                    $this->parseLine($builder, $line);
-                },
-                static fn (C4DiagramBuilder $builder): C4Diagram => $builder->build(),
-                function (C4DiagramBuilder $builder, Line $header): void {
-                    $this->finalize($builder, $header);
-                },
-                $limits,
-            );
-        }
 
         return $runner->parseWithHeader(
             $source,
-            new C4DiagramBuilder(),
+            $builder,
             function (C4DiagramBuilder $builder, Line $line): void {
                 $this->parseLine($builder, $line);
             },

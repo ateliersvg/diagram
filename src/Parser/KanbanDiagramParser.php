@@ -32,7 +32,13 @@ final class KanbanDiagramParser implements MermaidDiagramParserInterface
         $builder = new KanbanDiagramBuilder();
         $currentColumnId = null;
 
-        $header ??= HeaderParser::firstSignificantLine($source, $limits);
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
+        if (null === $header) {
+            throw ParseErrors::cannotDetectDiagramType();
+        }
+        if (null !== $header->title) {
+            $builder->title($header->title);
+        }
         $headerLine = $header->line;
         if ('kanban' !== $headerLine->content) {
             throw ParseErrors::expectedHeader($headerLine, '"kanban"');

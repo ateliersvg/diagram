@@ -46,7 +46,13 @@ final class FlowchartParser implements MermaidDiagramParserInterface
         $builder = new FlowchartBuilder();
         $blocks = new BlockScanner();
 
-        $header ??= HeaderParser::firstSignificantLine($source, $limits);
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
+        if (null === $header) {
+            throw ParseErrors::cannotDetectDiagramType();
+        }
+        if (null !== $header->title) {
+            $builder->title($header->title);
+        }
         $headerLine = $header->line;
         $match = StatementMatcher::for($headerLine)->matchRule(self::rule(self::HEADER, '/^flowchart\s+(TD|TB|LR)$/'));
         if (null === $match) {

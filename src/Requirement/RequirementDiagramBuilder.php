@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Requirement;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 
 final class RequirementDiagramBuilder
@@ -85,6 +86,14 @@ final class RequirementDiagramBuilder
         $this->relationships[] = new RequirementRelationship($from, $to, $kind);
 
         return $this;
+    }
+
+    /**
+     * Builds the model and wraps it, ready to render: `->diagram()->toSvg()`.
+     */
+    public function diagram(): Diagram
+    {
+        return Diagram::of($this->build());
     }
 
     public function build(): RequirementDiagram

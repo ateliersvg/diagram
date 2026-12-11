@@ -34,7 +34,10 @@ final class MindmapDiagramParser implements MermaidDiagramParserInterface
         $lastDepth = -1;
         $sequence = 0;
 
-        $header ??= HeaderParser::firstSignificantLine($source, $limits);
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
+        if (null === $header) {
+            throw ParseErrors::cannotDetectDiagramType();
+        }
         $headerLine = $header->line;
         if ('mindmap' !== $headerLine->content) {
             throw ParseErrors::expectedHeader($headerLine, '"mindmap"');

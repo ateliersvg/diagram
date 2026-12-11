@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\State;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidDiagramException;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Model\Label;
@@ -111,5 +112,13 @@ final class StateDiagramBuilder
         }
 
         return new StateDiagram($this->direction, array_values($this->states), $this->transitions, $this->title);
+    }
+
+    /**
+     * Builds the model and wraps it, ready to render: `->diagram()->toSvg()`.
+     */
+    public function diagram(): Diagram
+    {
+        return Diagram::of($this->build());
     }
 }

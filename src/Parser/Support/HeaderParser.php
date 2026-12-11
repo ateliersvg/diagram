@@ -32,7 +32,31 @@ final class HeaderParser
         }
     }
 
+    /**
+     * Gives a grammar parser its header whichever way it was called: handed
+     * over by the dispatcher, or read here, preamble included, when the
+     * parser is used on its own.
+     *
+     * @return array{0: string, 1: HeaderMatch|null} the source to read statements from, and its header; null when the source holds no statement
+     */
+    public static function resolve(string $source, ?ParserInputLimits $limits, ?HeaderMatch $header): array
+    {
+        if (null !== $header) {
+            return [$source, $header];
+        }
+
+        $preamble = Preamble::read($source, $limits);
+        $match = self::find($preamble->source, $limits);
+
+        return [$preamble->source, null === $match ? null : new HeaderMatch($match->line, $match->nextOffset, $preamble->title)];
+    }
+
     public static function firstSignificantLine(string $source, ?ParserInputLimits $limits = null): HeaderMatch
+    {
+        return self::find($source, $limits) ?? throw ParseErrors::cannotDetectDiagramType();
+    }
+
+    private static function find(string $source, ?ParserInputLimits $limits): ?HeaderMatch
     {
         $limits ??= ParserInputLimits::default();
 
@@ -60,6 +84,6 @@ final class HeaderParser
             ++$number;
         }
 
-        throw ParseErrors::cannotDetectDiagramType();
+        return null;
     }
 }

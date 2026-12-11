@@ -1,0 +1,238 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Atelier\Diagram\Tests;
+
+use Atelier\Diagram\Architecture\ArchitectureDiagramBuilder;
+use Atelier\Diagram\Block\BlockDiagramBuilder;
+use Atelier\Diagram\C4\C4DiagramBuilder;
+use Atelier\Diagram\ClassDiagram\ClassDiagramBuilder;
+use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Er\ErDiagramBuilder;
+use Atelier\Diagram\Exception\InvalidArgumentException;
+use Atelier\Diagram\Exception\ParseException;
+use Atelier\Diagram\Flow\FlowchartBuilder;
+use Atelier\Diagram\Git\GitGraphBuilder;
+use Atelier\Diagram\Journey\JourneyDiagramBuilder;
+use Atelier\Diagram\Kanban\KanbanDiagramBuilder;
+use Atelier\Diagram\Mindmap\MindmapDiagramBuilder;
+use Atelier\Diagram\Model\DiagramModel;
+use Atelier\Diagram\Parser\MermaidParser;
+use Atelier\Diagram\Parser\Support\HeaderMatch;
+use Atelier\Diagram\Parser\Support\HeaderParser;
+use Atelier\Diagram\Parser\Support\ParseResult;
+use Atelier\Diagram\Requirement\RequirementDiagramBuilder;
+use Atelier\Diagram\Scene\Scene;
+use Atelier\Diagram\Sequence\SequenceDiagramBuilder;
+use Atelier\Diagram\State\StateDiagramBuilder;
+use Atelier\Diagram\Timeline\TimelineDiagramBuilder;
+use Atelier\Diagram\Venn\VennDiagramBuilder;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+#[CoversClass(Diagram::class)]
+#[CoversClass(MermaidParser::class)]
+#[CoversClass(ParseResult::class)]
+#[CoversClass(HeaderParser::class)]
+#[CoversClass(HeaderMatch::class)]
+#[CoversClass(Scene::class)]
+#[CoversClass(ArchitectureDiagramBuilder::class)]
+#[CoversClass(BlockDiagramBuilder::class)]
+#[CoversClass(C4DiagramBuilder::class)]
+#[CoversClass(ClassDiagramBuilder::class)]
+#[CoversClass(ErDiagramBuilder::class)]
+#[CoversClass(FlowchartBuilder::class)]
+#[CoversClass(GitGraphBuilder::class)]
+#[CoversClass(JourneyDiagramBuilder::class)]
+#[CoversClass(KanbanDiagramBuilder::class)]
+#[CoversClass(MindmapDiagramBuilder::class)]
+#[CoversClass(RequirementDiagramBuilder::class)]
+#[CoversClass(SequenceDiagramBuilder::class)]
+#[CoversClass(StateDiagramBuilder::class)]
+#[CoversClass(TimelineDiagramBuilder::class)]
+#[CoversClass(VennDiagramBuilder::class)]
+final class DiagramEntryPointsTest extends TestCase
+{
+    private const string STYLED = "flowchart LR\n    A[Build]:::hot --> B[Ship]\n    classDef hot fill:#f00\n    click A \"https://example.com\"\n";
+
+    public function testStrictParsingRejectsPresentationStatements(): void
+    {
+        $result = Diagram::tryFromMermaid(self::STYLED);
+
+        $this->assertTrue($result->isFailure());
+        $this->assertSame(2, $result->getDiagnostic()?->lineNumber());
+        $this->assertSame([], $result->getWarnings());
+
+        $this->expectException(ParseException::class);
+        Diagram::fromMermaid(self::STYLED);
+    }
+
+    public function testLenientParsingRendersTheStructureAndReportsWhatItLeftOut(): void
+    {
+        $result = Diagram::tryFromMermaid(self::STYLED, strict: false);
+
+        $this->assertTrue($result->isSuccess());
+        $this->assertInstanceOf(Diagram::class, $result->getModel());
+        $this->assertSame([2, 3, 4], array_map(static fn ($warning): int => $warning->lineNumber(), $result->getWarnings()));
+        $this->assertSame("flowchart LR\n    A[Build]\n    B[Ship]\n    A --> B\n", Diagram::fromMermaid(self::STYLED, strict: false)->toMermaid());
+    }
+
+    public function testTheParserOffersTheSameLenientMode(): void
+    {
+        $parser = new MermaidParser();
+
+        $this->assertCount(3, $parser->tryParse(self::STYLED, strict: false)->getWarnings());
+        $this->assertTrue($parser->tryParse(self::STYLED)->isFailure());
+        $this->assertInstanceOf(DiagramModel::class, $parser->parse(self::STYLED, strict: false));
+    }
+
+    public function testLenientParsingStillRejectsUnknownStructure(): void
+    {
+        $result = Diagram::tryFromMermaid("flowchart LR\n    A --> B\n    A>Flag]\n", strict: false);
+
+        $this->assertTrue($result->isFailure());
+        $this->assertSame(3, $result->getDiagnostic()?->lineNumber());
+    }
+
+    public function testAccessibilityStatementsReachTheSvgAndTheMermaidOutput(): void
+    {
+        $diagram = Diagram::fromMermaid("flowchart LR\n    accTitle: Deploy pipeline\n    accDescr: Build, then ship\n    A --> B\n");
+
+        $svg = $diagram->toSvg();
+        $this->assertStringContainsString('role="img"><title>Deploy pipeline</title><desc>Build, then ship</desc>', $svg);
+        $this->assertSame(
+            "flowchart LR\n    accTitle: Deploy pipeline\n    accDescr: Build, then ship\n    A[A]\n    B[B]\n    A --> B\n",
+            $diagram->toMermaid(),
+        );
+        $this->assertSame("```mermaid\n".$diagram->toMermaid()."```\n", $diagram->toMarkdown());
+        $this->assertSame($diagram->toMermaid(), Diagram::fromMermaid($diagram->toMermaid())->toMermaid());
+    }
+
+    public function testDescribedAsSetsTheAccessibleNameOfABuiltDiagram(): void
+    {
+        $plain = Diagram::flowchart()->title('Pipeline')->edge('A', 'B')->diagram();
+        $described = $plain->describedAs(description: 'Build, then ship');
+
+        $this->assertStringContainsString('<title>Pipeline</title>', $plain->toSvg());
+        $this->assertStringNotContainsString('<desc>', $plain->toSvg());
+        $this->assertStringContainsString('<title>Pipeline</title><desc>Build, then ship</desc>', $described->toSvg());
+        $this->assertStringContainsString('<title>Deploy</title>', $described->describedAs('Deploy')->toSvg());
+        $this->assertStringContainsString("flowchart TD\n    accDescr: Build, then ship\n", $described->toMermaid());
+    }
+
+    /**
+     * @param \Closure(): Diagram $diagram
+     */
+    #[DataProvider('builders')]
+    public function testEveryBuilderEndsWithDiagram(\Closure $diagram): void
+    {
+        $this->assertStringStartsWith('<?xml', $diagram()->toSvg());
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(): Diagram}>
+     */
+    public static function builders(): iterable
+    {
+        yield 'state' => [static fn (): Diagram => Diagram::state()->transition('A', 'B')->diagram()];
+        yield 'venn' => [static fn (): Diagram => Diagram::venn()->set('A')->set('B')->diagram()];
+        yield 'git' => [static fn (): Diagram => Diagram::git()->commit()->diagram()];
+        yield 'sequence' => [static fn (): Diagram => Diagram::sequence()->message('A', 'B', 'x')->diagram()];
+        yield 'flowchart' => [static fn (): Diagram => Diagram::flowchart()->edge('A', 'B')->diagram()];
+        yield 'class' => [static fn (): Diagram => Diagram::classDiagram()->class('A')->diagram()];
+        yield 'er' => [static fn (): Diagram => Diagram::er()->entity('A')->diagram()];
+        yield 'timeline' => [static fn (): Diagram => Diagram::timeline()->section('S')->event('x', '2026')->diagram()];
+        yield 'journey' => [static fn (): Diagram => Diagram::journey()->section('S')->task('T', 3, ['Me'])->diagram()];
+        yield 'mindmap' => [static fn (): Diagram => Diagram::mindmap()->root('R')->diagram()];
+        yield 'requirement' => [static fn (): Diagram => Diagram::requirement()->requirement('r', ['id' => '1'])->diagram()];
+        yield 'kanban' => [static fn (): Diagram => Diagram::kanban()->column('todo', 'Todo')->diagram()];
+        yield 'block' => [static fn (): Diagram => Diagram::block()->block('A')->diagram()];
+        yield 'architecture' => [static fn (): Diagram => Diagram::architecture()->component('A')->diagram()];
+        yield 'c4' => [static fn (): Diagram => Diagram::c4()->person('a', 'A')->diagram()];
+    }
+
+    public function testHeaderResolutionReadsThePreambleWhenNoHeaderIsGiven(): void
+    {
+        [$source, $header] = HeaderParser::resolve("---\ntitle: T\n---\nflowchart LR\n", null, null);
+        $this->assertSame(4, $header->line->number);
+        $this->assertSame('T', $header->title);
+        $this->assertStringEndsWith('flowchart LR', $source);
+
+        $given = new HeaderMatch($header->line, $header->nextOffset);
+        $this->assertSame(['raw', $given], HeaderParser::resolve('raw', null, $given));
+    }
+
+    public function testADescriptionThatSpansLinesIsWrittenAsABlockAndReadBack(): void
+    {
+        $diagram = Diagram::fromMermaid("flowchart LR\n    A --> B\n")->describedAs('Pipeline', "Build first,\nthen ship.");
+
+        $this->assertSame(
+            "flowchart LR\n    accTitle: Pipeline\n    accDescr {\n        Build first,\n        then ship.\n    }\n    A[A]\n    B[B]\n    A --> B\n",
+            $diagram->toMermaid(),
+        );
+        $this->assertSame($diagram->toMermaid(), Diagram::fromMermaid($diagram->toMermaid())->toMermaid());
+    }
+
+    #[DataProvider('unwritableAccessibility')]
+    public function testAccessibilityMermaidCannotHoldIsRejected(?string $title, ?string $description, string $message): void
+    {
+        $diagram = Diagram::fromMermaid("flowchart LR\n    A --> B\n")->describedAs($title, $description);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $diagram->toMermaid();
+    }
+
+    /**
+     * @return iterable<string, array{string|null, string|null, string}>
+     */
+    public static function unwritableAccessibility(): iterable
+    {
+        yield 'title on two lines' => ["Deploy\npipeline", null, 'accTitle holds one line'];
+        yield 'brace in a description on two lines' => [null, "Build {fast},\nthen ship.", 'cannot hold "}"'];
+    }
+
+    public function testAccessibilityKeepsNonAsciiTextOnOneLine(): void
+    {
+        $diagram = Diagram::fromMermaid("flowchart LR\n    A --> B\n")->describedAs('Ålandą', "Łódź ąę\n");
+
+        $this->assertStringContainsString("    accTitle: Ålandą\n    accDescr: Łódź ąę\n", $diagram->toMermaid());
+    }
+
+    public function testBlankLinesOfADescriptionAreFoldedAsMermaidDoes(): void
+    {
+        $diagram = Diagram::fromMermaid("flowchart LR\n    A --> B\n")->describedAs(description: "Intro\n\nDetails");
+        $back = Diagram::fromMermaid($diagram->toMermaid());
+
+        $this->assertSame($diagram->toMermaid(), $back->toMermaid());
+        $this->assertStringContainsString("    accDescr {\n        Intro\n        Details\n    }\n", $back->toMermaid());
+    }
+
+    #[DataProvider('blankAccessibility')]
+    public function testDescribedAsRejectsBlankText(?string $title, ?string $description): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        Diagram::fromMermaid("flowchart LR\n    A --> B\n")->describedAs($title, $description);
+    }
+
+    /**
+     * @return iterable<string, array{string|null, string|null}>
+     */
+    public static function blankAccessibility(): iterable
+    {
+        yield 'blank title' => [' ', null];
+        yield 'empty description' => [null, ''];
+    }
+
+    public function testSceneAccessibilityKeepsWhatItIsNotGiven(): void
+    {
+        $scene = (new Scene(10.0, 10.0, title: 'Title'))->withAccessibility(null, 'Description');
+
+        $this->assertSame(['Title', 'Description'], [$scene->title, $scene->description]);
+        $this->assertSame('Other', $scene->withAccessibility('Other', null)->title);
+    }
+}

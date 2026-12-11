@@ -20,6 +20,43 @@ $svg = $diagram->toSvg();
 
 Every grammar accepts only the statements documented below. Unsupported syntax raises a `ParseException` instead of being skipped, and supported models serialize back to canonical Mermaid.
 
+## Common syntax
+
+What surrounds a diagram body is read once, for every grammar, by `Parser\Support\Preamble`, whether the source goes through `Diagram::fromMermaid()` or straight to a grammar parser:
+
+| Syntax | Meaning |
+|---|---|
+| `---` / `title: Text` / `---` | frontmatter block before the header; the `title` key sets the diagram title (mindmap and requirement diagrams have none), other keys (`config`) are read past |
+| `accTitle: Text` | accessible name, emitted as the SVG `<title>` |
+| `accDescr: Text` or `accDescr { ... }` | accessible description, emitted as the SVG `<desc>`; the block form keeps its line breaks |
+| `%% note` | a comment, on a line of its own; inside a statement, `%%` is text |
+| `A --> B;` | optional statement terminator in `flowchart`, `sequenceDiagram`, `erDiagram` and `requirementDiagram`; elsewhere `;` is text |
+
+Line numbers in diagnostics always refer to the source as written. The accessible name and description travel with the `Diagram`: `toSvg()` writes them into the SVG, `toMermaid()` writes them back after the header, and `Diagram::describedAs(title:, description:)` sets them on a diagram built in PHP. A description on several lines is written as an `accDescr { }` block, so it cannot contain `}`; an accessible name holds one line.
+
+## Lenient mode
+
+Mermaid sources often carry presentation statements: classes, inline styles, click handlers. A strict parse rejects them, like any statement outside the grammar. A lenient parse drops them and renders the structure:
+
+```php
+$diagram = Diagram::fromMermaid($source, strict: false);
+
+$result = Diagram::tryFromMermaid($source, strict: false);
+foreach ($result->getWarnings() as $warning) {
+    echo ParserDiagnosticFormatter::format($warning);   // Ignored presentation statement [parser.ignored_statement] at line 6
+}
+```
+
+| Grammar | Dropped in lenient mode |
+|---|---|
+| `flowchart` | `classDef`, `class A,B name`, `style`, `linkStyle`, `click`, `direction` inside a subgraph, `:::name` suffixes |
+| `stateDiagram-v2`, `erDiagram` | `classDef`, `class A name`, `style`, `:::name` suffixes |
+| `classDiagram` | `classDef`, `cssClass`, `style`, `click`, `link`, `callback`, `:::name` suffixes |
+| `sequenceDiagram` | `link`, `links`, `properties` |
+| `C4Context`, `C4Container`, `C4Component` | `Update*()` macros |
+
+Only presentation is dropped. A statement that would change the structure of the diagram still fails, in either mode.
+
 ## State diagram subset
 
 Header: `stateDiagram-v2` (or `stateDiagram`). Then, in any order:

@@ -6,13 +6,17 @@ namespace Atelier\Diagram\Parser;
 
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Model\DiagramModel;
+use Atelier\Diagram\Parser\Support\HeaderMatch;
 use Atelier\Diagram\Parser\Support\ParseResult;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
+use Atelier\Diagram\Parser\Support\Preamble;
 
 /**
  * Dispatches Mermaid source to the grammar parser matching its header.
  *
- * The first significant line decides which registry entry parses the source.
+ * The preamble (frontmatter, accessibility statements, comments, statement
+ * terminators) is read first; the first significant line that remains
+ * decides which registry entry parses the source.
  * Anything unknown (or empty input) throws a ParseException at line 1.
  * Diagram types without a Mermaid grammar (Venn) cannot be parsed.
  */
@@ -27,21 +31,37 @@ final class MermaidParser
         $this->registry = $registry ?? MermaidGrammarRegistry::default();
     }
 
-    public function parse(string $source, ?ParserInputLimits $limits = null): DiagramModel
+    /**
+     * @param bool $strict false drops presentation statements (classes, styles, links) and keeps parsing
+     */
+    public function parse(string $source, ?ParserInputLimits $limits = null, bool $strict = true): DiagramModel
     {
         $limits ??= $this->limits;
 
-        $match = $this->registry->detect($source, $limits);
-
-        return $match->grammar->parseWithHeader($source, $match->header, $limits);
+        return $this->read(Preamble::read($source, $limits, $strict), $limits);
     }
 
-    public function tryParse(string $source, ?ParserInputLimits $limits = null): ParseResult
+    /**
+     * Non-throwing form; a lenient parse reports what it left out as warnings.
+     */
+    public function tryParse(string $source, ?ParserInputLimits $limits = null, bool $strict = true): ParseResult
     {
+        $limits ??= $this->limits;
+
         try {
-            return ParseResult::success($this->parse($source, $limits));
+            $preamble = Preamble::read($source, $limits, $strict);
+
+            return ParseResult::success($this->read($preamble, $limits), $preamble->warnings);
         } catch (ParseException $exception) {
             return ParseResult::failure($exception);
         }
+    }
+
+    private function read(Preamble $preamble, ?ParserInputLimits $limits): DiagramModel
+    {
+        $match = $this->registry->detect($preamble->source, $limits);
+        $header = new HeaderMatch($match->header->line, $match->header->nextOffset, $preamble->title);
+
+        return $match->grammar->parseWithHeader($preamble->source, $header, $limits);
     }
 }

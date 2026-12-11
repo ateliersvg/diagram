@@ -29,7 +29,11 @@ $diagram = Diagram::flowchart()
 echo Diagram::of($diagram)->toSvg();
 ```
 
-Each builder produces a typed immutable model. `Diagram::of($model)` wraps the model for rendering.
+Each builder produces a typed immutable model. `Diagram::of($model)` wraps the model for rendering, and `->diagram()` at the end of a chain does both steps at once:
+
+```php
+echo Diagram::flowchart()->edge('Cart', 'Payment', 'checkout')->diagram()->toSvg();
+```
 
 ## Parse Mermaid
 
@@ -45,7 +49,7 @@ $svg = $diagram->toSvg();
 $canonical = $diagram->toMermaid();
 ```
 
-Flowcharts accept the `TD`, `TB`, and `LR` directions. Venn diagrams have no text grammar in this package.
+Flowcharts accept the `TD`, `TB`, and `LR` directions. Pass `strict: false` to render a source that carries styling statements (`classDef`, `style`, `click`); the structure is drawn and the styling left out. Venn diagrams have no text grammar in this package.
 
 ## Diagram types
 

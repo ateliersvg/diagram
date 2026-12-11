@@ -45,7 +45,13 @@ final class GitGraphParser implements MermaidDiagramParserInterface
     {
         $builder = new GitGraphBuilder();
 
-        $header ??= HeaderParser::firstSignificantLine($source, $limits);
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
+        if (null === $header) {
+            throw ParseErrors::cannotDetectDiagramType();
+        }
+        if (null !== $header->title) {
+            $builder->title($header->title);
+        }
         $headerLine = $header->line;
         $this->parseHeader($headerLine, $builder);
 

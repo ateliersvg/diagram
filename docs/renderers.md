@@ -21,7 +21,7 @@ All three accept an optional `Theme` (see [Theming](theming.md)). `saveSvg()` th
 
 `SvgRenderer` itself maps Scene nodes 1:1 to SVG elements: rects, circles, lines, paths, text, and groups. Coordinates are rounded to 2 decimals. `ShapeStyle` controls stroke width, dash pattern, line caps, and line joins without exposing SVG types to the layout layer. `TextStyle` carries font family, size, anchor, fill, and `Atelier\Layout\Text\FontWeight`, matching the shared text measurement layer used by layout engines. No `<marker>` elements: arrowheads arrive from layout as filled paths, so the output works in any SVG consumer.
 
-The root SVG carries `class="atelier-diagram"` and `data-renderer="atelier/diagram"` so downstream apps can target generated diagrams without parsing internal shapes. When a `Scene` has a title or description, the renderer emits `<title>`, `<desc>`, and `role="img"`.
+The root SVG carries `class="atelier-diagram"` and `data-renderer="atelier/diagram"` so downstream apps can target generated diagrams without parsing internal shapes. When a `Scene` has a title or description, the renderer emits `<title>`, `<desc>`, and `role="img"`. The title of the diagram is the accessible name by default; `Diagram::describedAs(title:, description:)` sets both, and so do `accTitle` and `accDescr` in a Mermaid source.
 
 ### Post-processing with atelier/svg
 

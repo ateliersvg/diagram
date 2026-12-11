@@ -9,6 +9,7 @@ use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Er\ErDiagramBuilder;
 use Atelier\Diagram\Parser\Support\BlockScanner;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
+use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\IdentifierPattern;
 use Atelier\Diagram\Parser\Support\LineParserRunner;
 use Atelier\Diagram\Parser\Support\ParseErrors;
@@ -29,25 +30,9 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): ErDiagram
     {
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
         $blocks = new BlockScanner();
         $runner = LineParserRunner::exact(['erDiagram'], '"erDiagram"');
-        if (null === $header) {
-            return $runner->parse(
-                $source,
-                new ErDiagramBuilder(),
-                function (ErDiagramBuilder $builder, Line $line) use ($blocks): void {
-                    $this->parseLine($builder, $line, $blocks);
-                },
-                static fn (ErDiagramBuilder $builder): ErDiagram => $builder->build(),
-                static function (ErDiagramBuilder $_builder, Line $_header) use ($blocks): void {
-                    $frame = $blocks->current();
-                    if (null !== $frame) {
-                        throw ParseErrors::unclosedBlock($frame->startLine, \sprintf('ER entity "%s"', $frame->id), $blocks->lastLine());
-                    }
-                },
-                $limits,
-            );
-        }
 
         return $runner->parseWithHeader(
             $source,

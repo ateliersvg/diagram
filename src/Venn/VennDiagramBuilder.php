@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Venn;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidDiagramException;
 use Atelier\Diagram\Model\Label;
 use Atelier\Diagram\Model\Title;
@@ -121,6 +122,14 @@ final class VennDiagramBuilder
         $this->circleStrokeWidth = $strokeWidth;
 
         return $this;
+    }
+
+    /**
+     * Builds the model and wraps it, ready to render: `->diagram()->toSvg()`.
+     */
+    public function diagram(): Diagram
+    {
+        return Diagram::of($this->build());
     }
 
     public function build(): VennDiagram
