@@ -31,7 +31,6 @@ final class SyntaxHints
         'sequence diagram' => [
             '/^(?:create|destroy)\s/' => 'participant creation and destruction are not supported',
             '/^box\b/' => '"box" groups are not supported',
-            '/^autonumber\s+(?!off$)\S/' => 'a numbered autonumber is not supported; write "autonumber" alone',
         ],
         'gitGraph' => [
             '/\border\s*:/' => '"order:" on a branch is not supported',

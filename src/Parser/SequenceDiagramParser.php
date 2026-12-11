@@ -38,9 +38,9 @@ use Atelier\Diagram\Sequence\SequenceDiagramBuilder;
  *     B-->>-U: Response
  *
  * Participants and actors, the eight message arrows, activations, notes,
- * autonumber, and loop, alt, opt, par, critical, break and rect blocks at
- * any nesting depth. Participant creation and destruction, boxes and
- * numbered autonumber fail with a ParseException.
+ * autonumber (with `off`, a start and a step), and loop, alt, opt, par,
+ * critical, break and rect blocks at any nesting depth. Participant
+ * creation and destruction and boxes fail with a ParseException.
  *
  * @implements MermaidDiagramParserInterface<SequenceDiagram>
  */
@@ -54,6 +54,7 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
     private const string DEACTIVATE = 'sequence.deactivate';
     private const string MESSAGE = 'sequence.message';
     private const string NOTE = 'sequence.note';
+    private const string AUTONUMBER = 'sequence.autonumber';
 
     /**
      * The block kind each branch keyword continues; the BRANCH rule matches
@@ -157,8 +158,9 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
             return;
         }
 
-        if ('autonumber' === $line->content) {
-            $builder->autonumber();
+        if (null !== $match = $matcher->matchRule(self::rule(self::AUTONUMBER, '/^autonumber(?: +(off)| +(\d+(?:\.\d{1,2})?|\.\d{1,2})(?: +(\d+(?:\.\d{1,2})?|\.\d{1,2}))?)?$/'))) {
+            [$start, $step] = [(string) $match->optional(2), (string) $match->optional(3)];
+            $builder->autonumber('off' !== $match->optional(1), '' !== $start ? (float) $start : null, '' !== $step ? (float) $step : null);
 
             return;
         }

@@ -312,6 +312,15 @@ final class PreambleTest extends TestCase
         $this->assertSame([[2, 'Ignored unreadable directive']], self::warnings($preamble));
     }
 
+    public function testKeepsTheStatementAfterADirectiveOnItsLine(): void
+    {
+        $preamble = Preamble::read("%%{init: {\"theme\": \"dark\"}}%% %%{wrap}%% flowchart LR\n    A --> B\n");
+
+        $this->assertEquals(Theme::dark(), $preamble->theme);
+        $this->assertSame(['flowchart LR', '    A --> B'], explode("\n", $preamble->source));
+        $this->assertSame("\n\nflowchart LR\n    A --> B", Preamble::read("%%{\n  init: {\"theme\": \"dark\"}\n}%% flowchart LR\n    A --> B\n")->source);
+    }
+
     public function testReadsAnInitDirectiveAfterTheHeader(): void
     {
         $preamble = Preamble::read("flowchart LR\n    %%{init: {\"theme\": \"neutral\"}}%%\n    A --> B\n");

@@ -43,7 +43,8 @@ final class SequenceDiagramBuilder
      */
     private array $notes = [];
 
-    private bool $autonumber = false;
+    /** @var list<SequenceNumbering> */
+    private array $numbering = [];
 
     private ?Title $title = null;
 
@@ -73,11 +74,14 @@ final class SequenceDiagramBuilder
     }
 
     /**
-     * Numbers each message in order.
+     * Shows message numbers from the next message on, or hides them with
+     * false, as Mermaid's `autonumber` and `autonumber off`. Numbers count
+     * every message, shown or not; $start restarts them and $step, 1 unless
+     * given, sets what each message adds.
      */
-    public function autonumber(bool $autonumber = true): self
+    public function autonumber(bool $autonumber = true, ?float $start = null, ?float $step = null): self
     {
-        $this->autonumber = $autonumber;
+        $this->numbering[] = new SequenceNumbering(\count($this->messages), $autonumber, $start, $step);
 
         return $this;
     }
@@ -239,7 +243,11 @@ final class SequenceDiagramBuilder
         }
         $this->activeParticipants = [];
 
-        return new SequenceDiagram(array_values($this->participants), $this->messages, $this->title, $this->blocks, $this->activations, $this->notes, $this->autonumber);
+        // One plain autonumber before every message is the usual numbering.
+        $plain = 1 === \count($this->numbering) && SequenceDiagram::isPlain($this->numbering[0]);
+        $numbering = $plain ? [] : $this->numbering;
+
+        return new SequenceDiagram(array_values($this->participants), $this->messages, $this->title, $this->blocks, $this->activations, $this->notes, $plain, $numbering);
     }
 
     /**

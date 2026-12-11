@@ -30,9 +30,15 @@ final class SequenceDiagramSerializer
             $lines[] = '    title '.$diagram->title->text;
         }
 
-        if ($diagram->autonumber) {
-            $lines[] = '    autonumber';
+        $numbering = [];
+        foreach ($diagram->numbering as $change) {
+            $numbering[$change->beforeMessage][] = $change;
         }
+        // Those before every message are written with the title.
+        foreach ($numbering[0] ?? [] as $change) {
+            $lines[] = '    '.$change->toMermaid();
+        }
+        unset($numbering[0]);
 
         foreach ($diagram->participants as $participant) {
             $lines[] = '    '.$this->participantLine($participant);
@@ -103,6 +109,9 @@ final class SequenceDiagramSerializer
                 foreach ($at >= \count($boundaries) ? $group : [] as $note) {
                     $lines[] = '    '.$this->noteLine($note);
                 }
+            }
+            foreach ($numbering[$index] ?? [] as $change) {
+                $lines[] = '    '.$change->toMermaid();
             }
             if ($index === $count) {
                 break;
