@@ -1,5 +1,5 @@
 # state-unsupported-syntax
-Unsupported state diagram syntax [parser.unsupported_syntax] at line 3
+Unsupported state diagram syntax: concurrency regions ("--") are not supported [parser.unsupported_syntax] at line 3
 3 | --
   | ^^
 
@@ -74,7 +74,7 @@ Sequence diagram must contain at least one participant [parser.semantic_error] a
   | ^^^^^^^^^^^^^^^
 
 # sequence-unsupported-syntax
-Unsupported sequence diagram syntax [parser.unsupported_syntax] at line 2
+Unsupported sequence diagram syntax: participant creation and destruction are not supported [parser.unsupported_syntax] at line 2
 2 | create participant User
   | ^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -219,7 +219,7 @@ Pie slice "Dogs" must have a value of zero or more, got -1 [parser.semantic_erro
   | ^^^^^^^^^^^
 
 # gantt-unsupported-syntax
-Unsupported gantt chart syntax [parser.unsupported_syntax] at line 2
+Unsupported gantt chart syntax: excludes, includes, weekend, weekday and inclusiveEndDates move task dates and are not supported [parser.unsupported_syntax] at line 2
 2 | excludes weekends
   | ^^^^^^^^^^^^^^^^^
 

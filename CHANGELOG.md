@@ -35,6 +35,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `Model\Style` and `Model\StyleSheet`, the Mermaid style properties a diagram can draw (`fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `color`, `font-weight`) and how they cascade
 - Pie charts: the Mermaid `pie` grammar (`showData`, a title, quoted labels and their values), read, drawn and written back; `Diagram::pie()` and `PieChartBuilder`
 - Gantt charts: the Mermaid `gantt` grammar (`dateFormat`, `axisFormat`, `tickInterval`, sections, tags, `after` and `until`), placed in time as Mermaid places it, drawn and written back; `Diagram::gantt()` and `GanttChartBuilder`
+- Parse errors say what to write instead: a hint for common mistakes and unsupported Mermaid features, "parse with strict: false" for a rejected presentation statement, and the closest header for an unknown one
 
 ### Changed
 

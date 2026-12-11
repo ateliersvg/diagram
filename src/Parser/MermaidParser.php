@@ -7,6 +7,8 @@ namespace Atelier\Diagram\Parser;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Model\DiagramModel;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
+use Atelier\Diagram\Parser\Support\HeaderParser;
+use Atelier\Diagram\Parser\Support\ParserDiagnostic;
 use Atelier\Diagram\Parser\Support\ParseResult;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
 use Atelier\Diagram\Parser\Support\Preamble;
@@ -38,7 +40,7 @@ final class MermaidParser
     {
         $limits ??= $this->limits;
 
-        return $this->read(Preamble::read($source, $limits, $strict), $limits)[0];
+        return $this->read(Preamble::read($source, $limits, $strict), $limits, $strict)[0];
     }
 
     /**
@@ -49,7 +51,7 @@ final class MermaidParser
         $limits ??= $this->limits;
 
         try {
-            [$model, $preamble] = $this->read(Preamble::read($source, $limits, $strict), $limits);
+            [$model, $preamble] = $this->read(Preamble::read($source, $limits, $strict), $limits, $strict);
 
             return ParseResult::success($model, $preamble->warnings);
         } catch (ParseException $exception) {
@@ -59,11 +61,12 @@ final class MermaidParser
 
     /**
      * A lenient parse drops each style statement the grammar rejects, then
-     * reads the rest again.
+     * reads the rest again. A strict parse that rejects a statement a
+     * lenient one would drop says so.
      *
      * @return array{DiagramModel, Preamble}
      */
-    private function read(Preamble $preamble, ?ParserInputLimits $limits): array
+    private function read(Preamble $preamble, ?ParserInputLimits $limits, bool $strict): array
     {
         while (true) {
             $match = $this->registry->detect($preamble->source, $limits);
@@ -72,8 +75,23 @@ final class MermaidParser
             try {
                 return [$match->grammar->parseWithHeader($preamble->source, $header, $limits), $preamble];
             } catch (ParseException $exception) {
-                $preamble = $preamble->withoutStyleAt($exception->getLineNumber()) ?? throw $exception;
+                $preamble = $preamble->withoutStyleAt($exception->getLineNumber())
+                    ?? throw $strict && Preamble::isPresentation(rtrim(HeaderParser::keyword($match->header->line->content), ';'), $exception->getSourceLine()) ? self::lenientHint($exception) : $exception;
             }
         }
+    }
+
+    private static function lenientHint(ParseException $exception): ParseException
+    {
+        $diagnostic = $exception->getDiagnostic();
+        $message = $diagnostic->message.'; it only changes the look: parse with strict: false to drop it';
+
+        return new ParseException(
+            $message,
+            $exception->getLineNumber(),
+            $exception->getSourceLine(),
+            $exception,
+            new ParserDiagnostic($message, $diagnostic->span, $diagnostic->severity, $diagnostic->code, $diagnostic->source),
+        );
     }
 }

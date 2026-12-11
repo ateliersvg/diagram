@@ -184,7 +184,7 @@ final class MermaidParserTest extends TestCase
             (new MermaidParser())->parse("quadrantChart\nA : 10");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Unknown diagram header, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "graph", "classDiagram", "erDiagram", "timeline", "pie", "gantt", "journey", "mindmap", "requirementDiagram", "kanban", "block", "block-beta", "architecture", "architecture-beta", "C4Context", "C4Container" or "C4Component" at line 1: "quadrantChart"', $exception->getMessage());
+            $this->assertSame('Mermaid "quadrantChart" diagrams are not supported, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "graph", "classDiagram", "erDiagram", "timeline", "pie", "gantt", "journey", "mindmap", "requirementDiagram", "kanban", "block", "block-beta", "architecture", "architecture-beta", "C4Context", "C4Container" or "C4Component" at line 1: "quadrantChart"', $exception->getMessage());
             $this->assertSame('parser.unknown_header', $exception->getDiagnostic()->code);
             $this->assertSame(1, $exception->getLineNumber());
             $this->assertSame('quadrantChart', $exception->getSourceLine());
@@ -297,7 +297,7 @@ final class MermaidParserTest extends TestCase
 
         $this->assertTrue($result->isFailure());
         $this->assertNull($result->getModel());
-        $this->assertSame('Unknown diagram header, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "graph", "classDiagram", "erDiagram", "timeline", "pie", "gantt", "journey", "mindmap", "requirementDiagram", "kanban", "block", "block-beta", "architecture", "architecture-beta", "C4Context", "C4Container" or "C4Component" at line 1: "quadrantChart"', $result->getException()?->getMessage());
+        $this->assertSame('Mermaid "quadrantChart" diagrams are not supported, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "graph", "classDiagram", "erDiagram", "timeline", "pie", "gantt", "journey", "mindmap", "requirementDiagram", "kanban", "block", "block-beta", "architecture", "architecture-beta", "C4Context", "C4Container" or "C4Component" at line 1: "quadrantChart"', $result->getException()?->getMessage());
         $this->assertSame('parser.unknown_header', $result->getDiagnostic()?->code);
         $this->assertSame(1, $result->getException()?->getLineNumber());
     }
