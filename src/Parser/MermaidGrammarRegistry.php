@@ -80,7 +80,7 @@ final readonly class MermaidGrammarRegistry
             new MermaidGrammar('state', ['stateDiagram-v2', 'stateDiagram'], new StateDiagramParser()),
             new MermaidGrammar('git', ['gitGraph'], new GitGraphParser()),
             new MermaidGrammar('sequence', ['sequenceDiagram'], new SequenceDiagramParser()),
-            new MermaidGrammar('flowchart', ['flowchart'], new FlowchartParser()),
+            new MermaidGrammar('flowchart', ['flowchart', 'graph'], new FlowchartParser()),
             new MermaidGrammar('class', ['classDiagram'], new ClassDiagramParser()),
             new MermaidGrammar('er', ['erDiagram'], new ErDiagramParser()),
             new MermaidGrammar('timeline', ['timeline'], new TimelineDiagramParser()),

@@ -120,8 +120,8 @@ Sequence participant "Api" is not active [parser.semantic_error] at line 3
 
 # flowchart-unsupported-syntax
 Unsupported flowchart syntax [parser.unsupported_syntax] at line 2
-2 | A((Circle))
-  | ^^^^^^^^^^^
+2 | A>Flag]
+  | ^^^^^^^
 
 # flowchart-empty-diagram
 Flowchart must contain at least one node [parser.semantic_error] at line 1

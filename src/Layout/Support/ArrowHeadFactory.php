@@ -30,6 +30,7 @@ final class ArrowHeadFactory
             ArrowHead::None => null,
             ArrowHead::Arrow => $this->arrow($tipX, $tipY, $dx, $dy, $length, $halfWidth, $color),
             ArrowHead::Open => $this->open($tipX, $tipY, $dx, $dy, $length, $halfWidth, $color, $strokeWidth),
+            ArrowHead::Cross => $this->cross($tipX, $tipY, $dx, $dy, $length, $halfWidth, $color, $strokeWidth),
         };
     }
 
@@ -66,6 +67,27 @@ final class ArrowHeadFactory
             PathData::number($tipY),
             PathData::number($right[0]),
             PathData::number($right[1]),
+        ), ShapeStyle::stroked($color, $strokeWidth));
+    }
+
+    /**
+     * Cross just behind the tip, its arms as wide as the arrowhead.
+     */
+    public function cross(float $tipX, float $tipY, float $dx, float $dy, float $length, float $halfWidth, string $color, float $strokeWidth = 1.0): PathNode
+    {
+        [$backLeft, $backRight] = $this->base($tipX, $tipY, $dx, $dy, $length, $halfWidth);
+        [$frontLeft, $frontRight] = $this->base($tipX, $tipY, $dx, $dy, max(0.0, $length - 2.0 * $halfWidth), $halfWidth);
+
+        return new PathNode(\sprintf(
+            'M %s %s L %s %s M %s %s L %s %s',
+            PathData::number($backLeft[0]),
+            PathData::number($backLeft[1]),
+            PathData::number($frontRight[0]),
+            PathData::number($frontRight[1]),
+            PathData::number($backRight[0]),
+            PathData::number($backRight[1]),
+            PathData::number($frontLeft[0]),
+            PathData::number($frontLeft[1]),
         ), ShapeStyle::stroked($color, $strokeWidth));
     }
 

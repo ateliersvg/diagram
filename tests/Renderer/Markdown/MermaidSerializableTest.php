@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Tests\Renderer\Markdown;
 
 use Atelier\Diagram\Exception\InvalidArgumentException;
+use Atelier\Diagram\Model\Title;
 use Atelier\Diagram\Renderer\Markdown\MermaidSerializable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -50,5 +51,41 @@ final class MermaidSerializableTest extends TestCase
         $this->expectExceptionMessage('Cannot render block diagram to Mermaid: block label must not be empty.');
 
         MermaidSerializable::text('   ', 'block diagram', 'block label', '/[\r\n\]]/', 'contains unsupported control characters');
+    }
+
+    public function testFrontmatterCarriesTheTitle(): void
+    {
+        $this->assertSame([], MermaidSerializable::frontmatter(null, 'flowchart'));
+        $this->assertSame(['---', 'title: Order flow', '---'], MermaidSerializable::frontmatter(new Title('Order flow'), 'flowchart'));
+        $this->assertSame(['---', 'title: "Step: \\"pay\\""', '---'], MermaidSerializable::frontmatter(new Title('Step: "pay"'), 'flowchart'));
+        $this->assertSame(['---', 'title: "#1"', '---'], MermaidSerializable::frontmatter(new Title('#1'), 'flowchart'));
+    }
+
+    public function testFrontmatterRejectsATitleOnTwoLines(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Cannot render flowchart to Mermaid: title contains a line break.');
+
+        MermaidSerializable::frontmatter(new Title("One\nTwo"), 'flowchart');
+    }
+
+    public function testLabelIsQuotedOnlyWhenItHoldsSyntax(): void
+    {
+        $this->assertSame('Plain label', MermaidSerializable::label('Plain label', 'flowchart', 'label'));
+        $this->assertSame('"Pay (card)"', MermaidSerializable::label('Pay (card)', 'flowchart', 'label'));
+        $this->assertSame('"a;b"', MermaidSerializable::label('a;b', 'flowchart', 'label'));
+        $this->assertSame('"Say #quot;hi#quot;"', MermaidSerializable::label('Say "hi"', 'flowchart', 'label'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Cannot render flowchart to Mermaid: label contains a line break.');
+        MermaidSerializable::label("Say\nhi", 'flowchart', 'label');
+    }
+
+    public function testATitleYamlWouldReadAsAValueIsQuoted(): void
+    {
+        foreach (['null', 'True', '12', '1.5e3', '0x1F', 'off'] as $text) {
+            $this->assertSame(['---', 'title: "'.$text.'"', '---'], MermaidSerializable::frontmatter(new Title($text), 'flowchart'), $text);
+        }
+        $this->assertSame(['---', 'title: Nullable', '---'], MermaidSerializable::frontmatter(new Title('Nullable'), 'flowchart'));
     }
 }

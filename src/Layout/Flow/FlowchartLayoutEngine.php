@@ -6,31 +6,34 @@ namespace Atelier\Diagram\Layout\Flow;
 
 use Atelier\Diagram\Exception\RuntimeException;
 use Atelier\Diagram\Flow\Flowchart;
+use Atelier\Diagram\Flow\FlowLine;
+use Atelier\Diagram\Flow\FlowNode;
+use Atelier\Diagram\Flow\FlowShape;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
+use Atelier\Diagram\Layout\Support\LayeredGraph;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\RankRouter;
 use Atelier\Diagram\Layout\Support\TitleArtist;
-use Atelier\Diagram\Model\Direction;
+use Atelier\Diagram\Model\LineStyle;
+use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\Style\ShapeStyle;
+use Atelier\Diagram\Scene\Style\StrokeLineCap;
+use Atelier\Diagram\Scene\Style\StrokeLineJoin;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Alignment;
-use Atelier\Layout\Connection\OrthogonalConnection;
-use Atelier\Layout\Connection\OrthogonalConnector;
-use Atelier\Layout\Connection\Port;
-use Atelier\Layout\Connection\PortSide;
 use Atelier\Layout\Element\Frame;
 use Atelier\Layout\Element\Grid;
 use Atelier\Layout\Geometry\Bounds;
 use Atelier\Layout\Geometry\Insets;
-use Atelier\Layout\Geometry\Point;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\RectIndex;
 use Atelier\Layout\LayoutContext;
@@ -40,12 +43,10 @@ use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
 /**
- * Lays out the v0 flowchart subset as ranked boxes and straight edges.
+ * Lays out a flowchart as ranked shapes joined by orthogonal edges.
  *
- * The ranking is intentionally small: longest-path assignment for acyclic
- * graphs, with cycles settling into the last touched ranks. It is enough
- * for the first parser/layout integration tests; a real graph layout can
- * replace this engine later without changing the model.
+ * Ranking and in-rank ordering come from LayeredGraph; this engine sizes the
+ * shapes, places each rank and routes the edges around the nodes in between.
  */
 final class FlowchartLayoutEngine
 {
@@ -55,7 +56,7 @@ final class FlowchartLayoutEngine
 
     private readonly ConnectionLabelArtist $connectionLabels;
 
-    private readonly OrthogonalConnector $connector;
+    private readonly RankRouter $router;
 
     public function __construct(
         private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
@@ -63,7 +64,7 @@ final class FlowchartLayoutEngine
         $this->titles = new TitleArtist($this->measurer);
         $this->arrowHeads = new ArrowHeadFactory();
         $this->connectionLabels = new ConnectionLabelArtist($this->measurer);
-        $this->connector = new OrthogonalConnector();
+        $this->router = new RankRouter();
     }
 
     public function layout(Flowchart $flowchart, Theme $theme): Scene
@@ -74,20 +75,15 @@ final class FlowchartLayoutEngine
         $rankGap = ($hasEdgeLabels ? 10.0 : 7.0) * $su;
         $nodeGap = ($hasEdgeLabels ? 4.5 : 3.0) * $su;
         $titleHeight = $this->titles->blockHeight($flowchart->title, $theme);
-        $leftToRight = Direction::LeftToRight === $flowchart->direction;
+        $leftToRight = $flowchart->direction->isHorizontal();
 
         /** @var array<string, array{w: float, h: float}> $sizes */
         $sizes = [];
         foreach ($flowchart->nodes as $node) {
-            $metrics = $this->measurer->measureLine($node->label, $theme->fontSize);
-            $sizes[$node->id] = [
-                'w' => max(10.0 * $su, $metrics->width + 5.0 * $su, $theme->minNodeWidth ?? 0.0),
-                'h' => max($metrics->height + 3.0 * $su, $theme->minNodeHeight ?? 0.0),
-            ];
+            $sizes[$node->id] = $this->nodeSize($node, $theme);
         }
 
-        $ranks = $this->ranks($flowchart);
-        $ranked = $this->groupByRank($flowchart, $ranks);
+        $ranked = $this->ranked($flowchart);
         $rankCount = \count($ranked);
         $rankMaxWidth = [];
         $rankMaxHeight = [];
@@ -122,9 +118,8 @@ final class FlowchartLayoutEngine
 
         /** @var list<NodeInterface> $nodes */
         $nodes = [];
-        if (null !== $flowchart->title) {
-            $nodes[] = $this->titles->node($flowchart->title, $theme, $width / 2.0, $margin);
-        }
+        // The title is centred once routing has settled the width.
+        $titleAt = \count($nodes);
 
         /** @var array<string, Rect> $frames */
         $frames = [];
@@ -182,21 +177,36 @@ final class FlowchartLayoutEngine
             $clusterLabelNodes[] = new TextNode($labelFrame->x + $labelPaddingX, $labelFrame->y + $labelPaddingY + $metrics->ascent, $subgraph->label, $clusterTextStyle);
         }
 
-        $edgeStyle = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
         $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
         $labelAvoidIndex = RectIndex::from($labelAvoidRects);
         /** @var list<NodeInterface> $edgeLabelNodes */
         $edgeLabelNodes = [];
+        $lanes = 0;
         foreach ($flowchart->edges as $edge) {
-            $connection = $this->connectionAvoidingIntermediateNodes($edge->from, $edge->to, $frames, $su, $leftToRight);
+            $connection = $this->router->connect($edge->from, $edge->to, $frames, $su, $flowchart->direction, $lanes);
             $start = $connection->startPoint();
             $end = $connection->endPoint();
+            foreach ($connection->points as $point) {
+                $width = max($width, $point->x + $margin);
+                $height = max($height, $point->y + $margin);
+            }
+            $weight = FlowLine::Thick === $edge->line ? 2.0 : 1.0;
+            $edgeStyle = new ShapeStyle(
+                stroke: $theme->nodeStrokeColor,
+                strokeWidth: $weight * $theme->strokeWidth,
+                lineStyle: FlowLine::Dotted === $edge->line ? LineStyle::Dotted : LineStyle::Solid,
+                strokeLineCap: StrokeLineCap::Round,
+                strokeLineJoin: StrokeLineJoin::Round,
+            );
             if ($connection->isStraight()) {
                 $nodes[] = new LineNode($start->x, $start->y, $end->x, $end->y, $edgeStyle);
             } else {
                 $nodes[] = new PathNode(PathData::connection($connection), $edgeStyle);
             }
-            $nodes[] = $this->arrowHeads->arrow($end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, 1.15 * $su, 0.45 * $su, $theme->nodeStrokeColor);
+            $head = $this->arrowHeads->node($edge->head, $end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, (0.9 + 0.25 * $weight) * $su, (0.35 + 0.1 * $weight) * $su, $theme->nodeStrokeColor, $theme->strokeWidth);
+            if (null !== $head) {
+                $nodes[] = $head;
+            }
 
             if (null !== $edge->label) {
                 $edgeLabelNodes = [
@@ -206,13 +216,18 @@ final class FlowchartLayoutEngine
             }
         }
 
+        if (null !== $flowchart->title) {
+            array_splice($nodes, $titleAt, 0, [$this->titles->node($flowchart->title, $theme, $width / 2.0, $margin)]);
+        }
+
         $nodeStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth);
         $textStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
         foreach ($flowchart->nodes as $node) {
             $frame = $frames[$node->id];
-            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $nodeStyle, 4.0);
+            $nodes = [...$nodes, ...$this->shapeNodes($node->shape, $frame, $nodeStyle, $su)];
             $metrics = $this->measurer->measureLine($node->label, $theme->fontSize);
-            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $frame->y + ($frame->height - $metrics->height) / 2.0 + $metrics->ascent, $node->label, $textStyle);
+            $textTop = $frame->y + ($frame->height - $metrics->height) / 2.0 + (FlowShape::Cylinder === $node->shape ? 0.5 * $su : 0.0);
+            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $textTop + $metrics->ascent, $node->label, $textStyle);
         }
 
         return new Scene($width, $height, $theme->backgroundColor, [...$nodes, ...$clusterLabelNodes, ...$edgeLabelNodes], title: $flowchart->title?->text);
@@ -250,133 +265,129 @@ final class FlowchartLayoutEngine
     }
 
     /**
-     * @param array<string, Rect> $frames
-     */
-    private function connectionAvoidingIntermediateNodes(string $fromId, string $toId, array $frames, float $su, bool $leftToRight): OrthogonalConnection
-    {
-        $from = $frames[$fromId];
-        $to = $frames[$toId];
-        $connection = $this->connector->connect($from, $to);
-        if (!$connection->isStraight()) {
-            return $connection;
-        }
-
-        $blockers = [];
-        foreach ($frames as $id => $frame) {
-            if ($fromId === $id || $toId === $id) {
-                continue;
-            }
-            if ($this->straightConnectionIntersects($connection, $frame, 0.5 * $su)) {
-                $blockers[] = $frame;
-            }
-        }
-
-        if ([] === $blockers) {
-            return $connection;
-        }
-
-        if ($leftToRight) {
-            $startSide = $to->x >= $from->x ? PortSide::Right : PortSide::Left;
-            $endSide = $to->x >= $from->x ? PortSide::Left : PortSide::Right;
-            $start = Port::on($from, $startSide);
-            $end = Port::on($to, $endSide);
-            $offsetY = max(array_map(static fn (Rect $rect): float => $rect->y + $rect->height, $blockers)) + 2.0 * $su;
-            $points = [
-                $start->point,
-                new Point($start->point->x, $offsetY),
-                new Point($end->point->x, $offsetY),
-                $end->point,
-            ];
-
-            return new OrthogonalConnection(
-                $start,
-                $end,
-                $points,
-                OrthogonalConnection::segmentsForPoints($points),
-                new Point(($start->point->x + $end->point->x) / 2.0, $offsetY),
-                new Point($end->point->x - $end->point->x, $end->point->y - $offsetY),
-            );
-        }
-
-        $startSide = $to->y >= $from->y ? PortSide::Bottom : PortSide::Top;
-        $endSide = $to->y >= $from->y ? PortSide::Top : PortSide::Bottom;
-        $start = Port::on($from, $startSide);
-        $end = Port::on($to, $endSide);
-        $offsetX = max(array_map(static fn (Rect $rect): float => $rect->x + $rect->width, $blockers)) + 2.0 * $su;
-        $points = [
-            $start->point,
-            new Point($offsetX, $start->point->y),
-            new Point($offsetX, $end->point->y),
-            $end->point,
-        ];
-
-        return new OrthogonalConnection(
-            $start,
-            $end,
-            $points,
-            OrthogonalConnection::segmentsForPoints($points),
-            new Point($offsetX, ($start->point->y + $end->point->y) / 2.0),
-            new Point($end->point->x - $offsetX, $end->point->y - $end->point->y),
-        );
-    }
-
-    private function straightConnectionIntersects(OrthogonalConnection $connection, Rect $rect, float $padding): bool
-    {
-        $segment = $connection->firstSegment();
-        if ($segment->isVertical()) {
-            $minY = min($segment->start->y, $segment->end->y);
-            $maxY = max($segment->start->y, $segment->end->y);
-
-            return $segment->start->x >= $rect->x - $padding
-                && $segment->start->x <= $rect->x + $rect->width + $padding
-                && $maxY >= $rect->y - $padding
-                && $minY <= $rect->y + $rect->height + $padding;
-        }
-
-        $minX = min($segment->start->x, $segment->end->x);
-        $maxX = max($segment->start->x, $segment->end->x);
-
-        return $segment->start->y >= $rect->y - $padding
-            && $segment->start->y <= $rect->y + $rect->height + $padding
-            && $maxX >= $rect->x - $padding
-            && $minX <= $rect->x + $rect->width + $padding;
-    }
-
-    /**
-     * @return array<string, int>
-     */
-    private function ranks(Flowchart $flowchart): array
-    {
-        $ranks = [];
-        foreach ($flowchart->nodes as $node) {
-            $ranks[$node->id] = 0;
-        }
-
-        for ($i = 0; $i < \count($flowchart->nodes); ++$i) {
-            foreach ($flowchart->edges as $edge) {
-                if ($edge->from === $edge->to) {
-                    continue;
-                }
-                $ranks[$edge->to] = max($ranks[$edge->to], min(\count($flowchart->nodes) - 1, $ranks[$edge->from] + 1));
-            }
-        }
-
-        return $ranks;
-    }
-
-    /**
-     * @param array<string, int> $ranks
+     * Ranks follow the flow; each rank is ordered to keep edges from crossing.
+     * Bottom-to-top and right-to-left flows are the same ranks in reverse.
      *
      * @return non-empty-list<list<string>>
      */
-    private function groupByRank(Flowchart $flowchart, array $ranks): array
+    private function ranked(Flowchart $flowchart): array
     {
-        $grouped = [];
-        foreach ($flowchart->nodes as $node) {
-            $grouped[$ranks[$node->id]][] = $node->id;
-        }
-        ksort($grouped);
+        $ids = array_map(static fn (FlowNode $node): string => $node->id, $flowchart->nodes);
+        $index = array_flip($ids);
 
-        return array_values($grouped);
+        $edges = [];
+        foreach ($flowchart->edges as $edge) {
+            if ($edge->from !== $edge->to) {
+                $edges[] = [$index[$edge->from], $index[$edge->to]];
+            }
+        }
+
+        $graph = LayeredGraph::of(\count($ids), $edges);
+        if ($flowchart->direction->isReversed()) {
+            $graph = $graph->reversed();
+        }
+
+        $ranked = [];
+        foreach ($graph->layers as $layer) {
+            $ranked[] = array_map(static fn (int $vertex): string => $ids[$vertex], $layer);
+        }
+
+        return [] === $ranked ? [$ids] : $ranked;
+    }
+
+    /**
+     * @return array{w: float, h: float}
+     */
+    private function nodeSize(FlowNode $node, Theme $theme): array
+    {
+        $su = $theme->spacingUnit;
+        $metrics = $this->measurer->measureLine($node->label, $theme->fontSize);
+        $width = max(10.0 * $su, $metrics->width + 5.0 * $su, $theme->minNodeWidth ?? 0.0);
+        $height = max($metrics->height + 3.0 * $su, $theme->minNodeHeight ?? 0.0);
+
+        switch ($node->shape) {
+            case FlowShape::Rectangle:
+            case FlowShape::Rounded:
+                break;
+            case FlowShape::Subroutine:
+                $width += 2.0 * $su;
+                break;
+            case FlowShape::Stadium:
+            case FlowShape::Hexagon:
+                $width += $height / 2.0;
+                break;
+            case FlowShape::Cylinder:
+                $height += 2.0 * $su;
+                break;
+            case FlowShape::Circle:
+                $width = $height = max($metrics->width + 3.0 * $su, $height);
+                break;
+            case FlowShape::Diamond:
+                // The label box must fit inside the rhombus: tw / w + th / h <= 1.
+                $height = max($metrics->height + 4.0 * $su, $theme->minNodeHeight ?? 0.0);
+                $width = max(10.0 * $su, $metrics->width / (1.0 - $metrics->height / $height) + 2.0 * $su, $theme->minNodeWidth ?? 0.0);
+                break;
+        }
+
+        return ['w' => $width, 'h' => $height];
+    }
+
+    /**
+     * @return list<NodeInterface>
+     */
+    private function shapeNodes(FlowShape $shape, Rect $frame, ShapeStyle $style, float $su): array
+    {
+        $x = $frame->x;
+        $y = $frame->y;
+        $w = $frame->width;
+        $h = $frame->height;
+        $n = PathData::number(...);
+
+        switch ($shape) {
+            case FlowShape::Rectangle:
+                return [new RectNode($x, $y, $w, $h, $style, 4.0)];
+            case FlowShape::Rounded:
+                return [new RectNode($x, $y, $w, $h, $style, min($h / 2.0, 1.5 * $su))];
+            case FlowShape::Stadium:
+                return [new RectNode($x, $y, $w, $h, $style, $h / 2.0)];
+            case FlowShape::Circle:
+                return [new CircleNode($x + $w / 2.0, $y + $h / 2.0, min($w, $h) / 2.0, $style)];
+            case FlowShape::Subroutine:
+                $rule = ShapeStyle::stroked((string) $style->stroke, $style->strokeWidth);
+
+                return [
+                    new RectNode($x, $y, $w, $h, $style, 4.0),
+                    new LineNode($x + $su, $y, $x + $su, $y + $h, $rule),
+                    new LineNode($x + $w - $su, $y, $x + $w - $su, $y + $h, $rule),
+                ];
+            case FlowShape::Diamond:
+                return [new PathNode(\sprintf(
+                    'M %s %s L %s %s L %s %s L %s %s Z',
+                    $n($x + $w / 2.0), $n($y),
+                    $n($x + $w), $n($y + $h / 2.0),
+                    $n($x + $w / 2.0), $n($y + $h),
+                    $n($x), $n($y + $h / 2.0),
+                ), $style)];
+            case FlowShape::Hexagon:
+                $inset = $h / 4.0;
+
+                return [new PathNode(\sprintf(
+                    'M %s %s L %s %s L %s %s L %s %s L %s %s L %s %s Z',
+                    $n($x + $inset), $n($y),
+                    $n($x + $w - $inset), $n($y),
+                    $n($x + $w), $n($y + $h / 2.0),
+                    $n($x + $w - $inset), $n($y + $h),
+                    $n($x + $inset), $n($y + $h),
+                    $n($x), $n($y + $h / 2.0),
+                ), $style)];
+            case FlowShape::Cylinder:
+                $rx = $w / 2.0;
+                $ry = min($su, $h / 5.0);
+
+                return [new PathNode(\sprintf(
+                    'M %1$s %2$s A %3$s %4$s 0 0 1 %5$s %2$s A %3$s %4$s 0 0 1 %1$s %2$s V %6$s A %3$s %4$s 0 0 0 %5$s %6$s V %2$s',
+                    $n($x), $n($y + $ry), $n($rx), $n($ry), $n($x + $w), $n($y + $h - $ry),
+                ), $style)];
+        }
     }
 }

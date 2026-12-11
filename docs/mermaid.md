@@ -5,7 +5,7 @@ description: Parse and emit canonical Mermaid for fifteen diagram grammars. Each
 ---
 # Mermaid Support
 
-`atelier/diagram` parses Mermaid-like grammars including `stateDiagram-v2`, `gitGraph`, `sequenceDiagram`, `flowchart`, `classDiagram`, `erDiagram`, `timeline`, `journey`, `mindmap`, `requirementDiagram`, `kanban`, `block`, `architecture`, `C4Context`, `C4Container`, and `C4Component`. The supported subsets are deliberately small, exactly specified, and symmetric: everything the parser accepts can be emitted back by the [markdown renderer](renderers.md). Venn diagrams have no text form in this package. Each subset below builds the model its own [diagram type page](diagrams/overview.md) documents.
+`atelier/diagram` parses Mermaid-like grammars including `stateDiagram-v2`, `gitGraph`, `sequenceDiagram`, `flowchart` (and `graph`), `classDiagram`, `erDiagram`, `timeline`, `journey`, `mindmap`, `requirementDiagram`, `kanban`, `block`, `architecture`, `C4Context`, `C4Container`, and `C4Component`. The supported subsets are deliberately small, exactly specified, and symmetric: everything the parser accepts can be emitted back by the [markdown renderer](renderers.md). Venn diagrams have no text form in this package. Each subset below builds the model its own [diagram type page](diagrams/overview.md) documents.
 
 ## Parsing
 
@@ -16,7 +16,7 @@ $diagram = Diagram::fromMermaid($source);   // grammar auto-detected
 $svg = $diagram->toSvg();
 ```
 
-`Diagram::fromMermaid()` (backed by `Parser\MermaidParser`) dispatches on the first significant line through `Parser\MermaidGrammarRegistry`: `stateDiagram-v2` or `stateDiagram` selects the state parser, `gitGraph` the git parser, `sequenceDiagram` the sequence parser, `flowchart` the flowchart parser, `classDiagram` the class parser, `erDiagram` the ER parser, `timeline` the timeline parser, `journey` the journey parser, `mindmap` the mindmap parser, `requirementDiagram` the requirement parser, `kanban` the kanban parser, `block` the block parser, `architecture` the architecture parser, and `C4Context`, `C4Container`, or `C4Component` the C4 parser. Anything else throws a `ParseException` at line 1. All grammars skip blank lines and `%%` comment lines. Most grammars ignore indentation; `mindmap` and `kanban` use strict indentation because indentation is part of their structure.
+`Diagram::fromMermaid()` (backed by `Parser\MermaidParser`) dispatches on the first significant line through `Parser\MermaidGrammarRegistry`: `stateDiagram-v2` or `stateDiagram` selects the state parser, `gitGraph` the git parser, `sequenceDiagram` the sequence parser, `flowchart` or `graph` the flowchart parser, `classDiagram` the class parser, `erDiagram` the ER parser, `timeline` the timeline parser, `journey` the journey parser, `mindmap` the mindmap parser, `requirementDiagram` the requirement parser, `kanban` the kanban parser, `block` the block parser, `architecture` the architecture parser, and `C4Context`, `C4Container`, or `C4Component` the C4 parser. Anything else throws a `ParseException` at line 1. All grammars skip blank lines and `%%` comment lines. Most grammars ignore indentation; `mindmap` and `kanban` use strict indentation because indentation is part of their structure.
 
 Every grammar accepts only the statements documented below. Unsupported syntax raises a `ParseException` instead of being skipped, and supported models serialize back to canonical Mermaid.
 
@@ -49,7 +49,7 @@ foreach ($result->getWarnings() as $warning) {
 
 | Grammar | Dropped in lenient mode |
 |---|---|
-| `flowchart` | `classDef`, `class A,B name`, `style`, `linkStyle`, `click`, `direction` inside a subgraph, `:::name` suffixes |
+| `flowchart`, `graph` | `classDef`, `class A,B name`, `style`, `linkStyle`, `click`, `direction` inside a subgraph, `:::name` suffixes |
 | `stateDiagram-v2`, `erDiagram` | `classDef`, `class A name`, `style`, `:::name` suffixes |
 | `classDiagram` | `classDef`, `cssClass`, `style`, `click`, `link`, `callback`, `:::name` suffixes |
 | `sequenceDiagram` | `link`, `links`, `properties` |
@@ -110,17 +110,25 @@ Participant ids match `[A-Za-z_][A-Za-z0-9_]*`. Everything else is rejected: act
 
 ## Flowchart subset
 
-Header: `flowchart TD`, `flowchart TB`, or `flowchart LR`. Then:
+Header: `flowchart` or `graph`, followed by `TD`, `TB`, `LR`, `BT` or `RL` (top to bottom when left out). Then:
 
 | Statement | Meaning |
 |---|---|
-| `title Text` | optional title |
-| `A[Label]` | rectangular node declaration |
-| `A --> B` | directed edge; endpoints are auto-declared |
-| `A -->|label| B` | labeled directed edge |
-| `subgraph id [Label]` ... `end` | node cluster; nesting is supported |
+| `A[Label]` | rectangle; `A` alone declares a rectangle labelled with its id |
+| `A(Label)` / `A([Label])` / `A[[Label]]` | rounded, stadium, subroutine |
+| `A[(Label)]` / `A((Label))` | cylinder, circle |
+| `A{Label}` / `A{{Label}}` | diamond, hexagon |
+| `A["Label with (brackets)"]` | quoted label, for text that holds syntax characters; `#quot;` stands for a double quote |
+| `A --> B` / `A --- B` / `A --x B` | solid link with an arrow, a plain end, a cross |
+| `A -.-> B` / `A -.- B` / `A -.-x B` | dotted link |
+| `A ==> B` / `A === B` / `A ==x B` | thick link |
+| `A -->\|label\| B` / `A -- label --> B` | labeled link, in either spelling |
+| `A --> B --> C` | chain: one edge per hop |
+| `A & B --> C & D` | group: one edge per pair |
+| `subgraph id [Label]` ... `end` | node cluster; nesting is supported; `subgraph Title` generates the id |
+| `title Text` | title, read for compatibility; the canonical form is frontmatter |
 
-Node ids match `[A-Za-z_][A-Za-z0-9_]*`. Everything else is rejected: alternate shapes, edge variants, classes, and markdown labels.
+Node ids match `[A-Za-z_][A-Za-z0-9_]*`. A shape written inside a link declares the node (`A[Start] --> B{Ready?}`). Slanted shapes (`[/x/]`), the `@{ shape: ... }` form, bidirectional and circle-ended links, and markdown labels are rejected; styling statements are rejected too, or dropped in [lenient mode](#lenient-mode).
 
 ## Class diagram subset
 

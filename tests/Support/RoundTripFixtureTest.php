@@ -47,5 +47,6 @@ final class RoundTripFixtureTest extends TestCase
         yield 'block' => ["block\n    block Solver [LayoutSolver]\n    block Grid [Grid]\n    Solver -> Grid : solves\n"];
         yield 'architecture' => ["architecture\n    component App [Frontend app]\n    component Api [Checkout API]\n    App -> Api : calls\n"];
         yield 'c4' => ["C4Container\n    Person(buyer, \"Buyer\")\n    Container(api, \"API\", \"PHP\")\n    Rel(buyer, api, \"uses\")\n"];
+        yield 'flowchart shapes and links' => ["---\ntitle: Order flow\n---\ngraph RL;\n    A([Start]) --> B{In stock?} -->|yes| C[[Charge]]\n    B -. no .-> D[(Backlog)] & E((Stop))\n    C ==> F{{Ship}}\n    F --x A\n    subgraph pay [Payment]\n        C\n    end\n"];
     }
 }

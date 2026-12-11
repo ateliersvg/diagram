@@ -16,7 +16,9 @@ use Atelier\Diagram\Flow\FlowchartBuilder;
 use Atelier\Diagram\Git\GitGraphBuilder;
 use Atelier\Diagram\Journey\JourneyDiagramBuilder;
 use Atelier\Diagram\Kanban\KanbanDiagramBuilder;
+use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Mindmap\MindmapDiagramBuilder;
+use Atelier\Diagram\Model\ArrowHead;
 use Atelier\Diagram\Model\DiagramModel;
 use Atelier\Diagram\Parser\MermaidParser;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
@@ -38,6 +40,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(HeaderParser::class)]
 #[CoversClass(HeaderMatch::class)]
 #[CoversClass(Scene::class)]
+#[CoversClass(ArrowHeadFactory::class)]
 #[CoversClass(ArchitectureDiagramBuilder::class)]
 #[CoversClass(BlockDiagramBuilder::class)]
 #[CoversClass(C4DiagramBuilder::class)]
@@ -98,12 +101,12 @@ final class DiagramEntryPointsTest extends TestCase
 
     public function testAccessibilityStatementsReachTheSvgAndTheMermaidOutput(): void
     {
-        $diagram = Diagram::fromMermaid("flowchart LR\n    accTitle: Deploy pipeline\n    accDescr: Build, then ship\n    A --> B\n");
+        $diagram = Diagram::fromMermaid("---\ntitle: Pipeline\n---\nflowchart LR\n    accTitle: Deploy pipeline\n    accDescr: Build, then ship\n    A --> B\n");
 
         $svg = $diagram->toSvg();
         $this->assertStringContainsString('role="img"><title>Deploy pipeline</title><desc>Build, then ship</desc>', $svg);
         $this->assertSame(
-            "flowchart LR\n    accTitle: Deploy pipeline\n    accDescr: Build, then ship\n    A[A]\n    B[B]\n    A --> B\n",
+            "---\ntitle: Pipeline\n---\nflowchart LR\n    accTitle: Deploy pipeline\n    accDescr: Build, then ship\n    A[A]\n    B[B]\n    A --> B\n",
             $diagram->toMermaid(),
         );
         $this->assertSame("```mermaid\n".$diagram->toMermaid()."```\n", $diagram->toMarkdown());
@@ -234,5 +237,17 @@ final class DiagramEntryPointsTest extends TestCase
 
         $this->assertSame(['Title', 'Description'], [$scene->title, $scene->description]);
         $this->assertSame('Other', $scene->withAccessibility('Other', null)->title);
+    }
+
+    public function testACrossHeadIsTwoStrokesBehindTheTip(): void
+    {
+        $factory = new ArrowHeadFactory();
+        $cross = $factory->node(ArrowHead::Cross, 100.0, 50.0, 1.0, 0.0, 10.0, 4.0, '#111111', 1.5);
+
+        $this->assertNotNull($cross);
+        $this->assertSame('M 90 54 L 98 46 M 90 46 L 98 54', $cross->data);
+        $this->assertSame('#111111', $cross->style->stroke);
+        $this->assertNull($cross->style->fill);
+        $this->assertNull($factory->node(ArrowHead::None, 0.0, 0.0, 1.0, 0.0, 10.0, 4.0, '#111111'));
     }
 }

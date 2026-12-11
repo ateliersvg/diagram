@@ -184,7 +184,7 @@ final class MermaidParserTest extends TestCase
             (new MermaidParser())->parse("pie\nA : 10");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Unknown diagram header, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "classDiagram", "erDiagram", "timeline", "journey", "mindmap", "requirementDiagram", "kanban", "block", "architecture", "C4Context", "C4Container" or "C4Component" at line 1: "pie"', $exception->getMessage());
+            $this->assertSame('Unknown diagram header, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "graph", "classDiagram", "erDiagram", "timeline", "journey", "mindmap", "requirementDiagram", "kanban", "block", "architecture", "C4Context", "C4Container" or "C4Component" at line 1: "pie"', $exception->getMessage());
             $this->assertSame('parser.unknown_header', $exception->getDiagnostic()->code);
             $this->assertSame(1, $exception->getLineNumber());
             $this->assertSame('pie', $exception->getSourceLine());
@@ -297,7 +297,7 @@ final class MermaidParserTest extends TestCase
 
         $this->assertTrue($result->isFailure());
         $this->assertNull($result->getModel());
-        $this->assertSame('Unknown diagram header, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "classDiagram", "erDiagram", "timeline", "journey", "mindmap", "requirementDiagram", "kanban", "block", "architecture", "C4Context", "C4Container" or "C4Component" at line 1: "pie"', $result->getException()?->getMessage());
+        $this->assertSame('Unknown diagram header, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "graph", "classDiagram", "erDiagram", "timeline", "journey", "mindmap", "requirementDiagram", "kanban", "block", "architecture", "C4Context", "C4Container" or "C4Component" at line 1: "pie"', $result->getException()?->getMessage());
         $this->assertSame('parser.unknown_header', $result->getDiagnostic()?->code);
         $this->assertSame(1, $result->getException()?->getLineNumber());
     }

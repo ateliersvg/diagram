@@ -103,7 +103,7 @@ final class FlowchartParserTest extends TestCase
     {
         $source = <<<'MERMAID'
             flowchart TD
-                A((Circle))
+                A>Flag]
             MERMAID;
 
         $this->expectException(ParseException::class);
@@ -149,12 +149,12 @@ final class FlowchartParserTest extends TestCase
     public function testUnsupportedSyntaxThrowsAtSourceLine(): void
     {
         try {
-            (new FlowchartParser())->parse("flowchart TD\nA((unsupported))\n");
+            (new FlowchartParser())->parse("flowchart TD\nA>unsupported]\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Unsupported flowchart syntax at line 2: "A((unsupported))"', $exception->getMessage());
+            $this->assertSame('Unsupported flowchart syntax at line 2: "A>unsupported]"', $exception->getMessage());
             $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
-            $this->assertSame('A((unsupported))', $exception->getDiagnostic()->source?->content);
+            $this->assertSame('A>unsupported]', $exception->getDiagnostic()->source?->content);
             $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(2, $exception->getDiagnostic()->span->endLine);
         }

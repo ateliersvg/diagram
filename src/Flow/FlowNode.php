@@ -7,13 +7,14 @@ namespace Atelier\Diagram\Flow;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 
 /**
- * Rectangular node in a v0 flowchart.
+ * Node of a flowchart: an id, a label and the shape drawn around it.
  */
 final readonly class FlowNode
 {
     public function __construct(
         public string $id,
         public string $label,
+        public FlowShape $shape = FlowShape::Rectangle,
     ) {
         if ('' === trim($id)) {
             throw new InvalidArgumentException('Flow node id must be non-empty.');

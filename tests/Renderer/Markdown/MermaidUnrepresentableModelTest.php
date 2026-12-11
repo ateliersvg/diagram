@@ -144,10 +144,10 @@ final class MermaidUnrepresentableModelTest extends TestCase
         yield 'flow label contains control marker' => [
             static fn (): string => (new FlowchartSerializer())->serialize(new Flowchart(
                 Direction::TopToBottom,
-                [new FlowNode('A', 'Bad | Label')],
+                [new FlowNode('A', "Bad\nLabel")],
                 [],
             )),
-            'label of node "A" contains unsupported control characters',
+            'label of node "A" contains a line break',
         ];
 
         yield 'class member contains newline' => [

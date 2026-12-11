@@ -1,0 +1,18 @@
+---
+title: "Order: flow"
+---
+graph RL;
+    A([Start]) --> B{In stock?} -->|yes| C[[Charge]]
+    B -. no .-> D[(Backlog)] & E((Stop))
+    C ==> F{{Ship}}
+    F --x A
+    F -.-x D
+    A --- D
+    A === F
+    X["call(x) | pipe"] -->|"a [b]"| A
+    subgraph pay [Payment]
+        C
+      subgraph inner ["Inner (deep)"]
+        F
+      end
+    end
