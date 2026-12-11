@@ -9,7 +9,9 @@ use Atelier\Diagram\Block\BlockRelationship;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\ElementStyle;
+use Atelier\Diagram\Layout\Support\LabelLines;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Scene\LineNode;
@@ -32,7 +34,6 @@ use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\RectIndex;
 use Atelier\Layout\LayoutContext;
 use Atelier\Layout\LayoutSolver;
-use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
@@ -47,7 +48,7 @@ final class BlockLayoutEngine
     private readonly ConnectionLabelArtist $connectionLabels;
 
     public function __construct(
-        private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
+        private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
         $this->titles = new TitleArtist($this->measurer);
         $this->connector = new OrthogonalConnector();
@@ -65,11 +66,11 @@ final class BlockLayoutEngine
 
         $sizes = [];
         foreach ($diagram->nodes as $node) {
-            $labelMetrics = $this->measurer->measureLine($node->label, $theme->fontSize, ElementStyle::weight($diagram->styles->forElement($node->id), FontWeight::Bold));
+            $label = LabelLines::of($this->measurer, $node->label, new TextStyle($theme->fontFamily, $theme->fontSize, ElementStyle::weight($diagram->styles->forElement($node->id), FontWeight::Bold)));
             $idMetrics = $this->measurer->measureLine($node->id, 0.82 * $theme->fontSize);
             $sizes[$node->id] = [
-                'w' => max(15.0 * $su, 1.12 * max($labelMetrics->width, $idMetrics->width) + 4.0 * $su),
-                'h' => $labelMetrics->height + $idMetrics->height + 3.6 * $su,
+                'w' => max(15.0 * $su, 1.12 * max($label->width, $idMetrics->width) + 4.0 * $su),
+                'h' => $label->height + $idMetrics->height + 3.6 * $su,
             ];
         }
 
@@ -125,13 +126,13 @@ final class BlockLayoutEngine
         $clusterTextStyle = new TextStyle($theme->fontFamily, 0.82 * $theme->fontSize, FontWeight::Normal, TextAnchor::Start, $theme->mutedTextColor);
         $labelAvoidRects = $frames;
         foreach ($diagram->groups as $group) {
-            $cluster = $this->clusterFrame($group->nodeIds, $frames, $su);
+            $label = LabelLines::of($this->measurer, $group->label, $clusterTextStyle);
+            $cluster = $this->clusterFrame($group->nodeIds, $frames, $su, $label->height - LabelLines::LINE_HEIGHT * $clusterTextStyle->fontSize);
             $nodes[] = new RectNode($cluster->x, $cluster->y, $cluster->width, $cluster->height, $clusterStyle, 6.0);
-            $metrics = $this->measurer->measureLine($group->label, $clusterTextStyle->fontSize);
             $labelX = $cluster->x + $su;
             $labelY = $cluster->y + 0.8 * $su;
-            $labelAvoidRects['group.'.$group->id.'.label'] = new Rect($labelX - 0.5 * $su, $labelY - 0.25 * $su, $metrics->width + $su, $metrics->height + 0.5 * $su);
-            $nodes[] = new TextNode($labelX, $labelY + $metrics->ascent, $group->label, $clusterTextStyle);
+            $labelAvoidRects['group.'.$group->id.'.label'] = new Rect($labelX - 0.5 * $su, $labelY - 0.25 * $su, $label->width + $su, $label->height + 0.5 * $su);
+            $nodes = [...$nodes, ...$label->nodes($labelX, $labelY, $clusterTextStyle)];
         }
 
         $labelAvoidIndex = RectIndex::from($labelAvoidRects);
@@ -156,11 +157,11 @@ final class BlockLayoutEngine
             $ownLabel = ElementStyle::text($styled, $labelStyle, $theme);
             $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, ElementStyle::shape($styled, $blockStyle), 3.0);
 
-            $labelMetrics = $this->measurer->measureLine($node->label, $labelStyle->fontSize, $ownLabel->fontWeight);
+            $label = LabelLines::of($this->measurer, $node->label, $ownLabel);
             $idMetrics = $this->measurer->measureLine($node->id, $idStyle->fontSize);
-            $labelY = $frame->y + ($frame->height - $labelMetrics->height - $idMetrics->height - 0.4 * $su) / 2.0 + $labelMetrics->ascent + 0.4 * $su;
-            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $labelY, $node->label, $ownLabel);
-            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $labelY + $idMetrics->height + 0.4 * $su, $node->id, $idStyle);
+            $labelTop = $frame->y + ($frame->height - $label->height - $idMetrics->height - 0.4 * $su) / 2.0 + 0.4 * $su;
+            $nodes = [...$nodes, ...$label->nodes($frame->x + $frame->width / 2.0, $labelTop, $ownLabel)];
+            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $label->lastBaseline($labelTop) + $idMetrics->height + 0.4 * $su, $node->id, $idStyle);
         }
 
         return new Scene($width, $height, $theme->backgroundColor, [...$nodes, ...$relationshipLabelNodes], title: $diagram->title?->text);
@@ -203,14 +204,15 @@ final class BlockLayoutEngine
     /**
      * @param non-empty-list<string> $nodeIds
      * @param array<string, Rect>    $frames
+     * @param float                  $labelExtra the height of the label's lines past the first
      */
-    private function clusterFrame(array $nodeIds, array $frames, float $su): Rect
+    private function clusterFrame(array $nodeIds, array $frames, float $su, float $labelExtra): Rect
     {
         // BlockDiagram rejects group ids of unknown blocks and BlockGroup
         // rejects an empty group, so every id has a frame and there is at
         // least one.
         $bounds = Bounds::of(...array_map(static fn (string $nodeId): Rect => $frames[$nodeId], $nodeIds));
-        $cluster = Bounds::expand($bounds, new Insets(2.5 * $su, 1.5 * $su, 1.5 * $su, 1.5 * $su));
+        $cluster = Bounds::expand($bounds, new Insets(2.5 * $su + $labelExtra, 1.5 * $su, 1.5 * $su, 1.5 * $su));
 
         return new Rect(max(0.0, $cluster->x), max(0.0, $cluster->y), $cluster->width, $cluster->height);
     }

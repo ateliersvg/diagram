@@ -43,6 +43,24 @@ final class ParserValuesTest extends TestCase
         $this->assertSame('Block', ParserValues::optionalNonEmptyLabel(new Line(1, 'block A'), ' Block ', 'Block'));
     }
 
+    public function testLineBreaksReadEveryBrSpellingMermaidReads(): void
+    {
+        $this->assertSame("a\nb\nc\nd\ne\nf", ParserValues::lineBreaks('a<br>b<br/>c<BR />d</br>e <Br  /> f'));
+        $this->assertSame('a<b>c', ParserValues::lineBreaks('a<b>c'));
+    }
+
+    public function testMultilineLabelBreaksAndTrims(): void
+    {
+        $this->assertSame("one\ntwo", ParserValues::multilineLabel(new Line(1, 'A[one<br>two]'), ' one<br>two ', 'Flow node'));
+        $this->assertSame("one\ntwo", ParserValues::optionalMultilineLabel(new Line(1, 'A -- one<br/>two --> B'), 'one<br/>two', 'Flow edge'));
+        $this->assertNull(ParserValues::optionalMultilineLabel(new Line(1, 'A --> B'), null, 'Flow edge'));
+    }
+
+    public function testMultilineLabelOfOnlyABreakIsKeptAsWritten(): void
+    {
+        $this->assertSame('<br>', ParserValues::multilineLabel(new Line(1, 'A[<br>]'), '<br>', 'Flow node'));
+    }
+
     public function testEnumTokenAcceptsKnownToken(): void
     {
         $this->assertSame('high', ParserValues::enumToken(new Line(7, 'risk: high'), 'high', ['low', 'medium', 'high'], 'Risk'));

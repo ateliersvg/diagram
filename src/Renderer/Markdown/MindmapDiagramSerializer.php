@@ -34,19 +34,20 @@ final class MindmapDiagramSerializer
      */
     private function nodeText(MindmapNode $node): string
     {
-        MermaidSerializable::text($node->label, 'mindmap', 'node label', '/[\r\n]/', 'contains unsupported control characters');
+        MermaidSerializable::nonEmpty($node->label, 'mindmap', 'node label');
+        $label = MermaidSerializable::lineBreaks($node->label);
 
         if (MindmapShape::Default === $node->shape) {
             // Mirrors MindmapDiagramParser: `f(x)` or `[WIP]` would come back as a shaped node.
-            MermaidSerializable::text($node->label, 'mindmap', 'node label', '/\(\(|\)\)|^::|^(?:[A-Za-z_][A-Za-z0-9_-]*)?(?:\(|\[|\{\{|\)).*(?:\)|\]|\}\}|\()$/', 'reads as a shaped node; give the node that shape');
+            MermaidSerializable::text($label, 'mindmap', 'node label', '/\(\(|\)\)|^::|^(?:[A-Za-z_][A-Za-z0-9_-]*)?(?:\(|\[|\{\{|\)).*(?:\)|\]|\}\}|\()$/', 'reads as a shaped node; give the node that shape');
 
-            return $node->label;
+            return $label;
         }
 
         MermaidSerializable::strictId($node->id, 'mindmap', 'id of a shaped node');
-        MermaidSerializable::text($node->label, 'mindmap', 'node label', '/"/', 'contains a double quote');
+        MermaidSerializable::text($label, 'mindmap', 'node label', '/"/', 'contains a double quote');
         [$open, $close] = $node->shape->delimiters();
-        $label = 1 === preg_match('/[\[\](){}]/', $node->label) ? '"'.$node->label.'"' : $node->label;
+        $label = 1 === preg_match('/[\[\](){}]/', $label) ? '"'.$label.'"' : $label;
 
         return $node->id.$open.$label.$close;
     }

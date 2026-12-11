@@ -1,0 +1,5 @@
+sequenceDiagram
+    participant F as Front<br/>End
+    actor U as The<br>user
+    U->>F: GET /orders<br>with cookie
+    Note over U,F: Every call<br/>carries a trace id

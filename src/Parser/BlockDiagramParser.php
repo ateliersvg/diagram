@@ -223,13 +223,15 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
     }
 
     /**
-     * The label that was written, as an empty one falls back to the id.
+     * The label that was written, as an empty one falls back to the id. A
+     * `<br>` in it is a line break.
      */
     private static function firstFilled(?string ...$values): ?string
     {
         foreach ($values as $value) {
-            if (null !== $value && '' !== trim($value)) {
-                return trim($value);
+            $value = trim(ParserValues::lineBreaks($value ?? ''));
+            if ('' !== $value) {
+                return $value;
             }
         }
 
@@ -250,7 +252,7 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
         }
 
         if (null !== $match = $matcher->matchRule(self::rule(self::BLOCK, '/^block\s+('.$id.')(?:\s+\[(.+)\])?$/'))) {
-            $builder->block($match->get(1), ParserValues::optionalNonEmptyLabel($line, $match->optional(2), 'Block'));
+            $builder->block($match->get(1), ParserValues::optionalMultilineLabel($line, $match->optional(2), 'Block'));
 
             return;
         }
@@ -259,7 +261,7 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
             if (null !== $groups->current()) {
                 throw ParseErrors::syntax($line, 'Nested block groups are not supported yet', ParserDiagnosticCode::NestedBlock);
             }
-            $label = ParserValues::optionalNonEmptyLabel($line, $match->optional(2), 'Block group');
+            $label = ParserValues::optionalMultilineLabel($line, $match->optional(2), 'Block group');
             $builder->beginGroup($match->get(1), $label);
             $groups->begin('group', $match->get(1), $label ?? $match->get(1), $line);
 
@@ -275,7 +277,7 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
         }
 
         if (null !== $match = $matcher->matchRule(self::rule(self::RELATIONSHIP, '/^('.$id.')\s*->\s*('.$id.')(?:\s*:\s*(.+))?$/'))) {
-            $builder->relationship($match->get(1), $match->get(2), ParserValues::optionalNonEmptyLabel($line, $match->optional(3), 'Block relationship'));
+            $builder->relationship($match->get(1), $match->get(2), ParserValues::optionalMultilineLabel($line, $match->optional(3), 'Block relationship'));
 
             return;
         }

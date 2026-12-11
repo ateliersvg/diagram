@@ -50,6 +50,26 @@ A source can set Mermaid's theme in the frontmatter or in an init directive. Whe
 
 Mermaid settings other than the theme (`themeVariables`, `look`, `flowchart`, a `%%{wrap}%%` directive) are not applied. `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()` as `Ignored setting look`, in strict and lenient mode alike; a directive that cannot be read is reported and skipped, and an init directive that cannot be read drops the other init directives too, as in Mermaid. None of them fails the parse.
 
+## Line breaks
+
+`<br>`, `<br/>`, `<br />` and `</br>`, in any case, break a label as Mermaid breaks it. The model keeps the break as `"\n"`, the SVG draws one line per break and sizes the shape for them, and `toMermaid()` writes each one back as `<br/>`. A label built in PHP with `"\n"` is drawn and written the same way; the spaces around a break are not written, as they draw nothing, and a break at either end is an empty line.
+
+| Grammar | Labels that break |
+|---|---|
+| `flowchart`, `graph` | node, link and subgraph labels |
+| `sequenceDiagram` | messages, notes, participant and actor labels |
+| `stateDiagram-v2` | state descriptions, composite labels, transition labels, notes |
+| `classDiagram` | relation labels |
+| `erDiagram` | relationship labels |
+| `timeline` | events, at the exact `<br>` only, written back as `<br>`: Mermaid's timeline draws any other spelling as text |
+| `mindmap` | node labels |
+| `kanban` | card labels |
+| `block-beta`, `block` | block, group and link labels |
+
+Anywhere else, `<br>` stays text: titles, sections, timeline periods, journey tasks (Mermaid's journey draws the tag), sequence fragment labels, class members, and the pie, gantt, git graph, requirement, architecture and C4 grammars.
+
+Long labels also wrap: flowchart nodes at 200px on the default theme (`25 * spacingUnit`, as Mermaid wraps them), diamonds narrower (`16 * spacingUnit`) and never more than 2.4 times as wide as they are tall, mindmap nodes at `25 * spacingUnit`, timeline events at `24 * spacingUnit`, and sequence messages to the distance between the lifelines they join, at most `24 * spacingUnit`.
+
 ## Lenient mode
 
 Mermaid sources often carry presentation statements: classes, inline styles, click handlers. A strict parse rejects the ones it cannot draw, like any statement outside the grammar. `strict: false` drops the presentation statements listed in the table below, such as `click` or a style statement with a property outside the supported set (the whole statement, not the one property), and `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()`; the styles a grammar reads are drawn in both modes. A grammar missing from the table drops nothing:

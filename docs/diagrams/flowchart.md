@@ -141,7 +141,7 @@ Diagram::flowchart()
 | `Theme::minNodeWidth` / `minNodeHeight` | `null` | floor for node boxes |
 
 - **Subgraph nesting**: subgraphs render as cluster boxes around their members and nest, through nested closures or `$parentId` / `$depth`.
-- **Node labels are single-line**: labels are measured on one line (`measureLine`), so a long label widens its node.
+- **Node labels break and wrap**: `<br>` or `"\n"` breaks a label, and a long label wraps at `25 * spacingUnit` (200px on the default theme, Mermaid's width). A diamond wraps at `16 * spacingUnit` and grows taller rather than flatter than 2.4:1. See [line breaks](../mermaid.md#line-breaks).
 
 `Layout\Flow\FlowchartLayoutEngine` ranks nodes with `Layout\Support\LayeredGraph`, orders each rank to keep edges from crossing, solves it on an `atelier/layout` grid, and draws subgraphs as cluster boxes around their members. `Layout\Support\RankRouter` routes edges as orthogonal paths; an edge whose direct route would run through a node, a loop back to an earlier step for instance, travels through the gaps between ranks and a lane beside the diagram. Edge labels sit over a background halo.
 

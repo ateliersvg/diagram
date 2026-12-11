@@ -89,10 +89,18 @@ final class MermaidSerializableTest extends TestCase
         $this->assertSame('"Pay (card)"', MermaidSerializable::label('Pay (card)', 'flowchart', 'label'));
         $this->assertSame('"a;b"', MermaidSerializable::label('a;b', 'flowchart', 'label'));
         $this->assertSame('"Say #quot;hi#quot;"', MermaidSerializable::label('Say "hi"', 'flowchart', 'label'));
+    }
 
+    public function testLabelWritesALineBreakAsBr(): void
+    {
+        $this->assertSame('"Say<br/>hi<br/>there<br/>now"', MermaidSerializable::label("Say\nhi\r\nthere\rnow", 'flowchart', 'label'));
+    }
+
+    public function testLabelMustNotBeEmpty(): void
+    {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Cannot render flowchart to Mermaid: label contains a line break.');
-        MermaidSerializable::label("Say\nhi", 'flowchart', 'label');
+        $this->expectExceptionMessage('Cannot render flowchart to Mermaid: label must not be empty.');
+        MermaidSerializable::label(' ', 'flowchart', 'label');
     }
 
     public function testATitleYamlWouldReadAsAValueIsQuoted(): void

@@ -119,10 +119,10 @@ final class MindmapDiagramParser implements MermaidDiagramParserInterface
             }
             $id = $match->optional(1);
 
-            return [ParserValues::nonEmptyLabel($sourceLine->asRawLine(), $label, 'Mindmap node'), $shape, null !== $id && '' !== $id ? $id : null];
+            return [ParserValues::multilineLabel($sourceLine->asRawLine(), $label, 'Mindmap node'), $shape, null !== $id && '' !== $id ? $id : null];
         }
 
-        return [$content, MindmapShape::Default, null];
+        return [ParserValues::multilineLabel($sourceLine->asRawLine(), $content, 'Mindmap node'), MindmapShape::Default, null];
     }
 
     private static function rule(string $name, string $pattern): SourceStatementRule

@@ -137,31 +137,31 @@ final class SequenceDiagramSerializer
         foreach ($note->participants as $participant) {
             $this->assertSerializableId($participant, 'note participant id');
         }
-        $this->assertSerializableText($note->text, 'note text');
+        MermaidSerializable::nonEmpty($note->text, 'sequence diagram', 'note text');
 
-        return \sprintf('Note %s %s: %s', $note->placement->value, implode(',', $note->participants), $note->text);
+        return \sprintf('Note %s %s: %s', $note->placement->value, implode(',', $note->participants), MermaidSerializable::lineBreaks($note->text));
     }
 
     private function participantLine(Participant $participant): string
     {
         $this->assertSerializableId($participant->id, 'participant id');
-        $this->assertSerializableText($participant->label, \sprintf('label of participant "%s"', $participant->id));
+        MermaidSerializable::nonEmpty($participant->label, 'sequence diagram', \sprintf('label of participant "%s"', $participant->id));
 
         $keyword = $participant->actor ? 'actor' : 'participant';
         if ($participant->label === $participant->id) {
             return $keyword.' '.$participant->id;
         }
 
-        return \sprintf('%s %s as %s', $keyword, $participant->id, $participant->label);
+        return \sprintf('%s %s as %s', $keyword, $participant->id, MermaidSerializable::lineBreaks($participant->label));
     }
 
     private function messageLine(Message $message): string
     {
         $this->assertSerializableId($message->from, 'message source id');
         $this->assertSerializableId($message->to, 'message target id');
-        $this->assertSerializableText($message->label, \sprintf('label of message "%s" to "%s"', $message->from, $message->to));
+        MermaidSerializable::nonEmpty($message->label, 'sequence diagram', \sprintf('label of message "%s" to "%s"', $message->from, $message->to));
 
-        return \sprintf('%s%s%s: %s', $message->from, $message->arrow->value, $message->to, $message->label);
+        return \sprintf('%s%s%s: %s', $message->from, $message->arrow->value, $message->to, MermaidSerializable::lineBreaks($message->label));
     }
 
     private function assertSerializableId(string $id, string $what): void

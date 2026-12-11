@@ -228,7 +228,8 @@ final class StateDiagramSerializer
     private function declareState(StateDiagram $diagram, State $state, array &$declared, array &$lines): void
     {
         $declared[$state->id] = true;
-        $name = $state->label !== $state->id ? \sprintf('"%s" as %s', $state->label, $state->id) : $state->id;
+        $label = MermaidSerializable::lineBreaks($state->label);
+        $name = $state->label !== $state->id ? \sprintf('"%s" as %s', $label, $state->id) : $state->id;
 
         if (StateKind::State !== $state->kind) {
             $lines[] = \sprintf('state %s <<%s>>', $state->id, $state->kind->value);
@@ -237,7 +238,7 @@ final class StateDiagramSerializer
         }
 
         if (null === $state->composite) {
-            $lines[] = \sprintf('state "%s" as %s', $state->label, $state->id);
+            $lines[] = \sprintf('state "%s" as %s', $label, $state->id);
 
             return;
         }
@@ -257,10 +258,10 @@ final class StateDiagramSerializer
 
         if (null !== $transition->label) {
             $text = $transition->label->text;
-            if ('' === $text || trim($text) !== $text || 1 === preg_match('/[\r\n]/', $text)) {
-                throw new InvalidArgumentException(\sprintf('Cannot render state diagram to Mermaid: transition label "%s" must be a single trimmed non-empty line.', $text));
+            if ('' === $text || trim($text) !== $text) {
+                throw new InvalidArgumentException(\sprintf('Cannot render state diagram to Mermaid: transition label "%s" must be trimmed and non-empty.', $text));
             }
-            $line .= ' : '.$text;
+            $line .= ' : '.MermaidSerializable::lineBreaks($text);
         }
 
         return $line;
@@ -272,8 +273,8 @@ final class StateDiagramSerializer
             throw new InvalidArgumentException(\sprintf('Cannot render state diagram to Mermaid: state id "%s" is not a valid Mermaid identifier.', $state->id));
         }
 
-        if (str_contains($state->label, '"') || 1 === preg_match('/[\r\n]/', $state->label)) {
-            throw new InvalidArgumentException(\sprintf('Cannot render state diagram to Mermaid: label of state "%s" must not contain quotes or newlines.', $state->id));
+        if (str_contains($state->label, '"')) {
+            throw new InvalidArgumentException(\sprintf('Cannot render state diagram to Mermaid: label of state "%s" must not contain quotes.', $state->id));
         }
     }
 }

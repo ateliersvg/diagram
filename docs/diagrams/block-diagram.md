@@ -167,7 +167,7 @@ $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
 ```
 
-`toMermaid()` / `toMarkdown()` serialize a built model back as `block-beta`, with the title in the frontmatter; labels are written in double quotes, so a label holding a double quote or a line break is rejected. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#block-diagram-subset).
+`toMermaid()` / `toMarkdown()` serialize a built model back as `block-beta`, with the title in the frontmatter; labels are written in double quotes, so a label holding a double quote is rejected; a line break is written as `<br/>`. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#block-diagram-subset).
 
 ## Debug
 

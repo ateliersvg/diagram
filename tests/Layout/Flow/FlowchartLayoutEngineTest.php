@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Layout\Flow;
 
+use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Flow\Flowchart;
 use Atelier\Diagram\Flow\FlowchartBuilder;
 use Atelier\Diagram\Layout\Flow\FlowchartLayoutEngine;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Parser\FlowchartParser;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
+use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\LineNode;
+use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Tests\ExampleFixtures;
@@ -185,5 +189,55 @@ final class FlowchartLayoutEngineTest extends TestCase
         $title = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'T' === $node->text))[0];
         $this->assertGreaterThan(360.0, $scene->width);
         $this->assertSame($scene->width / 2.0, $title->x);
+    }
+
+    public function testNodeLabelsBreakAtNewlinesAndWrapAtMermaidsWidth(): void
+    {
+        $flowchart = Diagram::fromMermaid("flowchart TD\n A[\"one<br/>two\"] --> B[This node has a really long label that should wrap at about two hundred pixels]\n A --> C((one<br>two))\n subgraph S [Group<br/>two lines]\n  C\n end")->getModel();
+        $this->assertInstanceOf(Flowchart::class, $flowchart);
+        $theme = Theme::default();
+        $scene = (new FlowchartLayoutEngine())->layout($flowchart, $theme);
+        $texts = self::texts($scene);
+
+        $this->assertContains('one', $texts);
+        $this->assertContains('two', $texts);
+        $this->assertContains('Group', $texts);
+        $this->assertContains('two lines', $texts);
+        $this->assertNotContains("one\ntwo", $texts);
+
+        $this->assertContains('This node has a really long', $texts);
+        $rects = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 4.0 === $node->cornerRadius));
+        $widest = max(array_map(static fn (RectNode $rect): float => $rect->width, $rects));
+        $this->assertLessThanOrEqual(30.0 * $theme->spacingUnit, $widest);
+
+        $circle = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof CircleNode))[0];
+        $this->assertGreaterThan(2.0 * 1.4 * $theme->fontSize, 2.0 * $circle->r);
+    }
+
+    public function testALongDiamondWrapsAndStaysOfBoundedAspect(): void
+    {
+        $flowchart = Diagram::fromMermaid("flowchart TD\n A{Is the request authorised by the gateway and the upstream service?} --> B{ok?}")->getModel();
+        $this->assertInstanceOf(Flowchart::class, $flowchart);
+        $scene = (new FlowchartLayoutEngine())->layout($flowchart, Theme::default());
+
+        $diamonds = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && 3 === substr_count($node->data, 'L')));
+        $this->assertCount(2, $diamonds);
+        foreach ($diamonds as $diamond) {
+            preg_match_all('/-?\d+(?:\.\d+)?/', $diamond->data, $numbers);
+            $values = array_map(floatval(...), $numbers[0]);
+            // M top, L right, L bottom, L left.
+            $width = $values[2] - $values[6];
+            $height = $values[5] - $values[1];
+            $this->assertLessThanOrEqual(2.4 + 1e-6, $width / $height);
+        }
+        $this->assertContains('Is the request', self::texts($scene));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function texts(\Atelier\Diagram\Scene\Scene $scene): array
+    {
+        return array_values(array_map(static fn (TextNode $node): string => $node->text, array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode)));
     }
 }

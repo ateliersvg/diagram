@@ -42,4 +42,13 @@ return [
     'class-styles' => Atelier\Diagram\ClassDiagram\ClassDiagram::class,
     'er-styles' => Atelier\Diagram\Er\ErDiagram::class,
     'block-styles' => Atelier\Diagram\Block\BlockDiagram::class,
+    'flowchart-breaks' => Atelier\Diagram\Flow\Flowchart::class,
+    'sequence-breaks' => Atelier\Diagram\Sequence\SequenceDiagram::class,
+    'state-breaks' => Atelier\Diagram\State\StateDiagram::class,
+    'timeline-breaks' => Atelier\Diagram\Timeline\TimelineDiagram::class,
+    'mindmap-breaks' => Atelier\Diagram\Mindmap\MindmapDiagram::class,
+    'block-breaks' => Atelier\Diagram\Block\BlockDiagram::class,
+    'class-breaks' => Atelier\Diagram\ClassDiagram\ClassDiagram::class,
+    'er-breaks' => Atelier\Diagram\Er\ErDiagram::class,
+    'kanban-breaks' => Atelier\Diagram\Kanban\KanbanDiagram::class,
 ];

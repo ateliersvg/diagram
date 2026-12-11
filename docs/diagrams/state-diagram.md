@@ -175,6 +175,7 @@ Diagram::state()
 | `Theme::minNodeWidth` / `minNodeHeight` | `null` | floor for state boxes, so a row of states reads evenly |
 
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
+- **Line breaks**: `<br>` or `"\n"` breaks a state label, a composite label, a transition label or a note; the box grows for the lines.
 
 `Layout\State\StateLayoutEngine` ranks states with `Layout\Support\LayeredGraph`: longest path from the initial/source states (breaking cycles by ignoring back edges), then a few barycenter sweeps to reduce crossings. Ranks are placed as rows or columns, in either order. States render as rounded rectangles, the initial pseudo-state as a small filled circle, the final one as a double circle, a choice as a diamond, a fork or join as a bar. A composite state is laid out on its own, then placed as one box with its label in a header band. A note sits beside its state, joined by a dashed line. Edges are straight between adjacent ranks, bowed for back edges and long spans, small arcs for self-loops, with labels over a background halo; a back edge whose arch would cut through a composite runs a lane beside it.
 

@@ -14,6 +14,7 @@ use Atelier\Diagram\Layout\Support\ElementStyle;
 use Atelier\Diagram\Layout\Support\LayeredGraph;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\RankRouter;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Model\LineStyle;
@@ -38,7 +39,6 @@ use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\RectIndex;
 use Atelier\Layout\LayoutContext;
 use Atelier\Layout\LayoutSolver;
-use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextLayout;
 use Atelier\Layout\Text\TextMeasurerInterface;
@@ -54,7 +54,7 @@ final class ClassDiagramLayoutEngine
     private readonly TitleArtist $titles;
 
     public function __construct(
-        private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
+        private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
         $this->router = new RankRouter();
         $this->arrowHeads = new ArrowHeadFactory();

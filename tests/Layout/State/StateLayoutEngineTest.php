@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Layout\State;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Layout\State\StateLayoutEngine;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\PathNode;
+use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\State\State;
 use Atelier\Diagram\State\StateDiagram;
 use Atelier\Diagram\State\StateDiagramBuilder;
@@ -125,5 +127,17 @@ final class StateLayoutEngineTest extends TestCase
         $scene = (new StateLayoutEngine())->layout($diagram, Theme::default());
 
         $this->assertGreaterThan(0, \count($scene->nodes));
+    }
+
+    public function testStateLabelsBreakAtNewlines(): void
+    {
+        $diagram = Diagram::fromMermaid("stateDiagram-v2\n    state \"Waiting for<br>payment\" as Waiting\n    state \"Fulfilment<br/>centre\" as Ship {\n        [*] --> Pick\n    }\n    Waiting --> Ship : card<br>accepted")->getModel();
+        $this->assertInstanceOf(StateDiagram::class, $diagram);
+        $scene = (new StateLayoutEngine())->layout($diagram, Theme::default());
+        $texts = array_values(array_map(static fn (TextNode $node): string => $node->text, array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode)));
+
+        foreach (['Waiting for', 'payment', 'Fulfilment', 'centre', 'card', 'accepted'] as $line) {
+            $this->assertContains($line, $texts);
+        }
     }
 }

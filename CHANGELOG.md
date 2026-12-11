@@ -40,6 +40,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Sequence diagrams: `autonumber off` and `autonumber <start> <step>`, applied from where they are written as in Mermaid (`SequenceNumbering`, `SequenceDiagram::$numbering`, `autonumber()` taking a start and a step)
 - A Mermaid directive may share its line with the header: `%%{init: …}%% flowchart TD`
 - State, class, ER and block diagram styles: `classDef`, `class` (`cssClass` in a class diagram), `:::name` and `style`, read, drawn and written back where Mermaid draws them the same way; `classDef()`, `addClass()` and `style()` on their builders
+- Mermaid's `<br>` breaks labels in flowchart, sequence, state, class, ER, timeline, mindmap, kanban and block diagrams (kept as `"\n"`, written back as `<br/>`, or `<br>` in a timeline, which reads only that one), and long flowchart, mindmap, timeline and sequence message labels wrap instead of overflowing
 
 ### Changed
 

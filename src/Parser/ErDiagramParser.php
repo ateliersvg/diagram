@@ -142,7 +142,7 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
                 $match->get(3),
                 $match->get(6),
                 $match->get(5),
-                ParserValues::optionalNonEmptyLabel($line, $label, 'ER relationship'),
+                ParserValues::optionalMultilineLabel($line, $label, 'ER relationship'),
                 '--' === $match->get(4),
             );
             // Mermaid adds both entities, then gives each its classes.

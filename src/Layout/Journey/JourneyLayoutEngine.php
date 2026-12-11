@@ -8,6 +8,7 @@ use Atelier\Diagram\Journey\JourneyActor;
 use Atelier\Diagram\Journey\JourneyDiagram;
 use Atelier\Diagram\Journey\JourneySection;
 use Atelier\Diagram\Journey\JourneyTask;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\RectNode;
@@ -24,7 +25,6 @@ use Atelier\Layout\Element\TextBlock;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\LayoutContext;
 use Atelier\Layout\LayoutSolver;
-use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 use Atelier\Layout\Value\InsetSpec;
@@ -32,7 +32,7 @@ use Atelier\Layout\Value\InsetSpec;
 final class JourneyLayoutEngine
 {
     public function __construct(
-        private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
+        private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
     }
 
@@ -57,7 +57,7 @@ final class JourneyLayoutEngine
             $stack = $stack->add(Frame::preferred('section.'.$index, $contentWidth, $laneHeight, minHeight: $laneHeight));
         }
 
-        $context = new LayoutContext(snapStep: 0.5);
+        $context = new LayoutContext($this->measurer, snapStep: 0.5);
         $result = (new LayoutSolver($context))->solve(
             $stack,
             new Rect($margin, $margin + $titleHeight, $width - 2.0 * $margin, $height - 2.0 * $margin - $titleHeight),

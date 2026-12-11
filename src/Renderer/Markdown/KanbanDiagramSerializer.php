@@ -18,7 +18,8 @@ final class KanbanDiagramSerializer
             $lines[] = \sprintf('    %s[%s]', $column->id, $column->label);
 
             foreach ($column->cards as $card) {
-                $this->assertSerializableText($card->label, 'card label');
+                $label = MermaidSerializable::lineBreaks($card->label);
+                $this->assertSerializableText($label, 'card label');
                 $metadata = [];
                 foreach (['ticket' => $card->ticket, 'assigned' => $card->assigned, 'priority' => $card->priority] as $key => $value) {
                     if (null === $value) {
@@ -27,7 +28,7 @@ final class KanbanDiagramSerializer
                     MermaidSerializable::text($value, 'kanban', 'card '.$key, "/[\r\n'}]/", 'contains unsupported characters');
                     $metadata[] = \sprintf("%s: '%s'", $key, $value);
                 }
-                $lines[] = \sprintf('        %s[%s]', $card->id, $card->label).([] === $metadata ? '' : '@{ '.implode(', ', $metadata).' }');
+                $lines[] = \sprintf('        %s[%s]', $card->id, $label).([] === $metadata ? '' : '@{ '.implode(', ', $metadata).' }');
             }
         }
 

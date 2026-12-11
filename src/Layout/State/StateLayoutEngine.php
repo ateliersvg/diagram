@@ -6,8 +6,10 @@ namespace Atelier\Diagram\Layout\State;
 
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ElementStyle;
+use Atelier\Diagram\Layout\Support\LabelLines;
 use Atelier\Diagram\Layout\Support\LayeredGraph;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Model\StyleSheet;
@@ -32,7 +34,6 @@ use Atelier\Layout\Alignment;
 use Atelier\Layout\Element\TextBlock;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\LayoutContext;
-use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextLayout;
 use Atelier\Layout\Text\TextMeasurerInterface;
@@ -57,7 +58,7 @@ final class StateLayoutEngine
     private readonly ArrowHeadFactory $arrowHeads;
 
     public function __construct(
-        private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
+        private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
         $this->titles = new TitleArtist($this->measurer);
         $this->arrowHeads = new ArrowHeadFactory();
@@ -170,10 +171,10 @@ final class StateLayoutEngine
                 }
             } elseif (null !== $state && null !== $state->composite) {
                 [$innerNodes, $innerWidth, $innerHeight] = $this->arrange($state->composite, $theme, 2.0 * $su, $styles);
-                $metrics = $this->measurer->measureLine($state->label, $theme->fontSize, FontWeight::Bold);
-                $header = $metrics->height + 1.6 * $su;
+                $label = LabelLines::of($this->measurer, $state->label, new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold));
+                $header = $label->height + 1.6 * $su;
                 $composites[$i] = [$innerNodes, $innerWidth, $innerHeight, $header];
-                $w = max($innerWidth, $metrics->width + 4.0 * $su);
+                $w = max($innerWidth, $label->width + 4.0 * $su);
                 $h = $innerHeight + $header;
             } elseif (null !== $state && StateKind::Choice === $state->kind) {
                 $w = $h = 3.0 * $su;
@@ -182,9 +183,9 @@ final class StateLayoutEngine
                 $w = $tb ? 10.0 * $su : 0.8 * $su;
                 $h = $tb ? 0.8 * $su : 10.0 * $su;
             } elseif (isset($labels[$i])) {
-                $metrics = $this->measurer->measureLine($labels[$i], $theme->fontSize, ElementStyle::weight($styles->forElement($ids[$i])));
-                $w = $metrics->width + 5.0 * $su;
-                $h = $metrics->height + 3.0 * $su;
+                $label = LabelLines::of($this->measurer, $labels[$i], new TextStyle($theme->fontFamily, $theme->fontSize, ElementStyle::weight($styles->forElement($ids[$i]))));
+                $w = $label->width + 5.0 * $su;
+                $h = $label->height + 3.0 * $su;
                 if (null !== $theme->minNodeWidth) {
                     $w = max($w, $theme->minNodeWidth);
                 }
@@ -458,15 +459,16 @@ final class StateLayoutEngine
                 $top = $cy - $h / 2.0;
                 $shapeNodes[] = new RectNode($left, $top, $w, $h, new ShapeStyle(fill: $theme->backgroundColor, stroke: $theme->nodeStrokeColor, strokeWidth: $theme->strokeWidth), 0.75 * $su);
                 $shapeNodes[] = new LineNode($left, $top + $header, $left + $w, $top + $header, ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth));
-                $metrics = $this->measurer->measureLine($labels[$i], $theme->fontSize, FontWeight::Bold);
-                $shapeNodes[] = new TextNode($cx, $top + ($header - $metrics->height) / 2.0 + $metrics->ascent, $labels[$i], new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor));
+                $headerStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
+                $label = LabelLines::of($this->measurer, $labels[$i], $headerStyle);
+                $shapeNodes = [...$shapeNodes, ...$label->nodes($cx, $top + ($header - $label->height) / 2.0, $headerStyle)];
                 $shapeNodes[] = new GroupNode($innerNodes, translateX: $left + ($w - $innerWidth) / 2.0, translateY: $top + $header);
                 continue;
             }
             $shapeNodes[] = new RectNode($cx - $w / 2.0, $cy - $h / 2.0, $w, $h, ElementStyle::shape($styled, $boxStyle), 0.75 * $su);
             $ownText = ElementStyle::text($styled, $textStyle, $theme);
-            $metrics = $this->measurer->measureLine($labels[$i], $theme->fontSize, $ownText->fontWeight);
-            $textNodes[] = new TextNode($cx, $cy - $metrics->height / 2.0 + $metrics->ascent, $labels[$i], $ownText);
+            $label = LabelLines::of($this->measurer, $labels[$i], $ownText);
+            $textNodes = [...$textNodes, ...$label->nodes($cx, $cy - $label->height / 2.0, $ownText)];
         }
 
         // Scene dimensions and optional title.

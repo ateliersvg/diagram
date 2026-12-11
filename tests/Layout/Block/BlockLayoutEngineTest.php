@@ -9,6 +9,7 @@ use Atelier\Diagram\Block\BlockDiagramBuilder;
 use Atelier\Diagram\Block\BlockGroup;
 use Atelier\Diagram\Block\BlockNode;
 use Atelier\Diagram\Block\BlockRelationship;
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Layout\Block\BlockLayoutEngine;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
@@ -99,5 +100,24 @@ final class BlockLayoutEngineTest extends TestCase
 
         $this->assertLessThan($positions['LayoutSolver'], $positions['Grid']);
         $this->assertGreaterThan($positions['LayoutSolver'], $positions['TextBlock']);
+    }
+
+    public function testBlockAndGroupLabelsBreakAtNewlines(): void
+    {
+        $diagram = Diagram::fromMermaid("block-beta\n    block:g[\"Back<br>end\"]\n        api[\"Order<br/>API\"]\n    end\n    db[\"Data\"]\n    api --> db")->getModel();
+        $this->assertInstanceOf(BlockDiagram::class, $diagram);
+        $scene = (new BlockLayoutEngine())->layout($diagram, Theme::default());
+        $texts = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode));
+        $byText = [];
+        foreach ($texts as $node) {
+            $byText[$node->text] = $node;
+        }
+
+        foreach (['Back', 'end', 'Order', 'API', 'api'] as $line) {
+            $this->assertArrayHasKey($line, $byText);
+        }
+        // The id sits under the label's last line.
+        $this->assertGreaterThan($byText['API']->y, $byText['api']->y);
+        $this->assertGreaterThan($byText['Order']->y, $byText['API']->y);
     }
 }

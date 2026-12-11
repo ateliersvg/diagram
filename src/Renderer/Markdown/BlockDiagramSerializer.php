@@ -50,7 +50,7 @@ final class BlockDiagramSerializer
             $link = '-->';
             if (null !== $relationship->label) {
                 $this->assertSerializableText($relationship->label->text, 'block relationship label');
-                $link = '-- "'.$relationship->label->text.'" -->';
+                $link = '-- "'.MermaidSerializable::lineBreaks($relationship->label->text).'" -->';
             }
             $lines[] = '    '.$relationship->from.' '.$link.' '.$relationship->to;
         }
@@ -68,7 +68,7 @@ final class BlockDiagramSerializer
         $this->assertSerializableId($id, $what.' id');
         $this->assertSerializableText($label, $what.' label');
 
-        return $id.'["'.$label.'"]';
+        return $id.'["'.MermaidSerializable::lineBreaks($label).'"]';
     }
 
     /**
@@ -86,7 +86,7 @@ final class BlockDiagramSerializer
 
     private function assertSerializableText(string $text, string $what): void
     {
-        MermaidSerializable::text($text, 'block diagram', $what, '/[\r\n"]/', 'contains a line break or a double quote');
+        MermaidSerializable::text($text, 'block diagram', $what, '/"/', 'contains a double quote');
     }
 
     private function assertSerializableId(string $id, string $what): void

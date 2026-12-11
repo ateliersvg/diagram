@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Layout\Requirement;
 
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Requirement\RequirementDiagram;
 use Atelier\Diagram\Requirement\RequirementNode;
 use Atelier\Diagram\Requirement\RequirementNodeKind;
@@ -30,7 +31,6 @@ use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\RectIndex;
 use Atelier\Layout\LayoutContext;
 use Atelier\Layout\LayoutSolver;
-use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
@@ -41,7 +41,7 @@ final class RequirementLayoutEngine
     private readonly ConnectionLabelArtist $connectionLabels;
 
     public function __construct(
-        private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
+        private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
         $this->connector = new OrthogonalConnector();
         $this->connectionLabels = new ConnectionLabelArtist($this->measurer);

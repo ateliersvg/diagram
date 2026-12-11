@@ -109,9 +109,9 @@ final class ClassDiagramSerializer
             return $line;
         }
 
-        $this->assertSerializableText($relation->label->text, \sprintf('label of relation "%s" to "%s"', $relation->from, $relation->to));
+        MermaidSerializable::nonEmpty($relation->label->text, 'class diagram', \sprintf('label of relation "%s" to "%s"', $relation->from, $relation->to));
 
-        return $line.' : '.$relation->label->text;
+        return $line.' : '.MermaidSerializable::lineBreaks($relation->label->text);
     }
 
     private function cardinality(string $text): string

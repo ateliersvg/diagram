@@ -11,9 +11,11 @@ use Atelier\Diagram\Flow\FlowNode;
 use Atelier\Diagram\Flow\FlowShape;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
+use Atelier\Diagram\Layout\Support\LabelLines;
 use Atelier\Diagram\Layout\Support\LayeredGraph;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\RankRouter;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Model\Style;
@@ -28,7 +30,6 @@ use Atelier\Diagram\Scene\Style\StrokeLineCap;
 use Atelier\Diagram\Scene\Style\StrokeLineJoin;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
-use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Alignment;
 use Atelier\Layout\Element\Frame;
@@ -39,7 +40,6 @@ use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\RectIndex;
 use Atelier\Layout\LayoutContext;
 use Atelier\Layout\LayoutSolver;
-use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
@@ -51,6 +51,14 @@ use Atelier\Layout\Text\TextMeasurerInterface;
  */
 final class FlowchartLayoutEngine
 {
+    /** Mermaid's flowchart wrapping width, 200px, in spacing units. */
+    private const float WRAP_UNITS = 25.0;
+
+    private const float DIAMOND_WRAP_UNITS = 16.0;
+
+    /** A diamond at most this many times as wide as it is tall. */
+    private const float DIAMOND_MAX_ASPECT = 2.4;
+
     private readonly TitleArtist $titles;
 
     private readonly ArrowHeadFactory $arrowHeads;
@@ -60,7 +68,7 @@ final class FlowchartLayoutEngine
     private readonly RankRouter $router;
 
     public function __construct(
-        private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
+        private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
         $this->titles = new TitleArtist($this->measurer);
         $this->arrowHeads = new ArrowHeadFactory();
@@ -78,10 +86,21 @@ final class FlowchartLayoutEngine
         $titleHeight = $this->titles->blockHeight($flowchart->title, $theme);
         $leftToRight = $flowchart->direction->isHorizontal();
 
+        /** @var array<string, LabelLines> $labels */
+        $labels = [];
         /** @var array<string, array{w: float, h: float}> $sizes */
         $sizes = [];
         foreach ($flowchart->nodes as $node) {
-            $sizes[$node->id] = $this->nodeSize($node, $theme, self::weight($flowchart->styles->forElement($node->id)));
+            $labels[$node->id] = $this->nodeLabel($node, $theme, self::weight($flowchart->styles->forElement($node->id)));
+            $sizes[$node->id] = $this->nodeSize($node, $labels[$node->id], $theme);
+        }
+        $clusterTextStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor);
+        /** @var array<string, LabelLines> $clusterLabels */
+        $clusterLabels = [];
+        $clusterLabelExtra = 0.0;
+        foreach ($flowchart->subgraphs as $subgraph) {
+            $clusterLabels[$subgraph->id] = LabelLines::of($this->measurer, $subgraph->label, $clusterTextStyle);
+            $clusterLabelExtra = max($clusterLabelExtra, $clusterLabels[$subgraph->id]->height - LabelLines::LINE_HEIGHT * $clusterTextStyle->fontSize);
         }
 
         $ranked = $this->ranked($flowchart);
@@ -111,7 +130,7 @@ final class FlowchartLayoutEngine
             $contentHeight = array_sum($rankMaxHeight) + max(0, $rankCount - 1) * $rankGap;
         }
 
-        $clusterLabelHeadroom = [] === $flowchart->subgraphs ? 0.0 : 2.0 * $su;
+        $clusterLabelHeadroom = [] === $flowchart->subgraphs ? 0.0 : 2.0 * $su + $clusterLabelExtra;
         $width = max(360.0, $contentWidth + 2.0 * $margin);
         $height = max(220.0, $contentHeight + 2.0 * $margin + $titleHeight + $clusterLabelHeadroom);
         $contentLeft = ($width - $contentWidth) / 2.0;
@@ -155,14 +174,14 @@ final class FlowchartLayoutEngine
         }
 
         $clusterStyle = new ShapeStyle($theme->backgroundColor, $theme->mutedTextColor, $theme->strokeWidth, opacity: 0.85);
-        $clusterTextStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor);
         $labelAvoidRects = $frames;
         /** @var list<NodeInterface> $clusterLabelNodes */
         $clusterLabelNodes = [];
         $subgraphs = $flowchart->subgraphs;
         usort($subgraphs, static fn ($a, $b): int => $a->depth <=> $b->depth);
         foreach ($subgraphs as $subgraph) {
-            $cluster = $this->clusterFrame($subgraph->nodeIds, $frames, $su);
+            $label = $clusterLabels[$subgraph->id];
+            $cluster = $this->clusterFrame($subgraph->nodeIds, $frames, $su, $label->height - LabelLines::LINE_HEIGHT * $clusterTextStyle->fontSize);
             // The theme, then the subgraph's classes and style on top.
             $styled = $flowchart->styles->forElement($subgraph->id);
             $ownStyle = null === $styled ? $clusterStyle : new ShapeStyle(
@@ -173,18 +192,17 @@ final class FlowchartLayoutEngine
                 opacity: null === $styled->fill() ? $clusterStyle->opacity : null,
             );
             $nodes[] = new RectNode($cluster->x, $cluster->y, $cluster->width, $cluster->height, $ownStyle, 6.0);
-            $metrics = $this->measurer->measureLine($subgraph->label, $clusterTextStyle->fontSize, FontWeight::Bold);
             $labelPaddingX = 0.75 * $su;
             $labelPaddingY = 0.3 * $su;
             $labelFrame = new Rect(
                 $cluster->x + $su - $labelPaddingX,
                 $cluster->y + 0.65 * $su,
-                $metrics->width + 2.0 * $labelPaddingX,
-                $metrics->height + 2.0 * $labelPaddingY,
+                $label->width + 2.0 * $labelPaddingX,
+                $label->height + 2.0 * $labelPaddingY,
             );
             $labelAvoidRects['subgraph.'.$subgraph->id.'.label'] = $labelFrame;
             $clusterLabelNodes[] = new RectNode($labelFrame->x, $labelFrame->y, $labelFrame->width, $labelFrame->height, ShapeStyle::filled($theme->backgroundColor), 0.4 * $su);
-            $clusterLabelNodes[] = new TextNode($labelFrame->x + $labelPaddingX, $labelFrame->y + $labelPaddingY + $metrics->ascent, $subgraph->label, null === $styled?->color() ? $clusterTextStyle : new TextStyle($theme->fontFamily, $clusterTextStyle->fontSize, FontWeight::Bold, TextAnchor::Start, $styled->color()));
+            $clusterLabelNodes = [...$clusterLabelNodes, ...$label->nodes($labelFrame->x + $labelPaddingX, $labelFrame->y + $labelPaddingY, null === $styled?->color() ? $clusterTextStyle : new TextStyle($theme->fontFamily, $clusterTextStyle->fontSize, FontWeight::Bold, TextAnchor::Start, $styled->color()))];
         }
 
         $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
@@ -252,9 +270,9 @@ final class FlowchartLayoutEngine
             $textStyle = new TextStyle($theme->fontFamily, $theme->fontSize, self::weight($styled), TextAnchor::Middle, $styled?->color() ?? (null === $fill ? $theme->textColor : $theme->inkOn($fill)));
             $frame = $frames[$node->id];
             $nodes = [...$nodes, ...$this->shapeNodes($node->shape, $frame, $nodeStyle, $su)];
-            $metrics = $this->measurer->measureLine($node->label, $theme->fontSize, $textStyle->fontWeight);
-            $textTop = $frame->y + ($frame->height - $metrics->height) / 2.0 + (FlowShape::Cylinder === $node->shape ? 0.5 * $su : 0.0);
-            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $textTop + $metrics->ascent, $node->label, $textStyle);
+            $label = $labels[$node->id];
+            $textTop = $frame->y + ($frame->height - $label->height) / 2.0 + (FlowShape::Cylinder === $node->shape ? 0.5 * $su : 0.0);
+            $nodes = [...$nodes, ...$label->nodes($frame->x + $frame->width / 2.0, $textTop, $textStyle)];
         }
 
         return new Scene($width, $height, $theme->backgroundColor, [...$nodes, ...$clusterLabelNodes, ...$edgeLabelNodes], title: $flowchart->title?->text);
@@ -263,8 +281,9 @@ final class FlowchartLayoutEngine
     /**
      * @param non-empty-list<string> $nodeIds
      * @param array<string, Rect>    $frames
+     * @param float                  $labelExtra the height of the label's lines past the first
      */
-    private function clusterFrame(array $nodeIds, array $frames, float $su): Rect
+    private function clusterFrame(array $nodeIds, array $frames, float $su, float $labelExtra): Rect
     {
         // Every subgraph node id is a placed node (Flowchart's constructor
         // rejects unknown ids) and nodeIds is non-empty, so the lookup below
@@ -280,7 +299,7 @@ final class FlowchartLayoutEngine
         $bounds = Bounds::of(...$rects);
 
         $padding = 1.5 * $su;
-        $labelReserve = 4.5 * $su;
+        $labelReserve = 4.5 * $su + $labelExtra;
         $cluster = Bounds::expand($bounds, new Insets($labelReserve, $padding, $padding, $padding));
 
         return new Rect(
@@ -323,14 +342,24 @@ final class FlowchartLayoutEngine
     }
 
     /**
+     * The label broken at each "\n" and wrapped as Mermaid wraps it, at 200px
+     * on the default theme. A diamond wraps narrower, or it grows long and flat.
+     */
+    private function nodeLabel(FlowNode $node, Theme $theme, FontWeight $weight): LabelLines
+    {
+        $maxWidth = (FlowShape::Diamond === $node->shape ? self::DIAMOND_WRAP_UNITS : self::WRAP_UNITS) * $theme->spacingUnit;
+
+        return LabelLines::of($this->measurer, $node->label, new TextStyle($theme->fontFamily, $theme->fontSize, $weight), $maxWidth);
+    }
+
+    /**
      * @return array{w: float, h: float}
      */
-    private function nodeSize(FlowNode $node, Theme $theme, FontWeight $weight): array
+    private function nodeSize(FlowNode $node, LabelLines $label, Theme $theme): array
     {
         $su = $theme->spacingUnit;
-        $metrics = $this->measurer->measureLine($node->label, $theme->fontSize, $weight);
-        $width = max(10.0 * $su, $metrics->width + 5.0 * $su, $theme->minNodeWidth ?? 0.0);
-        $height = max($metrics->height + 3.0 * $su, $theme->minNodeHeight ?? 0.0);
+        $width = max(10.0 * $su, $label->width + 5.0 * $su, $theme->minNodeWidth ?? 0.0);
+        $height = max($label->height + 3.0 * $su, $theme->minNodeHeight ?? 0.0);
 
         switch ($node->shape) {
             case FlowShape::Rectangle:
@@ -347,12 +376,23 @@ final class FlowchartLayoutEngine
                 $height += 2.0 * $su;
                 break;
             case FlowShape::Circle:
-                $width = $height = max($metrics->width + 3.0 * $su, $height);
+                // The corners of a label on several lines reach past its width.
+                $width = $height = max($label->width + 3.0 * $su, $height, hypot($label->width, $label->height) + 2.0 * $su);
                 break;
             case FlowShape::Diamond:
                 // The label box must fit inside the rhombus: tw / w + th / h <= 1.
-                $height = max($metrics->height + 4.0 * $su, $theme->minNodeHeight ?? 0.0);
-                $width = max(10.0 * $su, $metrics->width / (1.0 - $metrics->height / $height) + 2.0 * $su, $theme->minNodeWidth ?? 0.0);
+                $tw = $label->width;
+                $th = $label->height;
+                $height = max($th + 4.0 * $su, $theme->minNodeHeight ?? 0.0);
+                $width = $tw / (1.0 - $th / $height) + 2.0 * $su;
+                if ($width > self::DIAMOND_MAX_ASPECT * $height) {
+                    // Too flat: the smallest rhombus of that aspect the label fits,
+                    // from tw·h / (h − th) + 2su = aspect·h.
+                    $b = self::DIAMOND_MAX_ASPECT * $th + $tw + 2.0 * $su;
+                    $height = ($b + sqrt($b * $b - 8.0 * self::DIAMOND_MAX_ASPECT * $su * $th)) / (2.0 * self::DIAMOND_MAX_ASPECT);
+                    $width = self::DIAMOND_MAX_ASPECT * $height;
+                }
+                $width = max(10.0 * $su, $width, $theme->minNodeWidth ?? 0.0);
                 break;
         }
 

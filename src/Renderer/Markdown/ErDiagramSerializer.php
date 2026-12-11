@@ -79,9 +79,9 @@ final class ErDiagramSerializer
             return $line;
         }
 
-        $this->assertSerializableText($relationship->label->text, \sprintf('label of relationship "%s" to "%s"', $relationship->from, $relationship->to));
+        MermaidSerializable::nonEmpty($relationship->label->text, 'ER diagram', \sprintf('label of relationship "%s" to "%s"', $relationship->from, $relationship->to));
 
-        $label = $relationship->label->text;
+        $label = MermaidSerializable::lineBreaks($relationship->label->text);
         if (1 !== preg_match('/^[A-Za-z0-9_-]+$/', $label)) {
             // Mermaid reads a bare label as one word; anything longer travels in quotes.
             MermaidSerializable::text($label, 'ER diagram', \sprintf('label of relationship "%s" to "%s"', $relationship->from, $relationship->to), '/"/', 'contains a double quote');
@@ -101,10 +101,5 @@ final class ErDiagramSerializer
     private function assertSerializableToken(string $token, string $what): void
     {
         MermaidSerializable::token($token, 'ER diagram', $what);
-    }
-
-    private function assertSerializableText(string $text, string $what): void
-    {
-        MermaidSerializable::text($text, 'ER diagram', $what, '/[\r\n]/', 'contains unsupported control characters');
     }
 }
