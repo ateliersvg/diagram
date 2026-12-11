@@ -23,8 +23,8 @@ use Atelier\Diagram\Parser\Line;
 final readonly class Preamble
 {
     private const array PRESENTATION = [
-        'flowchart' => '/^(?:classDef\s|class\s+\S+\s+\S|style\s|linkStyle\s|click\s|direction\s+(?:TB|TD|BT|LR|RL)$)/',
-        'graph' => '/^(?:classDef\s|class\s+\S+\s+\S|style\s|linkStyle\s|click\s|direction\s+(?:TB|TD|BT|LR|RL)$)/',
+        'flowchart' => '/^(?:click\s|direction\s+(?:TB|TD|BT|LR|RL)$)/',
+        'graph' => '/^(?:click\s|direction\s+(?:TB|TD|BT|LR|RL)$)/',
         'stateDiagram' => '/^(?:classDef\s|class\s+\S+\s+\S|style\s)/',
         'stateDiagram-v2' => '/^(?:classDef\s|class\s+\S+\s+\S|style\s)/',
         'classDiagram' => '/^(?:classDef\s|cssClass\s|style\s|click\s|link\s|callback\s)/',
@@ -43,7 +43,15 @@ final readonly class Preamble
      */
     private const array TERMINATED_GRAMMARS = ['flowchart', 'graph', 'sequenceDiagram', 'erDiagram', 'requirementDiagram'];
 
-    private const array INLINE_CLASS_GRAMMARS = ['flowchart', 'graph', 'stateDiagram', 'stateDiagram-v2', 'classDiagram', 'erDiagram'];
+    private const array INLINE_CLASS_GRAMMARS = ['stateDiagram', 'stateDiagram-v2', 'classDiagram', 'erDiagram'];
+
+    /**
+     * Grammars that read `classDef`, `class`, `style` and `linkStyle`: in
+     * lenient mode, the parser drops those it rejects (see withoutStyleAt()).
+     */
+    private const array STYLED_GRAMMARS = ['flowchart', 'graph'];
+
+    private const string STYLE_STATEMENT = '/^(?:classDef|class|style|linkStyle)\s/';
 
     /**
      * @param list<ParserDiagnostic> $warnings
@@ -54,7 +62,28 @@ final readonly class Preamble
         public ?string $accessibleTitle,
         public ?string $accessibleDescription,
         public array $warnings,
+        private bool $dropsStyles = false,
     ) {
+    }
+
+    /**
+     * In lenient mode, the same source without the style statement at
+     * $lineNumber, which the parser rejected, and a warning in its place;
+     * null when that line is no style statement to drop.
+     */
+    public function withoutStyleAt(int $lineNumber): ?self
+    {
+        $lines = explode("\n", $this->source);
+        $trimmed = trim($lines[$lineNumber - 1] ?? '');
+        if (!$this->dropsStyles || 1 !== preg_match(self::STYLE_STATEMENT, $trimmed)) {
+            return null;
+        }
+
+        $lines[$lineNumber - 1] = '';
+        $warnings = [...$this->warnings, self::ignored(new Line($lineNumber, $trimmed), 'presentation statement')];
+        usort($warnings, static fn (ParserDiagnostic $a, ParserDiagnostic $b): int => $a->span->startLine <=> $b->span->startLine);
+
+        return new self(implode("\n", $lines), $this->title, $this->accessibleTitle, $this->accessibleDescription, $warnings, true);
     }
 
     public static function read(string $source, ?ParserInputLimits $limits = null, bool $strict = true): self
@@ -161,7 +190,7 @@ final readonly class Preamble
             }
         }
 
-        return new self(implode("\n", $lines), $title, $accessibleTitle, $accessibleDescription, $warnings);
+        return new self(implode("\n", $lines), $title, $accessibleTitle, $accessibleDescription, $warnings, !$strict && \in_array($keyword, self::STYLED_GRAMMARS, true));
     }
 
     /**
@@ -225,26 +254,23 @@ final readonly class Preamble
 
     /**
      * Drops the `:::name` class suffixes of a statement. Label text, in
-     * quotes, brackets or between pipes, is left as written.
+     * quotes or brackets, is left as written.
      */
     private static function stripInlineClasses(string $raw): string
     {
         $result = '';
         $depth = 0;
         $quoted = false;
-        $piped = false;
         $length = \strlen($raw);
         for ($index = 0; $index < $length; ++$index) {
             $char = $raw[$index];
             if ('"' === $char) {
                 $quoted = !$quoted;
-            } elseif (!$quoted && '|' === $char && 0 === $depth) {
-                $piped = !$piped;
-            } elseif (!$quoted && !$piped && str_contains('[({', $char)) {
+            } elseif (!$quoted && str_contains('[({', $char)) {
                 ++$depth;
-            } elseif (!$quoted && !$piped && str_contains('])}', $char)) {
+            } elseif (!$quoted && str_contains('])}', $char)) {
                 $depth = max(0, $depth - 1);
-            } elseif (!$quoted && !$piped && 0 === $depth && 1 === preg_match('/\G:::[A-Za-z_][A-Za-z0-9_-]*/', $raw, $match, 0, $index)) {
+            } elseif (!$quoted && 0 === $depth && 1 === preg_match('/\G:::[A-Za-z_][A-Za-z0-9_-]*/', $raw, $match, 0, $index)) {
                 $index += \strlen($match[0]) - 1;
                 continue;
             }
@@ -256,12 +282,15 @@ final readonly class Preamble
 
     /**
      * Drops the optional `;` that ends a statement. Entities such as `#59;`
-     * and `&amp;` end with the same character and stay.
+     * and `&amp;` end with the same character and stay, except on a style
+     * line that holds a colour, where Mermaid takes `#f96;` for the colour
+     * and the end of the statement.
      */
     private static function stripTerminator(string $raw): string
     {
         $trimmed = rtrim($raw);
-        if (!str_ends_with($trimmed, ';') || 1 === preg_match('/[#&][A-Za-z0-9]+;$/', $trimmed)) {
+        $styled = 1 === preg_match('/^\s*(?:classDef|style|linkStyle)\s.*:\S*#.*;$/', $trimmed);
+        if (!str_ends_with($trimmed, ';') || (!$styled && 1 === preg_match('/[#&][A-Za-z0-9]+;$/', $trimmed))) {
             return $raw;
         }
 

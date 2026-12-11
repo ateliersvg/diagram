@@ -49,7 +49,7 @@ foreach ($result->getWarnings() as $warning) {
 
 | Grammar | Dropped in lenient mode |
 |---|---|
-| `flowchart`, `graph` | `classDef`, `class A,B name`, `style`, `linkStyle`, `click`, `direction` inside a subgraph, `:::name` suffixes |
+| `flowchart`, `graph` | `click`, `direction` inside a subgraph, and a `classDef`, `class`, `style` or `linkStyle` that a strict parse rejects: a property outside the [supported set](#flowchart-subset), a link that does not exist |
 | `stateDiagram-v2`, `erDiagram` | `classDef`, `class A name`, `style`, `:::name` suffixes |
 | `classDiagram` | `classDef`, `cssClass`, `style`, `click`, `link`, `callback`, `:::name` suffixes |
 | `sequenceDiagram` | `link`, `links`, `properties` |
@@ -142,8 +142,14 @@ Header: `flowchart` or `graph`, followed by `TD`, `TB`, `LR`, `BT` or `RL` (top 
 | `A & B --> C & D` | group: one edge per pair |
 | `subgraph id [Label]` ... `end` | node cluster; nesting is supported; `subgraph Title` generates the id |
 | `title Text` | title, read for compatibility; the canonical form is frontmatter |
+| `classDef warn fill:#fde68a,stroke:#b45309` | class definition; `classDef a,b ...` defines several, and `default` applies to every node |
+| `class A,B warn` / `A:::warn` | gives nodes or subgraphs a class; a class with no `classDef` is kept and draws nothing |
+| `style A fill:#fde68a` | style of one node or subgraph, on top of its classes |
+| `linkStyle 0,2 stroke:#e11d48` / `linkStyle default stroke:#94a3b8` | style of links, counted from 0 in source order, on top of the default |
 
-Node ids match `[A-Za-z_][A-Za-z0-9_]*`. A shape written inside a link declares the node (`A[Start] --> B{Ready?}`). Slanted shapes (`[/x/]`), the `@{ shape: ... }` form, bidirectional and circle-ended links, and markdown labels are rejected; styling statements are rejected too, or dropped in [lenient mode](#lenient-mode).
+Node ids match `[A-Za-z_][A-Za-z0-9_]*`, except the words Mermaid reads as keywords (`class`, `classDef`, `end`, `flowchart`, `graph`, `interpolate`, `linkStyle`, `style`, `subgraph`), which no node or class may take. A shape written inside a link declares the node (`A[Start] --> B{Ready?}`). Slanted shapes (`[/x/]`), the `@{ shape: ... }` form, bidirectional and circle-ended links, and markdown labels are rejected; `click` is rejected too, or dropped in [lenient mode](#lenient-mode).
+
+A style takes `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `color` (the text) and `font-weight`; a colour is a `#hex` or a name. A node takes the `default` class, then its classes in the order it was given them, so the last one wins, then its own `style`. A `classDef` or `style` written twice keeps the properties of both. Another property, or a colour such as `rgb(…)`, is rejected, or the whole statement dropped in lenient mode. The canonical output writes the styles after the structure, the `class` lines in each element's own order, and one `linkStyle` per edge.
 
 ## Class diagram subset
 
