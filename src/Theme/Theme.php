@@ -175,4 +175,101 @@ final readonly class Theme
             strokeWidth: 0.7,
         );
     }
+
+    public function withBackgroundColor(string $color): self
+    {
+        return $this->with(['backgroundColor' => $color]);
+    }
+
+    public function withNodeFillColor(string $color): self
+    {
+        return $this->with(['nodeFillColor' => $color]);
+    }
+
+    public function withNodeStrokeColor(string $color): self
+    {
+        return $this->with(['nodeStrokeColor' => $color]);
+    }
+
+    public function withTextColor(string $color): self
+    {
+        return $this->with(['textColor' => $color]);
+    }
+
+    public function withMutedTextColor(string $color): self
+    {
+        return $this->with(['mutedTextColor' => $color]);
+    }
+
+    /**
+     * @param list<string> $colors non-empty list, cycled for git lanes / venn circles
+     */
+    public function withAccentColors(array $colors): self
+    {
+        return $this->with(['accentColors' => $colors]);
+    }
+
+    /**
+     * A new font family, and a new base size when $size is given.
+     */
+    public function withFont(string $family, ?float $size = null): self
+    {
+        return $this->with(['fontFamily' => $family, 'fontSize' => $size ?? $this->fontSize]);
+    }
+
+    public function withFontSize(float $size): self
+    {
+        return $this->with(['fontSize' => $size]);
+    }
+
+    public function withSpacingUnit(float $unit): self
+    {
+        return $this->with(['spacingUnit' => $unit]);
+    }
+
+    public function withStrokeWidth(float $width): self
+    {
+        return $this->with(['strokeWidth' => $width]);
+    }
+
+    /**
+     * A null width or height leaves that side without a minimum.
+     */
+    public function withMinNodeSize(?float $width, ?float $height): self
+    {
+        return $this->with(['minNodeWidth' => $width, 'minNodeHeight' => $height]);
+    }
+
+    /**
+     * Null leaves the canvas plain.
+     */
+    public function withBackgroundPattern(?BackgroundPattern $pattern): self
+    {
+        return $this->with(['backgroundPattern' => $pattern]);
+    }
+
+    /**
+     * A copy with $changes applied, checked by the constructor like any theme.
+     *
+     * @param array{backgroundColor?: string, nodeFillColor?: string, nodeStrokeColor?: string, textColor?: string, mutedTextColor?: string, accentColors?: list<string>, fontFamily?: string, fontSize?: float, spacingUnit?: float, strokeWidth?: float, minNodeWidth?: float|null, minNodeHeight?: float|null, backgroundPattern?: BackgroundPattern|null} $changes
+     */
+    private function with(array $changes): self
+    {
+        return new self(...[
+            'backgroundColor' => $this->backgroundColor,
+            'nodeFillColor' => $this->nodeFillColor,
+            'nodeStrokeColor' => $this->nodeStrokeColor,
+            'textColor' => $this->textColor,
+            'mutedTextColor' => $this->mutedTextColor,
+            'accentColors' => $this->accentColors,
+            'fontFamily' => $this->fontFamily,
+            'fontSize' => $this->fontSize,
+            'spacingUnit' => $this->spacingUnit,
+            'strokeWidth' => $this->strokeWidth,
+            'minNodeWidth' => $this->minNodeWidth,
+            'minNodeHeight' => $this->minNodeHeight,
+            'backgroundPattern' => $this->backgroundPattern,
+            ...$changes,
+        ]);
+    }
 }

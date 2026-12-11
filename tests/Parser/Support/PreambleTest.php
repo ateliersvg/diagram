@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Tests\Parser\Support;
 
 use Atelier\Diagram\Exception\ParseException;
+use Atelier\Diagram\Parser\Support\ParserDiagnostic;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
 use Atelier\Diagram\Parser\Support\Preamble;
+use Atelier\Diagram\Theme\Theme;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -236,5 +238,192 @@ final class PreambleTest extends TestCase
         $this->assertSame('Deploy', $preamble->accessibleTitle);
         $this->assertSame(11, substr_count($preamble->source, "\n") + 1);
         $this->assertStringContainsString('%% a whole-line comment', $preamble->source);
+    }
+
+    #[DataProvider('frontmatterThemes')]
+    public function testReadsTheThemeOfTheFrontmatterConfig(string $frontmatter, Theme $expected): void
+    {
+        $preamble = Preamble::read("---\n".$frontmatter."\n---\nflowchart LR\n    A --> B\n");
+
+        $this->assertEquals($expected, $preamble->theme);
+        $this->assertSame([], $preamble->warnings);
+        $this->assertSame('flowchart LR', trim(explode("\n", $preamble->source)[substr_count($frontmatter, "\n") + 3]));
+    }
+
+    /**
+     * @return iterable<string, array{string, Theme}>
+     */
+    public static function frontmatterThemes(): iterable
+    {
+        yield 'block' => ["config:\n  theme: dark", Theme::dark()];
+        yield 'quoted with a comment' => ["config: # settings\n    theme: 'neutral' # warm", Theme::neutral()];
+        yield 'after the title' => ["title: Flow\nconfig:\n  theme: default", Theme::default()];
+        yield 'before the title' => ["config:\n\n  # the look\n  theme: \"dark\"\ntitle: Flow", Theme::dark()];
+        yield 'inline JSON' => ['config: {"theme": "dark"}', Theme::dark()];
+        yield 'a comment at the first column' => ["config:\n# the theme\n  theme: dark", Theme::dark()];
+        yield 'a quoted key' => ["\"config\":\n  theme: dark", Theme::dark()];
+    }
+
+    #[DataProvider('initDirectives')]
+    public function testReadsTheThemeOfAnInitDirective(string $directive): void
+    {
+        $preamble = Preamble::read($directive."\nflowchart LR\n    A --> B\n");
+
+        $this->assertEquals(Theme::dark(), $preamble->theme);
+        $this->assertSame([], $preamble->warnings);
+        $this->assertSame('flowchart LR', trim(explode("\n", $preamble->source)[substr_count($directive, "\n") + 1]));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function initDirectives(): iterable
+    {
+        yield 'double quotes' => ['%%{init: {"theme": "dark"}}%%'];
+        yield 'single quotes' => ["%%{init: {'theme':'dark'}}%%"];
+        yield 'spaced' => ["  %%{ initialize : { 'theme' : 'dark' } }%%"];
+        yield 'over several lines' => ["%%{\n  init: {\n    \"theme\": \"dark\"\n  }\n}%%"];
+    }
+
+    public function testReadsAnIndentedFrontmatterAsMermaidDoes(): void
+    {
+        $preamble = Preamble::read("  ---\n  title: Flow\n  config:\n    theme: dark\n  'displayMode': compact\n  ---\nflowchart LR\n    A --> B\n");
+
+        $this->assertSame('Flow', $preamble->title);
+        $this->assertEquals(Theme::dark(), $preamble->theme);
+        $this->assertSame([[5, 'Ignored setting displayMode']], self::warnings($preamble));
+    }
+
+    public function testOneUnreadableInitDirectiveDropsThemAllAsInMermaid(): void
+    {
+        $preamble = Preamble::read("%%{init: {\"theme\": \"dark\"}}%%\n%%{init: {bad}}%%\nflowchart LR\n    A --> B\n");
+
+        $this->assertNull($preamble->theme);
+        $this->assertSame([[1, 'Ignored init directive, dropped with the unreadable one'], [2, 'Ignored unreadable init directive']], self::warnings($preamble));
+    }
+
+    public function testDirectivesLeftOpenAreReadInLinearTimeAndReportedOnce(): void
+    {
+        $source = "flowchart LR\n".str_repeat("%%{\n", 50_000)."    A --> B\n";
+        $started = microtime(true);
+        $preamble = Preamble::read($source);
+
+        $this->assertLessThan(5.0, microtime(true) - $started);
+        $this->assertSame([[2, 'Ignored unreadable directive']], self::warnings($preamble));
+    }
+
+    public function testReadsAnInitDirectiveAfterTheHeader(): void
+    {
+        $preamble = Preamble::read("flowchart LR\n    %%{init: {\"theme\": \"neutral\"}}%%\n    A --> B\n");
+
+        $this->assertEquals(Theme::neutral(), $preamble->theme);
+        $this->assertSame(['flowchart LR', '', '    A --> B'], explode("\n", $preamble->source));
+    }
+
+    public function testTheInitDirectiveWinsOverTheFrontmatterAndTheLastDirectiveWins(): void
+    {
+        $preamble = Preamble::read("---\nconfig:\n  theme: neutral\n---\n%%{init: {'theme': 'forest'}}%%\n%%{init: {'theme': 'dark'}}%%\nflowchart LR\n");
+
+        $this->assertEquals(Theme::dark(), $preamble->theme);
+        $this->assertSame([], $preamble->warnings);
+    }
+
+    #[DataProvider('themesWithoutAPreset')]
+    public function testAThemeWithoutAPresetIsReportedAndLeftOut(string $source, int $line, string $message): void
+    {
+        $preamble = Preamble::read($source);
+
+        $this->assertNull($preamble->theme);
+        $this->assertSame([[$line, $message]], self::warnings($preamble));
+    }
+
+    /**
+     * @return iterable<string, array{string, int, string}>
+     */
+    public static function themesWithoutAPreset(): iterable
+    {
+        yield 'forest in the frontmatter' => ["---\nconfig:\n  theme: forest\n---\nflowchart LR\n", 3, 'Ignored theme forest'];
+        yield 'base in a directive' => ["%%{init: {\"theme\": \"base\"}}%%\nflowchart LR\n", 1, 'Ignored theme base'];
+        yield 'a theme the directive overrides' => ["---\nconfig:\n  theme: dark\n---\n%%{init: {'theme': 'forest'}}%%\nflowchart LR\n", 5, 'Ignored theme forest'];
+        yield 'a theme that is no text' => ["%%{init: {\"theme\": 3}}%%\nflowchart LR\n", 1, 'Ignored setting theme'];
+        yield 'a theme without a value' => ["---\nconfig:\n  theme:\n---\nflowchart LR\n", 3, 'Ignored setting theme'];
+    }
+
+    #[DataProvider('modes')]
+    public function testReportsTheSettingsItDoesNotApplyInBothModes(bool $strict): void
+    {
+        $preamble = Preamble::read(
+            "---\ntitle: Flow\ndisplayMode: compact\nconfig:\n  theme: dark\n  themeVariables:\n    primaryColor: \"#ff0000\"\n  \"look\": handDrawn\n   - stray\n  - item\naccessibility:\n  displayMode: nested\n---\n%%{init: {'flowchart': {'curve': 'linear'}, 'theme': 'dark'}}%%\n%%{wrap}%%\nflowchart LR\n    A --> B\n",
+            strict: $strict,
+        );
+
+        $this->assertEquals(Theme::dark(), $preamble->theme);
+        $this->assertSame('Flow', $preamble->title);
+        $this->assertSame([
+            [3, 'Ignored setting displayMode'],
+            [6, 'Ignored setting themeVariables'],
+            [8, 'Ignored setting look'],
+            [14, 'Ignored setting flowchart'],
+            [15, 'Ignored setting wrap'],
+        ], self::warnings($preamble));
+        foreach ($preamble->warnings as $warning) {
+            $this->assertSame('warning', $warning->severity);
+            $this->assertSame('parser.ignored_statement', $warning->code);
+        }
+        $this->assertSame('themeVariables:', $preamble->warnings[1]->source?->content);
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function modes(): iterable
+    {
+        yield 'strict' => [true];
+        yield 'lenient' => [false];
+    }
+
+    #[DataProvider('unreadableSettings')]
+    public function testUnreadableSettingsAreReportedAndSkipped(string $source, int $line, string $message): void
+    {
+        $preamble = Preamble::read($source);
+
+        $this->assertNull($preamble->theme);
+        $this->assertSame([[$line, $message]], self::warnings($preamble));
+        $this->assertStringContainsString('A --> B', $preamble->source);
+    }
+
+    /**
+     * @return iterable<string, array{string, int, string}>
+     */
+    public static function unreadableSettings(): iterable
+    {
+        yield 'an init directive that is no object' => ["%%{init: dark}%%\nflowchart LR\n    A --> B\n", 1, 'Ignored unreadable init directive'];
+        yield 'an init directive that is a list' => ["%%{init: ['dark']}%%\nflowchart LR\n    A --> B\n", 1, 'Ignored unreadable init directive'];
+        yield 'a broken directive' => ["%%{ }%%\nflowchart LR\n    A --> B\n", 1, 'Ignored unreadable directive'];
+        yield 'an unclosed directive' => ["%%{init: {'theme': 'dark'}\nflowchart LR\n    A --> B\n", 1, 'Ignored unreadable directive'];
+        yield 'a YAML flow mapping' => ["---\nconfig: { theme: dark }\n---\nflowchart LR\n    A --> B\n", 2, 'Ignored setting config'];
+    }
+
+    public function testAnEmptyInitDirectiveSetsNothing(): void
+    {
+        $preamble = Preamble::read("%%{init: {}}%%\nflowchart LR\n");
+
+        $this->assertNull($preamble->theme);
+        $this->assertSame([], $preamble->warnings);
+    }
+
+    public function testDroppingAStyleKeepsTheTheme(): void
+    {
+        $preamble = Preamble::read("%%{init: {'theme': 'dark'}}%%\nflowchart LR\n    A --> B\n    style A color\n", strict: false);
+
+        $this->assertEquals(Theme::dark(), $preamble->withoutStyleAt(4)?->theme);
+    }
+
+    /**
+     * @return list<array{int, string}>
+     */
+    private static function warnings(Preamble $preamble): array
+    {
+        return array_map(static fn (ParserDiagnostic $warning): array => [$warning->lineNumber(), $warning->message], $preamble->warnings);
     }
 }

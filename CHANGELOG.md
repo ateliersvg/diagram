@@ -6,6 +6,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 ### Added
 
+- `Theme::with*()` methods, one per setting, each returning a checked copy; `Diagram::withTheme()` and `getTheme()`; the theme a Mermaid source sets (frontmatter `config: theme:` or `%%{init: ...}%%`) applies when the renderer is given none, `default`, `dark` and `neutral` mapping to their presets, and every setting left unapplied is listed by `ParseResult::getWarnings()`
 - `Preamble`: frontmatter `title`, `accTitle` / `accDescr`, `%%` comment lines, and the `;` that ends a flowchart, sequence, ER or requirement statement, read once for every grammar, by `Diagram::fromMermaid()` and by a grammar parser used on its own
 - `strict: false` on `Diagram::fromMermaid()`, `Diagram::tryFromMermaid()`, `MermaidParser::parse()` and `tryParse()`: presentation statements (`classDef`, `style`, `click`, `linkStyle`, C4 `Update*()`) are dropped and listed by `ParseResult::getWarnings()` under `parser.ignored_statement`
 - `Diagram::describedAs()`, the accessible name and description written as SVG `<title>` / `<desc>` and Mermaid `accTitle` / `accDescr`; a description on several lines is written as an `accDescr { }` block
