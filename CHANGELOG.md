@@ -39,6 +39,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Parse errors say what to write instead: a hint for common mistakes and unsupported Mermaid features, "parse with strict: false" for a rejected presentation statement, and the closest header for an unknown one
 - Sequence diagrams: `autonumber off` and `autonumber <start> <step>`, applied from where they are written as in Mermaid (`SequenceNumbering`, `SequenceDiagram::$numbering`, `autonumber()` taking a start and a step)
 - A Mermaid directive may share its line with the header: `%%{init: …}%% flowchart TD`
+- State, class, ER and block diagram styles: `classDef`, `class` (`cssClass` in a class diagram), `:::name` and `style`, read, drawn and written back where Mermaid draws them the same way; `classDef()`, `addClass()` and `style()` on their builders
 
 ### Changed
 
@@ -67,6 +68,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Class and ER relations that meet the same side of a box are spread along it, so markers and multiplicities stay apart
 - `FlowchartBuilder::subgraph()` takes `$nodes`, a list or a closure, in place of `$nodeIds`: a call naming `nodeIds:` must be updated
 - A flowchart `classDef`, `class`, `style` or `linkStyle` is read in strict mode and kept in lenient mode; lenient mode drops only one that a strict parse rejects
+- The same goes for state, class, ER and block diagrams: their styles are read in strict mode, and lenient mode drops only one that a strict parse rejects
 
 ### Fixed
 

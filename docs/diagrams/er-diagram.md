@@ -103,6 +103,15 @@ Diagram::of($diagram)->saveSvg('schema.svg');
 `title()`
 : Sets a title, serialized as a frontmatter block in Mermaid output.
 
+`classDef()` / `addClass()` / `style()`
+: Style entities as Mermaid's `classDef`, `class` and `style` do, on top of the theme. The `default` class applies to every entity.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$name` / `$class` | `string` | Class name, a word. |
+  | `$style` | `Style\|string` | Properties such as `'fill:#fee2e2,stroke:#b91c1c'`. |
+  | `...$ids` / `$id` | `string` | Entities to style; an id that names none declares one. |
+
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
@@ -124,6 +133,8 @@ Diagram::of($diagram)->saveSvg('schema.svg');
 ## Themes
 
 ER diagrams use `nodeFillColor` and `nodeStrokeColor` for entity boxes and connectors, `textColor` for attribute names, and `mutedTextColor` for attribute types. Entity headers use `accentColors[0]` with white title text.
+
+An entity can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. A fill fills the header too, whose title then takes `textColor`. See [Mermaid support](../mermaid.md#er-diagram-subset).
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`), and a `Scene\BackgroundPattern` (as in `blueprint()`) sits behind the entities. See [Theming](../theming.md).
 

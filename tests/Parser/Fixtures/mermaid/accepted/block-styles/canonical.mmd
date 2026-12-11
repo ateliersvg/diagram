@@ -1,0 +1,10 @@
+block-beta
+    block:Core["Core"]
+        Api["Api"]
+        Db["Db"]
+    end
+    Web["Web"]
+    Web --> Api
+    classDef hot fill:#fee2e2,stroke:#b91c1c
+    class Api,Web hot
+    style Db fill:#dcfce7,stroke-dasharray:4 2

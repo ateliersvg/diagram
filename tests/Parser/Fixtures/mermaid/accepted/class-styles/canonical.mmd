@@ -1,0 +1,10 @@
+classDiagram
+    class Order
+    Order : +id int
+    class Item
+    Item "*" --* "1" Order : holds
+    cssClass "Order" hot
+    cssClass "Order,Item" quiet
+    classDef quiet fill:#f1f5f9,stroke-dasharray:4 2
+    classDef hot fill:#fee2e2,stroke:#b91c1c
+    style Item stroke:#0f172a,stroke-width:2px

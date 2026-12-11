@@ -7,6 +7,8 @@ namespace Atelier\Diagram\Block;
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Model\Label;
+use Atelier\Diagram\Model\Style;
+use Atelier\Diagram\Model\StyleSheet;
 use Atelier\Diagram\Model\Title;
 
 final class BlockDiagramBuilder
@@ -29,6 +31,21 @@ final class BlockDiagramBuilder
     private array $relationships = [];
 
     private ?string $currentGroupId = null;
+
+    /**
+     * @var array<string, Style>
+     */
+    private array $classDefs = [];
+
+    /**
+     * @var array<string, list<string>>
+     */
+    private array $classes = [];
+
+    /**
+     * @var array<string, Style>
+     */
+    private array $styles = [];
 
     public function title(string $text): self
     {
@@ -92,6 +109,46 @@ final class BlockDiagramBuilder
     }
 
     /**
+     * Defines a class: `classDef('warn', 'fill:#fde68a,stroke:#b45309')`.
+     * Defined again, a class keeps its properties and takes the new ones on
+     * top. A block diagram has no `default` class.
+     */
+    public function classDef(string $name, Style|string $style): self
+    {
+        $this->classDefs[$name] = self::merge($this->classDefs[$name] ?? null, $style);
+
+        return $this;
+    }
+
+    /**
+     * Gives a class to blocks; an id that names no block or group becomes a
+     * block. The class given last wins, so a class given again moves to the
+     * end.
+     */
+    public function addClass(string $class, string ...$ids): self
+    {
+        foreach ($ids as $id) {
+            $this->declare($id);
+            $this->classes[$id] = [...array_values(array_diff($this->classes[$id] ?? [], [$class])), $class];
+        }
+
+        return $this;
+    }
+
+    /**
+     * Styles one block, on top of its classes: `style('A', 'fill:#f96')`.
+     * Styled again, it takes the new style in place of the old, as in Mermaid.
+     */
+    public function style(string $id, Style|string $style): self
+    {
+        $this->declare($id);
+        // Mermaid replaces a block's style, it does not add to it.
+        $this->styles[$id] = \is_string($style) ? Style::fromMermaid($style) : $style;
+
+        return $this;
+    }
+
+    /**
      * Builds the model and wraps it, ready to render: `->diagram()->toSvg()`.
      */
     public function diagram(): Diagram
@@ -113,7 +170,21 @@ final class BlockDiagramBuilder
             $groups[] = new BlockGroup($id, $group['label'], $this->nonEmptyNodeIds($id, $group['nodeIds']));
         }
 
-        return new BlockDiagram($this->nonEmptyNodes(), $groups, $this->relationships, $this->title);
+        return new BlockDiagram($this->nonEmptyNodes(), $groups, $this->relationships, $this->title, new StyleSheet($this->classDefs, $this->classes, $this->styles));
+    }
+
+    private function declare(string $id): void
+    {
+        if (!isset($this->nodes[$id]) && !isset($this->groups[$id])) {
+            $this->block($id);
+        }
+    }
+
+    private static function merge(?Style $style, Style|string $more): Style
+    {
+        $more = \is_string($more) ? Style::fromMermaid($more) : $more;
+
+        return null === $style ? $more : $style->with($more);
     }
 
     /**

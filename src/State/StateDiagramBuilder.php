@@ -8,6 +8,8 @@ use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidDiagramException;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Model\Label;
+use Atelier\Diagram\Model\Style;
+use Atelier\Diagram\Model\StyleSheet;
 use Atelier\Diagram\Model\Title;
 
 /**
@@ -37,6 +39,21 @@ final class StateDiagramBuilder
      * @var list<StateNote>
      */
     private array $notes = [];
+
+    /**
+     * @var array<string, Style>
+     */
+    private array $classDefs = [];
+
+    /**
+     * @var array<string, list<string>>
+     */
+    private array $classes = [];
+
+    /**
+     * @var array<string, Style>
+     */
+    private array $styles = [];
 
     /**
      * Declares a state. Declaring an existing id again only replaces its
@@ -181,13 +198,52 @@ final class StateDiagramBuilder
         return $this;
     }
 
+    /**
+     * Defines a class: `classDef('warn', 'fill:#fde68a,stroke:#b45309')`.
+     * Defined again, a class keeps its properties and takes the new ones on
+     * top. A state diagram has no `default` class.
+     */
+    public function classDef(string $name, Style|string $style): self
+    {
+        $this->classDefs[$name] = self::merge($this->classDefs[$name] ?? null, $style);
+
+        return $this;
+    }
+
+    /**
+     * Gives a class to states, at any depth; an id that names none becomes
+     * a state. The class given last wins, so a class given again moves to
+     * the end.
+     */
+    public function addClass(string $class, string ...$ids): self
+    {
+        foreach ($ids as $id) {
+            $this->declare($id);
+            $this->classes[$id] = [...array_values(array_diff($this->classes[$id] ?? [], [$class])), $class];
+        }
+
+        return $this;
+    }
+
+    /**
+     * Styles one state, on top of its classes: `style('A', 'fill:#f96')`.
+     * Styled again, it keeps its properties and takes the new ones on top.
+     */
+    public function style(string $id, Style|string $style): self
+    {
+        $this->declare($id);
+        $this->styles[$id] = self::merge($this->styles[$id] ?? null, $style);
+
+        return $this;
+    }
+
     public function build(): StateDiagram
     {
         if ([] === $this->states) {
             throw new InvalidDiagramException('A state diagram must declare at least one state.');
         }
 
-        $diagram = new StateDiagram($this->direction, array_values($this->states), $this->transitions, $this->title, $this->notes);
+        $diagram = new StateDiagram($this->direction, array_values($this->states), $this->transitions, $this->title, $this->notes, new StyleSheet($this->classDefs, $this->classes, $this->styles));
         self::collectIds($diagram, []);
 
         return $diagram;
@@ -199,6 +255,29 @@ final class StateDiagramBuilder
     public function diagram(): Diagram
     {
         return Diagram::of($this->build());
+    }
+
+    /**
+     * A styled id names a state here or inside a composite, or becomes one.
+     */
+    private function declare(string $id): void
+    {
+        $seen = [];
+        foreach ($this->states as $state) {
+            if (null !== $state->composite) {
+                $seen = self::collectIds($state->composite, $seen);
+            }
+        }
+        if (!isset($this->states[$id]) && !isset($seen[$id])) {
+            $this->state($id);
+        }
+    }
+
+    private static function merge(?Style $style, Style|string $more): Style
+    {
+        $more = \is_string($more) ? Style::fromMermaid($more) : $more;
+
+        return null === $style ? $more : $style->with($more);
     }
 
     private function pseudoState(string $id, StateKind $kind): self

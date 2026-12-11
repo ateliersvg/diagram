@@ -151,6 +151,15 @@ Diagram::state()
   |---|---|---|
   | `$title` | `string` | Non-empty title. |
 
+`classDef()` / `addClass()` / `style()`
+: Style states as Mermaid's `classDef`, `class` and `style` do, on top of the theme. `classDef default` throws when the diagram is built, as Mermaid rejects it; so does a style of a composite state.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$name` / `$class` | `string` | Class name, a word. |
+  | `$style` | `Style\|string` | Properties such as `'fill:#fee2e2,stroke:#b91c1c'`. |
+  | `...$ids` / `$id` | `string` | States to style; an id that names none declares one. |
+
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
@@ -176,6 +185,8 @@ Diagram::state()
 ## Themes
 
 State diagrams use `nodeFillColor` and `nodeStrokeColor` for the state boxes, `nodeStrokeColor` for edges and the pseudo-states, `textColor` for labels, and `mutedTextColor` for edge-label halos.
+
+A state can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. See [Mermaid support](../mermaid.md#state-diagram-subset).
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`), and a `Scene\BackgroundPattern` (as in `blueprint()`) sits behind the states. See [Theming](../theming.md).
 

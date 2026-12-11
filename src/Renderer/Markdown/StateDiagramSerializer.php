@@ -21,8 +21,9 @@ use Atelier\Diagram\State\Transition;
  * order, or when a state is never referenced by a transition. The
  * `id : description` form is never emitted (normalized to `state ... as`).
  *
- * The title travels in a frontmatter block, the form Mermaid reads for
- * state diagrams. A diagram that cannot be expressed in the parser grammar
+ * The styles come last, at the top level, where Mermaid reads them:
+ * `classDef`, then `class` by rank, then `style`. The title travels in a
+ * frontmatter block, the form Mermaid reads for state diagrams. A diagram that cannot be expressed in the parser grammar
  * (state id outside `[A-Za-z_][A-Za-z0-9_]*`, label containing a quote or
  * newline, ...) throws an InvalidArgumentException.
  *
@@ -38,7 +39,13 @@ final class StateDiagramSerializer
     public function serialize(StateDiagram $diagram): string
     {
         $lines = [...MermaidSerializable::frontmatter($diagram->title, 'state diagram'), 'stateDiagram-v2'];
-        foreach ($this->body($diagram, Direction::TopToBottom) as $line) {
+        $styles = $diagram->styles;
+        foreach ([
+            ...$this->body($diagram, Direction::TopToBottom),
+            ...MermaidStyleStatements::classDefs($styles),
+            ...MermaidStyleStatements::classesByRank($styles),
+            ...MermaidStyleStatements::styles($styles),
+        ] as $line) {
             $lines[] = '    '.$line;
         }
 

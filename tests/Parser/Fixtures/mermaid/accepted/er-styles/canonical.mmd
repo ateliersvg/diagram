@@ -1,0 +1,14 @@
+erDiagram
+    CUSTOMER {
+        string name
+    }
+    ORDER {
+    }
+    CUSTOMER ||--o{ ORDER : places
+    classDef calm fill:#dcfce7
+    classDef quiet fill:#dcfce7
+    classDef hot stroke:#b91c1c,stroke-width:2px
+    class CUSTOMER calm
+    class ORDER hot
+    class CUSTOMER,ORDER quiet
+    style ORDER color:#7f1d1d,font-weight:bold

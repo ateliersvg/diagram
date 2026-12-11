@@ -113,6 +113,15 @@ Diagram::classDiagram()
 `title()`
 : Sets a title, serialized as a frontmatter block in Mermaid output.
 
+`classDef()` / `addClass()` / `style()`
+: Style classes as Mermaid's `classDef`, `class` and `style` do, on top of the theme. `addClass()` matches `cssClass`. The class defined last wins; the `default` class applies to every class. A style needs a `fill`, `stroke` or `color`, which Mermaid reads first.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$name` / `$class` | `string` | Class name, a word. |
+  | `$style` | `Style\|string` | Properties such as `'fill:#fee2e2,stroke:#b91c1c'`. |
+  | `...$ids` / `$id` | `string` | Classes to style; an id that names none declares one. |
+
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
@@ -133,6 +142,8 @@ Diagram::classDiagram()
 ## Themes
 
 Class diagrams use `nodeFillColor` and `nodeStrokeColor` for the boxes and their row separators, `nodeStrokeColor` for relation edges and arrowheads, and `textColor` for class names and member rows.
+
+A class can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. See [Mermaid support](../mermaid.md#class-diagram-subset).
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`), and a `Scene\BackgroundPattern` (as in `blueprint()`) sits behind the boxes. See [Theming](../theming.md).
 

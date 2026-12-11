@@ -8,8 +8,9 @@ use Atelier\Diagram\Block\BlockDiagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 
 /**
- * Writes the Mermaid `block-beta` grammar. The title travels in the
- * frontmatter, as the grammar has no statement for it.
+ * Writes the Mermaid `block-beta` grammar, the styles after the structure.
+ * The title travels in the frontmatter, as the grammar has no statement
+ * for it.
  */
 final class BlockDiagramSerializer
 {
@@ -52,6 +53,11 @@ final class BlockDiagramSerializer
                 $link = '-- "'.$relationship->label->text.'" -->';
             }
             $lines[] = '    '.$relationship->from.' '.$link.' '.$relationship->to;
+        }
+
+        $styles = $diagram->styles;
+        foreach ([...MermaidStyleStatements::classDefs($styles), ...MermaidStyleStatements::classesByRank($styles), ...MermaidStyleStatements::styles($styles)] as $line) {
+            $lines[] = '    '.$line;
         }
 
         return implode("\n", $lines)."\n";

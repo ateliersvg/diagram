@@ -7,7 +7,16 @@ namespace Atelier\Diagram\Renderer\Markdown;
 use Atelier\Diagram\ClassDiagram\ClassBox;
 use Atelier\Diagram\ClassDiagram\ClassDiagram;
 use Atelier\Diagram\ClassDiagram\ClassRelation;
+use Atelier\Diagram\Model\Style;
+use Atelier\Diagram\Model\StyleSheet;
 
+/**
+ * Writes the Mermaid `classDiagram` grammar: the classes, the relations,
+ * then the styles, in the order Mermaid applies them. A `classDef` styles
+ * only the classes that have it already, so the `cssClass` lines come
+ * first, then the `classDef` lines, in the order they were defined, then
+ * the `style` lines.
+ */
 final class ClassDiagramSerializer
 {
     public function serialize(ClassDiagram $diagram): string
@@ -30,7 +39,48 @@ final class ClassDiagramSerializer
             $lines[] = '    '.$this->relationLine($relation);
         }
 
+        foreach ($this->styleLines($diagram->styles) as $line) {
+            $lines[] = '    '.$line;
+        }
+
         return implode("\n", $lines)."\n";
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function styleLines(StyleSheet $styles): array
+    {
+        $byClass = [];
+        foreach ($styles->classes as $id => $names) {
+            foreach ($names as $name) {
+                $byClass[$name][] = $id;
+            }
+        }
+
+        $lines = [];
+        foreach ($byClass as $name => $ids) {
+            $lines[] = 'cssClass "'.implode(',', $ids).'" '.$name;
+        }
+        foreach ($styles->classDefs as $name => $style) {
+            $lines[] = 'classDef '.$name.' '.self::readable($style);
+        }
+        foreach ($styles->styles as $id => $style) {
+            $lines[] = 'style '.$id.' '.self::readable($style);
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The style with a property Mermaid reads as a word first: the model
+     * makes sure there is one.
+     */
+    private static function readable(Style $style): string
+    {
+        $words = array_filter($style->properties, static fn (string $name): bool => !str_contains($name, '-'), \ARRAY_FILTER_USE_KEY);
+
+        return (new Style([...$words, ...$style->properties]))->toMermaid();
     }
 
     private function classLine(ClassBox $class): string

@@ -38,4 +38,8 @@ return [
     'mindmap-shapes' => Atelier\Diagram\Mindmap\MindmapDiagram::class,
     'architecture-beta' => Atelier\Diagram\Architecture\ArchitectureDiagram::class,
     'block-beta' => Atelier\Diagram\Block\BlockDiagram::class,
+    'state-styles' => Atelier\Diagram\State\StateDiagram::class,
+    'class-styles' => Atelier\Diagram\ClassDiagram\ClassDiagram::class,
+    'er-styles' => Atelier\Diagram\Er\ErDiagram::class,
+    'block-styles' => Atelier\Diagram\Block\BlockDiagram::class,
 ];

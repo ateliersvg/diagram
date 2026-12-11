@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> Idle
+    state Busy {
+        [*] --> Working
+        Working --> [*]
+    }
+    Idle --> Busy : start
+    Busy --> Failed
+    classDef hot fill:#fee2e2,stroke:#b91c1c,stroke-width:2px
+    classDef calm fill:#dcfce7
+    class Idle calm
+    class Failed,Working hot
+    style Idle color:#14532d,font-weight:bold
