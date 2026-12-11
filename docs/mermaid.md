@@ -26,13 +26,29 @@ What surrounds a diagram body is read once, for every grammar, by `Parser\Suppor
 
 | Syntax | Meaning |
 |---|---|
-| `---` / `title: Text` / `---` | frontmatter block before the header; the `title` key sets the diagram title (mindmap and requirement diagrams have none), other keys (`config`) are read past |
+| `---` / `title: Text` / `---` | frontmatter block before the header; the `title` key sets the diagram title (mindmap and requirement diagrams have none) |
+| `config:` / `  theme: dark` | in the frontmatter, the diagram's theme (see [Theme](#theme)); every other `config` key, and `displayMode`, is reported as a warning |
+| `%%{init: {"theme": "dark"}}%%` | init directive, single or double quotes, on one line or several; its `theme` is read like the frontmatter's, and wins over it |
 | `accTitle: Text` | accessible name, emitted as the SVG `<title>` |
 | `accDescr: Text` or `accDescr { ... }` | accessible description, emitted as the SVG `<desc>`; the block form keeps its line breaks |
 | `%% note` | a comment, on a line of its own; inside a statement, `%%` is text |
 | `A --> B;` | optional statement terminator in `flowchart`, `sequenceDiagram`, `erDiagram` and `requirementDiagram`; elsewhere `;` is text |
 
 Line numbers in diagnostics always refer to the source as written. The accessible name and description travel with the `Diagram`: `toSvg()` writes them into the SVG, `toMermaid()` writes them back after the header, and `Diagram::describedAs(title:, description:)` sets them on a diagram built in PHP. A description on several lines is written as an `accDescr { }` block, so it cannot contain `}`; an accessible name holds one line.
+
+## Theme
+
+A source can set Mermaid's theme in the frontmatter or in an init directive. When both do, the directive wins, as in Mermaid. Three Mermaid themes have a preset here:
+
+| Mermaid theme | Preset |
+|---|---|
+| `default` | `Theme::default()` |
+| `dark` | `Theme::dark()` |
+| `neutral` | `Theme::neutral()` |
+
+`forest` and `base` have none: the diagram keeps the default theme and the setting is reported as a warning. The source theme applies when `toSvg()`, `toSvgDocument()` or `saveSvg()` is given none; a theme passed there wins. `toMermaid()` writes the theme back as `config: theme:` in the frontmatter, when it is one of those three presets.
+
+Mermaid settings other than the theme (`themeVariables`, `look`, `flowchart`, a `%%{wrap}%%` directive) are not applied. `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()` as `Ignored setting look`, in strict and lenient mode alike; a directive that cannot be read is reported and skipped, and an init directive that cannot be read drops the other init directives too, as in Mermaid. None of them fails the parse.
 
 ## Lenient mode
 

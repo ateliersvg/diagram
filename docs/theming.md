@@ -5,12 +5,16 @@ order: 30
 
 `Atelier\Diagram\Theme\Theme` holds every visual decision: colors, font, spacing, stroke width. Layout engines read the theme while positioning; by the time a Scene exists, all styling is resolved into node styles. Renderers never see the theme.
 
-Every facade exit takes an optional theme and falls back to `Theme::default()`:
+Every facade exit takes an optional theme. Without one, it uses the diagram's own theme, then `Theme::default()`:
 
 ```php
-Diagram::of($model)->toSvg();        // default theme
-Diagram::of($model)->toSvg($theme);  // custom theme
+Diagram::of($model)->toSvg();                          // default theme
+Diagram::of($model)->toSvg($theme);                    // custom theme
+Diagram::of($model)->withTheme($theme)->toSvg();       // the diagram's own theme
+Diagram::fromMermaid($source)->toSvg();                // the theme the source sets, if any
 ```
+
+A diagram gets its own theme from `withTheme()`, or from the Mermaid source: frontmatter `config: theme:` or an `%%{init: {"theme": "dark"}}%%` directive. Mermaid's `default`, `dark` and `neutral` map to the presets of the same name; `forest` and `base` have none and are reported as a warning. See [Mermaid](mermaid.md#theme). `getTheme()` returns the diagram's own theme, or null.
 
 ## Fields
 
@@ -58,7 +62,30 @@ These five carry their own colours, which is why they do not follow the page the
 
 ## A custom theme
 
-There are no setters. Construct a new `Theme` with named arguments:
+A theme is immutable. Each `with*()` method returns a copy with one setting changed, checked like the constructor checks it:
+
+```php
+$theme = Theme::dark()
+    ->withAccentColors(['#e64980', '#4dabf7'])
+    ->withFont('Inter, sans-serif');
+```
+
+| Method | Changes |
+|---|---|
+| `withBackgroundColor(string)` | `backgroundColor` |
+| `withNodeFillColor(string)` | `nodeFillColor` |
+| `withNodeStrokeColor(string)` | `nodeStrokeColor` |
+| `withTextColor(string)` | `textColor` |
+| `withMutedTextColor(string)` | `mutedTextColor` |
+| `withAccentColors(list<string>)` | `accentColors` |
+| `withFont(string $family, ?float $size = null)` | `fontFamily`, and `fontSize` when given |
+| `withFontSize(float)` | `fontSize` |
+| `withSpacingUnit(float)` | `spacingUnit` |
+| `withStrokeWidth(float)` | `strokeWidth` |
+| `withMinNodeSize(?float $width, ?float $height)` | `minNodeWidth` and `minNodeHeight`; null drops a minimum |
+| `withBackgroundPattern(?BackgroundPattern)` | `backgroundPattern`; null drops it |
+
+For a theme of your own from scratch, construct one with named arguments:
 
 ```php
 use Atelier\Diagram\Diagram;

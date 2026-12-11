@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Parser\Support;
 
 use Atelier\Diagram\Parser\Line;
+use Atelier\Diagram\Theme\Theme;
 
 /**
  * Reads what surrounds a Mermaid diagram body, once, for every grammar.
@@ -19,6 +20,10 @@ use Atelier\Diagram\Parser\Line;
  *
  * In lenient mode, presentation statements (classes, styles, links) are
  * dropped and reported as warnings, so the structure still renders.
+ *
+ * The settings of the frontmatter `config` block and of `%%{init: ...}%%`
+ * directives are read in both modes: the theme applies when it names a
+ * preset, and every other setting is reported as a warning.
  */
 final readonly class Preamble
 {
@@ -56,6 +61,7 @@ final readonly class Preamble
 
     /**
      * @param list<ParserDiagnostic> $warnings
+     * @param Theme|null             $theme    the preset named by the source's Mermaid theme setting
      */
     private function __construct(
         public string $source,
@@ -64,6 +70,7 @@ final readonly class Preamble
         public ?string $accessibleDescription,
         public array $warnings,
         private bool $dropsStyles = false,
+        public ?Theme $theme = null,
     ) {
     }
 
@@ -84,7 +91,7 @@ final readonly class Preamble
         $warnings = [...$this->warnings, self::ignored(new Line($lineNumber, $trimmed), 'presentation statement')];
         usort($warnings, static fn (ParserDiagnostic $a, ParserDiagnostic $b): int => $a->span->startLine <=> $b->span->startLine);
 
-        return new self(implode("\n", $lines), $this->title, $this->accessibleTitle, $this->accessibleDescription, $warnings, true);
+        return new self(implode("\n", $lines), $this->title, $this->accessibleTitle, $this->accessibleDescription, $warnings, true, $this->theme);
     }
 
     /**
@@ -123,13 +130,36 @@ final readonly class Preamble
         $warnings = [];
         $keyword = null;
         $count = \count($lines);
-        [$index, $title] = self::readFrontmatter($lines);
+        [$index, $title, $settings] = self::readFrontmatter($lines);
         for ($blank = 0; $blank < $index; ++$blank) {
             $lines[$blank] = '';
         }
 
+        // The line where each directive can close: the next holding "}%%".
+        $closes = [];
+        for ($next = null, $line = $count - 1; $line >= 0; --$line) {
+            $next = str_contains($lines[$line], '}%%') ? $line : $next;
+            $closes[$line] = $next;
+        }
+        /** @var list<array{Line, list<array{string, mixed, Line}>}> $inits */
+        $inits = [];
+        $unreadableInit = false;
+        $unclosed = false;
+
         for (; $index < $count; ++$index) {
             $trimmed = trim($lines[$index]);
+            // Once a directive is left open, every later one is too: one warning tells it.
+            if (str_starts_with($trimmed, '%%{') && !($unclosed && null === $closes[$index])) {
+                $unclosed = null === $closes[$index];
+                [$index, $read, $init, $unreadable] = self::readDirective($lines, $index, $closes[$index], $warnings);
+                $unreadableInit = $unreadableInit || $unreadable;
+                if (null === $init) {
+                    $settings = [...$settings, ...$read];
+                } elseif (!$unreadable) {
+                    $inits[] = [$init, $read];
+                }
+                continue;
+            }
             if ('' === $trimmed || str_starts_with($trimmed, '%%')) {
                 continue;
             }
@@ -204,17 +234,120 @@ final readonly class Preamble
             }
         }
 
-        return new self(implode("\n", $lines), $title, $accessibleTitle, $accessibleDescription, $warnings, !$strict && \in_array($keyword, self::STYLED_GRAMMARS, true));
+        // Mermaid reads every init directive in one go: one it cannot read drops them all.
+        foreach ($inits as [$line, $read]) {
+            if ($unreadableInit) {
+                $warnings[] = self::ignored($line, 'init directive, dropped with the unreadable one');
+            } else {
+                $settings = [...$settings, ...$read];
+            }
+        }
+        [$theme, $ignored] = self::applySettings($settings);
+        $warnings = [...$warnings, ...$ignored];
+        usort($warnings, static fn (ParserDiagnostic $a, ParserDiagnostic $b): int => $a->span->startLine <=> $b->span->startLine);
+
+        return new self(implode("\n", $lines), $title, $accessibleTitle, $accessibleDescription, $warnings, !$strict && \in_array($keyword, self::STYLED_GRAMMARS, true), $theme);
     }
 
     /**
-     * Finds a leading YAML frontmatter block. Only the top-level `title` key
-     * is read; `config` and any other key carry presentation settings this
-     * package has no use for.
+     * Keeps the last theme set, as Mermaid does, and reports every other
+     * setting. A theme without a preset here is reported too.
+     *
+     * @param list<array{string, mixed, Line}> $settings name, value and line of each setting, in source order
+     *
+     * @return array{Theme|null, list<ParserDiagnostic>}
+     */
+    private static function applySettings(array $settings): array
+    {
+        $warnings = [];
+        $theme = null;
+        foreach ($settings as [$name, $value, $line]) {
+            if ('theme' === $name && \is_string($value)) {
+                $theme = [$value, $line];
+            } else {
+                $warnings[] = self::ignored($line, 'setting '.$name);
+            }
+        }
+        if (null === $theme) {
+            return [null, $warnings];
+        }
+
+        $preset = MermaidTheme::preset($theme[0]);
+        if (null === $preset) {
+            $warnings[] = self::ignored($theme[1], 'theme '.$theme[0]);
+        }
+
+        return [$preset, $warnings];
+    }
+
+    /**
+     * Reads a `%%{...}%%` directive, which may span lines, and blanks it.
+     * Mermaid reads the arguments of `init` (or `initialize`) as JSON once
+     * single quotes are turned into double quotes; this does the same.
+     *
+     * @param array<int, string>     $lines
+     * @param int|null               $close    index of the next line holding "}%%", from $index on
+     * @param list<ParserDiagnostic> $warnings
+     *
+     * @return array{int, list<array{string, mixed, Line}>, Line|null, bool} index of the directive's last line, its settings, its line
+     *                                                                       when it is an init directive, and whether that one is unreadable
+     */
+    private static function readDirective(array &$lines, int $index, ?int $close, array &$warnings): array
+    {
+        $line = new Line($index + 1, trim($lines[$index]));
+        if (null === $close) {
+            $warnings[] = self::ignored($line, 'unreadable directive');
+
+            return [$index, [], null, false];
+        }
+        $text = implode("\n", array_map(trim(...), \array_slice($lines, $index, $close - $index + 1)));
+        if (1 !== preg_match('/^%%\{\s*(?:(\w+)\s*:|(\w+))\s*(.*?)\s*\}%%/s', $text, $match)) {
+            $warnings[] = self::ignored($line, 'unreadable directive');
+
+            return [$index, [], null, false];
+        }
+        $end = $close;
+
+        for ($blank = $index; $blank <= $end; ++$blank) {
+            $lines[$blank] = '';
+        }
+        $type = '' !== $match[1] ? $match[1] : $match[2];
+        if (1 !== preg_match('/^init(?:ialize)?$/', $type)) {
+            return [$end, [[$type, true, $line]], null, false];
+        }
+
+        $settings = self::settingsOf($match[3], $line);
+        if (null === $settings) {
+            $warnings[] = self::ignored($line, 'unreadable init directive');
+        }
+
+        return [$end, $settings ?? [], $line, null === $settings];
+    }
+
+    /**
+     * The settings of a JSON object, read as Mermaid reads directive
+     * arguments: single quotes stand for double quotes.
+     *
+     * @return list<array{string, mixed, Line}>|null null when $json is no object
+     */
+    private static function settingsOf(string $json, Line $line): ?array
+    {
+        $object = json_decode(str_replace("'", '"', $json), true);
+        if (!\is_array($object) || ([] !== $object && array_is_list($object))) {
+            return null;
+        }
+
+        return array_map(static fn (int|string $name, mixed $value): array => [(string) $name, $value, $line], array_keys($object), $object);
+    }
+
+    /**
+     * Finds a leading YAML frontmatter block and reads its top-level `title`,
+     * the keys of its `config` block, and `displayMode`, which Mermaid reads
+     * as a gantt setting. Any other key is left to Mermaid.
      *
      * @param list<string> $lines
      *
-     * @return array{0: int, 1: string|null} index of the first line after the block, and the title
+     * @return array{0: int, 1: string|null, 2: list<array{string, mixed, Line}>} index of the first line after the block, the title, and the settings
      */
     private static function readFrontmatter(array $lines): array
     {
@@ -224,13 +357,34 @@ final readonly class Preamble
             ++$open;
         }
         if ($open >= $count || '---' !== trim($lines[$open])) {
-            return [0, null];
+            return [0, null, []];
         }
 
+        // Mermaid reads an indented block as if its opening line were at column 0.
+        $indent = strspn($lines[$open], " \t");
+        $lines = array_map(static fn (string $raw): string => substr($raw, min($indent, strspn($raw, " \t"))), $lines);
+
         $title = null;
+        $settings = [];
         for ($close = $open + 1; $close < $count; ++$close) {
             if ('---' === trim($lines[$close])) {
-                return [$close + 1, $title];
+                return [$close + 1, $title, $settings];
+            }
+            $line = new Line($close + 1, trim($lines[$close]));
+            if (1 === preg_match('/^(["\']?)displayMode\1\s*:/', $lines[$close])) {
+                $settings[] = ['displayMode', true, $line];
+                continue;
+            }
+            if (1 === preg_match('/^(["\']?)config\1\s*:(.*)$/', rtrim($lines[$close]), $match)) {
+                $match[1] = $match[2];
+                $inline = trim((string) preg_replace('/(?:^|\s)#.*$/', '', $match[1]));
+                if ('' !== $inline) {
+                    $settings = [...$settings, ...(self::settingsOf($inline, $line) ?? [['config', true, $line]])];
+                    continue;
+                }
+                [$close, $read] = self::readConfigBlock($lines, $close);
+                $settings = [...$settings, ...$read];
+                continue;
             }
             if (1 !== preg_match('/^title\s*:\s*(.+)$/', rtrim($lines[$close]), $match)) {
                 continue;
@@ -250,6 +404,35 @@ final readonly class Preamble
         }
 
         throw ParseErrors::unclosedBlock(new Line($open + 1, '---'), 'frontmatter block');
+    }
+
+    /**
+     * Reads the keys of a `config:` block: the indented lines after it, up
+     * to the next top-level key. Nested keys belong to the setting above.
+     *
+     * @param list<string> $lines
+     *
+     * @return array{int, list<array{string, mixed, Line}>} index of the block's last line, and its settings
+     */
+    private static function readConfigBlock(array $lines, int $index): array
+    {
+        $count = \count($lines);
+        $indent = null;
+        $settings = [];
+        // A comment, at any column, does not end the block.
+        while ($index + 1 < $count && '---' !== trim($lines[$index + 1]) && 1 === preg_match('/^(?:(\s+)(\S.*)|\s*|\s*#.*)$/', $lines[$index + 1], $child)) {
+            ++$index;
+            if (!isset($child[2]) || str_starts_with($child[2], '#')) {
+                continue;
+            }
+            $indent ??= \strlen($child[1]);
+            if (\strlen($child[1]) !== $indent || 1 !== preg_match('/^(["\']?)([\w-]+)\1\s*:(?:\s+(.*))?$/', rtrim($child[2]), $key)) {
+                continue;
+            }
+            $settings[] = [$key[2], self::yamlScalar($key[3] ?? ''), new Line($index + 1, trim($child[2]))];
+        }
+
+        return [$index, $settings];
     }
 
     private static function yamlScalar(string $value): ?string

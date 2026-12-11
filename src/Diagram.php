@@ -21,6 +21,7 @@ use Atelier\Diagram\Layout\LayoutRegistry;
 use Atelier\Diagram\Mindmap\MindmapDiagramBuilder;
 use Atelier\Diagram\Model\DiagramModel;
 use Atelier\Diagram\Parser\MermaidParser;
+use Atelier\Diagram\Parser\Support\MermaidTheme;
 use Atelier\Diagram\Parser\Support\ParseResult;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
 use Atelier\Diagram\Parser\Support\Preamble;
@@ -67,6 +68,7 @@ final class Diagram
         private readonly DiagramModel $model,
         private readonly ?string $accessibleTitle = null,
         private readonly ?string $accessibleDescription = null,
+        private readonly ?Theme $theme = null,
     ) {
     }
 
@@ -222,6 +224,9 @@ final class Diagram
      * linkStyle, C4 Update* macros) are dropped so the structure still renders;
      * tryFromMermaid() reports them as warnings.
      *
+     * A theme set by the source (frontmatter `config: theme:` or an init
+     * directive) is kept when it names a preset: default, dark or neutral.
+     *
      * @throws ParseException
      */
     public static function fromMermaid(string $source, ?ParserInputLimits $limits = null, bool $strict = true): self
@@ -231,7 +236,8 @@ final class Diagram
 
     /**
      * Non-throwing form of fromMermaid(). A lenient parse lists the
-     * statements it left out in ParseResult::getWarnings().
+     * statements it left out in ParseResult::getWarnings(); either mode lists
+     * the Mermaid settings it does not apply.
      */
     public static function tryFromMermaid(string $source, ?ParserInputLimits $limits = null, bool $strict = true): ParseResult
     {
@@ -246,7 +252,7 @@ final class Diagram
             return $result;
         }
 
-        return ParseResult::success(new self($model, $preamble->accessibleTitle, $preamble->accessibleDescription), $result->getWarnings());
+        return ParseResult::success(new self($model, $preamble->accessibleTitle, $preamble->accessibleDescription, $preamble->theme), $result->getWarnings());
     }
 
     /**
@@ -261,7 +267,24 @@ final class Diagram
             }
         }
 
-        return new self($this->model, $title ?? $this->accessibleTitle, $description ?? $this->accessibleDescription);
+        return new self($this->model, $title ?? $this->accessibleTitle, $description ?? $this->accessibleDescription, $this->theme);
+    }
+
+    /**
+     * Returns a copy that renders with $theme when toSvg(), toSvgDocument()
+     * or saveSvg() is given none. Null drops the theme the copy carries.
+     */
+    public function withTheme(?Theme $theme): self
+    {
+        return new self($this->model, $this->accessibleTitle, $this->accessibleDescription, $theme);
+    }
+
+    /**
+     * The theme set with withTheme() or by the Mermaid source; null when none.
+     */
+    public function getTheme(): ?Theme
+    {
+        return $this->theme;
     }
 
     /**
@@ -273,7 +296,8 @@ final class Diagram
     }
 
     /**
-     * Renders to compact SVG markup.
+     * Renders to compact SVG markup. $theme wins over the diagram's own
+     * theme, which wins over Theme::default().
      */
     public function toSvg(?Theme $theme = null): string
     {
@@ -310,7 +334,7 @@ final class Diagram
      */
     public function toMarkdown(): string
     {
-        if (null === $this->accessibleTitle && null === $this->accessibleDescription) {
+        if (null === $this->accessibleTitle && null === $this->accessibleDescription && null === $this->mermaidTheme()) {
             return (new MarkdownRenderer())->render($this->model);
         }
 
@@ -319,12 +343,14 @@ final class Diagram
 
     /**
      * Renders to raw canonical Mermaid source (except Venn, which has no Mermaid grammar).
+     * A theme that is one of Mermaid's (default, dark, neutral) is written
+     * in the frontmatter `config` block; any other theme is left out.
      *
      * @throws InvalidArgumentException for Venn diagrams (no Mermaid grammar)
      */
     public function toMermaid(): string
     {
-        return $this->withAccessibility((new MarkdownRenderer())->renderMermaid($this->model));
+        return $this->withAccessibility($this->withThemeSetting((new MarkdownRenderer())->renderMermaid($this->model)));
     }
 
     private static function parsed(Preamble $preamble, string $source, ?ParserInputLimits $limits, bool $strict): self
@@ -333,13 +359,14 @@ final class Diagram
             (new MermaidParser(limits: $limits))->parse($source, strict: $strict),
             $preamble->accessibleTitle,
             $preamble->accessibleDescription,
+            $preamble->theme,
         );
     }
 
     private function layout(?Theme $theme): Scene
     {
         $model = $this->model;
-        $theme ??= Theme::default();
+        $theme ??= $this->theme ?? Theme::default();
 
         $scene = LayoutRegistry::default()->layout($model, $theme);
 
@@ -375,6 +402,33 @@ final class Diagram
         }
 
         return ['    accDescr {', ...array_map(static fn (string $line): string => '        '.trim($line), $lines), '    }'];
+    }
+
+    private function mermaidTheme(): ?string
+    {
+        return null !== $this->theme ? MermaidTheme::nameOf($this->theme) : null;
+    }
+
+    /**
+     * Writes the theme as `config: theme:` at the end of the frontmatter
+     * block, which is opened when the diagram has no title.
+     */
+    private function withThemeSetting(string $mermaid): string
+    {
+        $name = $this->mermaidTheme();
+        if (null === $name) {
+            return $mermaid;
+        }
+
+        $config = ['config:', '  theme: '.$name];
+        $lines = explode("\n", $mermaid);
+        if ('---' !== $lines[0]) {
+            return implode("\n", ['---', ...$config, '---', ...$lines]);
+        }
+        $close = array_search('---', \array_slice($lines, 1), true);
+        array_splice($lines, false === $close ? 1 : $close + 1, 0, $config);
+
+        return implode("\n", $lines);
     }
 
     /**
