@@ -1,0 +1,329 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Atelier\Diagram\Layout\Flow;
+
+use Atelier\Diagram\Flow\Flowchart;
+
+/**
+ * A flowchart's subgraphs as a tree, laid out with the nodes rather than
+ * drawn around them afterwards.
+ *
+ * In each rank the members of a cluster sit next to each other, and a
+ * cluster keeps its nodes, its child clusters and the room around them
+ * clear of every node and cluster that is not part of it.
+ *
+ * @internal
+ */
+final readonly class FlowClusters
+{
+    /** Passes over the ranks before giving up on pushing items apart; each pass only moves items one way. */
+    private const int MAX_PASSES = 200;
+
+    /**
+     * @param array<string, list<string>> $paths    clusters each node sits in, outermost first
+     * @param array<string, list<string>> $members  every node of each cluster, those of nested clusters included
+     * @param array<string, list<string>> $children child clusters of each cluster; '' holds the outermost ones
+     * @param array<string, int>          $depths   nesting depth of each cluster
+     * @param array<string, string>       $labels   title of each cluster
+     */
+    private function __construct(
+        public array $paths,
+        public array $members,
+        public array $children,
+        public array $depths,
+        public array $labels,
+    ) {
+    }
+
+    /**
+     * The clusters of a flowchart, nested as their parent ids say.
+     *
+     * A node sits in one cluster, as in Mermaid: the first one to close
+     * that lists it, inner subgraphs closing before the ones around them.
+     * A later subgraph that lists it again does not get it, and a cluster
+     * left with no node is not drawn. Nesting follows the parent ids, not
+     * the depths given with them; a parent id closing a loop leaves the
+     * subgraph at the top.
+     */
+    public static function of(Flowchart $flowchart): self
+    {
+        $listed = [];
+        $labels = [];
+        $parentOf = [];
+        foreach ($flowchart->subgraphs as $subgraph) {
+            $listed[$subgraph->id] = array_map(strval(...), $subgraph->nodeIds);
+            $labels[$subgraph->id] = $subgraph->label;
+            $parentOf[$subgraph->id] = $subgraph->parentId;
+        }
+        $ids = array_map(strval(...), array_keys($listed));
+        // A loop of parent ids is cut at its first subgraph; a subgraph
+        // whose parents lead into a loop it is not part of keeps its parent.
+        foreach ($ids as $id) {
+            $seen = [];
+            for ($up = $parentOf[$id]; null !== $up && !isset($seen[$up]); $up = $parentOf[$up]) {
+                if ($up === $id) {
+                    $parentOf[$id] = null;
+                    break;
+                }
+                $seen[$up] = true;
+            }
+        }
+        $children = ['' => []];
+        foreach ($ids as $id) {
+            $children[$id] ??= [];
+            $children[$parentOf[$id] ?? ''][] = $id;
+        }
+
+        // Inner subgraphs close first, so they claim their nodes first.
+        $owner = [];
+        $claim = static function (string $id) use (&$claim, &$owner, $children, $listed): void {
+            foreach ($children[$id] as $child) {
+                $claim($child);
+            }
+            foreach ($listed[$id] as $node) {
+                $owner[$node] ??= $id;
+            }
+        };
+        foreach ($children[''] as $root) {
+            $claim($root);
+        }
+
+        $paths = [];
+        $members = array_fill_keys($ids, []);
+        foreach ($flowchart->nodes as $node) {
+            $path = [];
+            for ($cluster = $owner[$node->id] ?? null; null !== $cluster; $cluster = $parentOf[$cluster]) {
+                array_unshift($path, $cluster);
+                $members[$cluster][] = $node->id;
+            }
+            $paths[$node->id] = $path;
+        }
+
+        $members = array_filter($members, static fn (array $nodes): bool => [] !== $nodes);
+        $children = array_map(static fn (array $ids): array => array_values(array_filter($ids, static fn (string $id): bool => isset($members[$id]))), array_intersect_key($children, ['' => true] + $members));
+        $depths = [];
+        foreach ($members as $id => $nodes) {
+            $depths[$id] = (int) array_search((string) $id, $paths[$nodes[0]], true);
+        }
+
+        return new self($paths, $members, $children, $depths, array_intersect_key($labels, $members));
+    }
+
+    /**
+     * Clusters, innermost first.
+     *
+     * @return list<string>
+     */
+    public function deepestFirst(): array
+    {
+        $ids = array_map(strval(...), array_keys($this->depths));
+        usort($ids, fn (string $a, string $b): int => [$this->depths[$b], $a] <=> [$this->depths[$a], $b]);
+
+        return $ids;
+    }
+
+    /**
+     * The child of a cluster (or of the whole chart, for '') that holds a
+     * node; null when the node sits directly in it.
+     */
+    public function childHolding(string $container, string $node): ?string
+    {
+        $path = $this->paths[$node];
+        $index = '' === $container ? -1 : (int) array_search($container, $path, true);
+
+        return $path[$index + 1] ?? null;
+    }
+
+    public function holdsBoth(string $cluster, string $from, string $to): bool
+    {
+        return \in_array($cluster, $this->paths[$from], true) && \in_array($cluster, $this->paths[$to], true);
+    }
+
+    /**
+     * One rank reordered so that the members of each cluster sit next to
+     * each other, every cluster where its members are on average.
+     *
+     * @param list<string> $rank
+     *
+     * @return list<string>
+     */
+    public function grouped(array $rank): array
+    {
+        return $this->groupedIn('', $rank, array_flip($rank));
+    }
+
+    /**
+     * First and last rank each cluster spans.
+     *
+     * @param array<string, int> $rankOf
+     *
+     * @return array<string, array{0: int, 1: int}>
+     */
+    public function ranks(array $rankOf): array
+    {
+        $ranks = [];
+        foreach ($this->members as $cluster => $ids) {
+            $first = \PHP_INT_MAX;
+            $last = 0;
+            foreach ($ids as $id) {
+                $first = min($first, $rankOf[$id]);
+                $last = max($last, $rankOf[$id]);
+            }
+            $ranks[$cluster] = [$first, $last];
+        }
+
+        return $ranks;
+    }
+
+    /**
+     * Where each cluster spans across the flow, its room included.
+     *
+     * @param array<string, float>                     $centres node centres across the flow
+     * @param array<string, float>                     $sizes   node sizes across the flow
+     * @param array<string, array{0: float, 1: float}> $room    room each cluster keeps before and after its contents
+     *
+     * @return array<string, array{0: float, 1: float}>
+     */
+    public function spans(array $centres, array $sizes, array $room): array
+    {
+        return $this->spansUnder('', $centres, $sizes, $room);
+    }
+
+    /**
+     * Node centres moved so that, in every rank, each cluster's span keeps
+     * the gap from the nodes and clusters beside it. Clusters are settled
+     * innermost first, then moved as a whole; items only ever move towards
+     * the far side, so their order holds.
+     *
+     * @param list<list<string>>                       $ranks
+     * @param array<string, float>                     $centres
+     * @param array<string, float>                     $sizes
+     * @param array<string, array{0: float, 1: float}> $room
+     *
+     * @return array<string, float>
+     */
+    public function separated(array $ranks, array $centres, array $sizes, array $room, float $gap): array
+    {
+        $rankOf = [];
+        $own = ['' => []];
+        foreach ($ranks as $rank => $ids) {
+            foreach ($ids as $id) {
+                $rankOf[$id] = $rank;
+                $own[$this->paths[$id][\count($this->paths[$id]) - 1] ?? ''][] = $id;
+            }
+        }
+        $clusterRanks = $this->ranks($rankOf);
+
+        foreach ([...$this->deepestFirst(), ''] as $container) {
+            $spans = $this->spansUnder($container, $centres, $sizes, $room);
+            // Items of each rank in this container, in order: its own nodes
+            // and the child clusters crossing the rank.
+            $order = [];
+            foreach ($own[$container] ?? [] as $id) {
+                $order[$rankOf[$id]][] = [$centres[$id], 1, $id, false];
+            }
+            foreach ($this->children[$container] as $child) {
+                for ($rank = $clusterRanks[$child][0]; $rank <= $clusterRanks[$child][1]; ++$rank) {
+                    $order[$rank][] = [($spans[$child][0] + $spans[$child][1]) / 2.0, 0, $child, true];
+                }
+            }
+            foreach ($order as $rank => $items) {
+                sort($items);
+                $order[$rank] = $items;
+            }
+
+            // A child cluster moves as a whole, so its span moves with it.
+            for ($pass = 0; $pass < self::MAX_PASSES; ++$pass) {
+                $moved = false;
+                foreach ($order as $items) {
+                    $edge = -\INF;
+                    foreach ($items as [, , $id, $isCluster]) {
+                        [$low, $high] = $isCluster ? $spans[$id] : [$centres[$id] - $sizes[$id] / 2.0, $centres[$id] + $sizes[$id] / 2.0];
+                        $shift = $edge + $gap - $low;
+                        if ($shift > 1e-6) {
+                            foreach ($isCluster ? $this->members[$id] : [$id] as $member) {
+                                $centres[$member] += $shift;
+                            }
+                            if ($isCluster) {
+                                $spans[$id] = [$low + $shift, $high + $shift];
+                            }
+                            $high += $shift;
+                            $moved = true;
+                        }
+                        $edge = $high;
+                    }
+                }
+                if (!$moved) {
+                    break;
+                }
+            }
+        }
+
+        return $centres;
+    }
+
+    /**
+     * Spans of the clusters inside one (or inside the chart, for ''),
+     * innermost first.
+     *
+     * @param array<string, float>                     $centres
+     * @param array<string, float>                     $sizes
+     * @param array<string, array{0: float, 1: float}> $room
+     *
+     * @return array<string, array{0: float, 1: float}>
+     */
+    private function spansUnder(string $container, array $centres, array $sizes, array $room): array
+    {
+        $spans = [];
+        foreach ($this->children[$container] as $cluster) {
+            $spans += $this->spansUnder($cluster, $centres, $sizes, $room);
+            $low = \INF;
+            $high = -\INF;
+            foreach ($this->members[$cluster] as $id) {
+                if ($cluster === $this->paths[$id][\count($this->paths[$id]) - 1]) {
+                    $low = min($low, $centres[$id] - $sizes[$id] / 2.0);
+                    $high = max($high, $centres[$id] + $sizes[$id] / 2.0);
+                }
+            }
+            foreach ($this->children[$cluster] as $child) {
+                $low = min($low, $spans[$child][0]);
+                $high = max($high, $spans[$child][1]);
+            }
+            $low -= $room[$cluster][0];
+            $high += $room[$cluster][1];
+            $spans[$cluster] = [$low, $high];
+        }
+
+        return $spans;
+    }
+
+    /**
+     * @param list<string>       $ids
+     * @param array<string, int> $position
+     *
+     * @return list<string>
+     */
+    private function groupedIn(string $container, array $ids, array $position): array
+    {
+        /** @var list<array{0: float, 1: int, 2: list<string>}> $blocks */
+        $blocks = [];
+        $byChild = [];
+        foreach ($ids as $id) {
+            $child = $this->childHolding($container, $id);
+            if (null === $child) {
+                $blocks[] = [(float) $position[$id], $position[$id], [$id]];
+            } else {
+                $byChild[$child][] = $id;
+            }
+        }
+        foreach ($byChild as $child => $members) {
+            $places = array_map(static fn (string $id): int => $position[$id], $members);
+            $blocks[] = [array_sum($places) / \count($places), min($places), $this->groupedIn((string) $child, $members, $position)];
+        }
+        usort($blocks, static fn (array $a, array $b): int => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+
+        return array_merge(...array_map(static fn (array $block): array => $block[2], $blocks));
+    }
+}

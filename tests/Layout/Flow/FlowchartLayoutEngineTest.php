@@ -183,11 +183,17 @@ final class FlowchartLayoutEngineTest extends TestCase
 
     public function testTheTitleStaysCentredWhenALaneWidensTheDrawing(): void
     {
-        $flowchart = (new FlowchartParser())->parse("---\ntitle: T\n---\nflowchart TD\n    N6 --> N4\n    N2 --> N4\n    N1 --> N3\n    N2 --> N1\n    N7 --> N4\n    N5 --> N6\n    N4 --> N1\n");
-        $scene = (new FlowchartLayoutEngine())->layout($flowchart, Theme::default());
+        // A -> C skips B, the widest node, so its channel runs beside B and
+        // past every node.
+        $flowchart = (new FlowchartParser())->parse("---\ntitle: T\n---\nflowchart TD\n    A --> B[A middle node wide enough to fill the canvas] --> C\n    A --> C\n");
+        $engine = new FlowchartLayoutEngine();
+        $scene = $engine->layout($flowchart, Theme::default());
+        $arrangement = $engine->arrange($flowchart, Theme::default());
 
         $title = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'T' === $node->text))[0];
-        $this->assertGreaterThan(360.0, $scene->width);
+        $middle = $arrangement->frames['B'];
+        $this->assertGreaterThan($middle->x + $middle->width, max(array_map(static fn ($point): float => $point->x, $arrangement->connections[2]->points)));
+        $this->assertGreaterThan($middle->width + 2.0 * 4.0 * Theme::default()->spacingUnit, $scene->width);
         $this->assertSame($scene->width / 2.0, $title->x);
     }
 
