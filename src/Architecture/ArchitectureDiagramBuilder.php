@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Architecture;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Model\Label;
 use Atelier\Diagram\Model\Title;
@@ -131,6 +132,14 @@ final class ArchitectureDiagramBuilder
         );
 
         return $this;
+    }
+
+    /**
+     * Builds the model and wraps it, ready to render: `->diagram()->toSvg()`.
+     */
+    public function diagram(): Diagram
+    {
+        return Diagram::of($this->build());
     }
 
     public function build(): ArchitectureDiagram

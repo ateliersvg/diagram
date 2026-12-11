@@ -78,8 +78,12 @@ final readonly class LineParserRunner
      *
      * @return TModel
      */
-    public function parseWithHeader(string $source, object $builder, callable $statement, callable $build, HeaderMatch $header, ?callable $finalize = null, ?ParserInputLimits $limits = null): object
+    public function parseWithHeader(string $source, object $builder, callable $statement, callable $build, ?HeaderMatch $header, ?callable $finalize = null, ?ParserInputLimits $limits = null): object
     {
+        if (null === $header) {
+            throw ParseErrors::missingHeader($this->missingHeader ?? $this->expectedHeader);
+        }
+
         HeaderParser::exact($header->line, $this->headers, $this->expectedHeader);
 
         foreach (new LineStream($source, $limits, $header->nextOffset, $header->line->number + 1) as $line) {

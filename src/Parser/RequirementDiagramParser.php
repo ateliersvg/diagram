@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Parser;
 
 use Atelier\Diagram\Parser\Support\BlockScanner;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
+use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\IdentifierPattern;
 use Atelier\Diagram\Parser\Support\LineParserRunner;
 use Atelier\Diagram\Parser\Support\ParseErrors;
@@ -30,25 +31,9 @@ final class RequirementDiagramParser implements MermaidDiagramParserInterface
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): RequirementDiagram
     {
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
         $blocks = new BlockScanner();
         $runner = LineParserRunner::exact(['requirementDiagram'], '"requirementDiagram"');
-        if (null === $header) {
-            return $runner->parse(
-                $source,
-                new RequirementDiagramBuilder(),
-                function (RequirementDiagramBuilder $builder, Line $line) use ($blocks): void {
-                    $this->parseLine($builder, $line, $blocks);
-                },
-                static fn (RequirementDiagramBuilder $builder): RequirementDiagram => $builder->build(),
-                static function (RequirementDiagramBuilder $_builder, Line $_header) use ($blocks): void {
-                    $frame = $blocks->current();
-                    if (null !== $frame) {
-                        throw ParseErrors::unclosedBlock($frame->startLine, \sprintf('requirement diagram node "%s"', $frame->id), $blocks->lastLine());
-                    }
-                },
-                $limits,
-            );
-        }
 
         return $runner->parseWithHeader(
             $source,

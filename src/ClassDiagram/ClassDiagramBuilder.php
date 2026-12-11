@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\ClassDiagram;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Model\Label;
 
@@ -56,6 +57,14 @@ final class ClassDiagramBuilder
         }
 
         return new ClassDiagram($classes, $this->relations);
+    }
+
+    /**
+     * Builds the model and wraps it, ready to render: `->diagram()->toSvg()`.
+     */
+    public function diagram(): Diagram
+    {
+        return Diagram::of($this->build());
     }
 
     private function ensureClass(string $id): void

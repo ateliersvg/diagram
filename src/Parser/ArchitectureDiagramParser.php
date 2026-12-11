@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Parser;
 use Atelier\Diagram\Architecture\ArchitectureDiagram;
 use Atelier\Diagram\Architecture\ArchitectureDiagramBuilder;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
+use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\IdentifierPattern;
 use Atelier\Diagram\Parser\Support\LineParserRunner;
 use Atelier\Diagram\Parser\Support\ParseErrors;
@@ -28,24 +29,17 @@ final class ArchitectureDiagramParser implements MermaidDiagramParserInterface
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): ArchitectureDiagram
     {
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
+        $builder = new ArchitectureDiagramBuilder();
+        if (null !== $header?->title) {
+            $builder->title($header->title);
+        }
         $currentGroup = null;
         $runner = LineParserRunner::exact(['architecture'], '"architecture"');
-        if (null === $header) {
-            return $runner->parse(
-                $source,
-                new ArchitectureDiagramBuilder(),
-                function (ArchitectureDiagramBuilder $builder, Line $line) use (&$currentGroup): void {
-                    $currentGroup = $this->parseLine($builder, $line, $currentGroup);
-                },
-                static fn (ArchitectureDiagramBuilder $builder): ArchitectureDiagram => $builder->build(),
-                null,
-                $limits,
-            );
-        }
 
         return $runner->parseWithHeader(
             $source,
-            new ArchitectureDiagramBuilder(),
+            $builder,
             function (ArchitectureDiagramBuilder $builder, Line $line) use (&$currentGroup): void {
                 $currentGroup = $this->parseLine($builder, $line, $currentGroup);
             },

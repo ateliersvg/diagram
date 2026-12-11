@@ -8,6 +8,7 @@ use Atelier\Diagram\Block\BlockDiagram;
 use Atelier\Diagram\Block\BlockDiagramBuilder;
 use Atelier\Diagram\Parser\Support\BlockScanner;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
+use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\IdentifierPattern;
 use Atelier\Diagram\Parser\Support\LineParserRunner;
 use Atelier\Diagram\Parser\Support\ParseErrors;
@@ -30,29 +31,17 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): BlockDiagram
     {
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
+        $builder = new BlockDiagramBuilder();
+        if (null !== $header?->title) {
+            $builder->title($header->title);
+        }
         $groups = new BlockScanner();
         $runner = LineParserRunner::exact(['block'], '"block"');
-        if (null === $header) {
-            return $runner->parse(
-                $source,
-                new BlockDiagramBuilder(),
-                function (BlockDiagramBuilder $builder, Line $line) use ($groups): void {
-                    $this->parseLine($builder, $line, $groups);
-                },
-                static fn (BlockDiagramBuilder $builder): BlockDiagram => $builder->build(),
-                static function (BlockDiagramBuilder $_builder, Line $_header) use ($groups): void {
-                    $frame = $groups->current();
-                    if (null !== $frame) {
-                        throw ParseErrors::unclosedBlock($frame->startLine, \sprintf('block group "%s"', $frame->id), $groups->lastLine());
-                    }
-                },
-                $limits,
-            );
-        }
 
         return $runner->parseWithHeader(
             $source,
-            new BlockDiagramBuilder(),
+            $builder,
             function (BlockDiagramBuilder $builder, Line $line) use ($groups): void {
                 $this->parseLine($builder, $line, $groups);
             },

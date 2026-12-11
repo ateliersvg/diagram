@@ -42,6 +42,23 @@ final readonly class Scene
     }
 
     /**
+     * Returns a copy carrying the accessible name and description emitted
+     * as the SVG title and desc elements. A null argument keeps the current value.
+     */
+    public function withAccessibility(?string $title, ?string $description): self
+    {
+        return new self(
+            $this->width,
+            $this->height,
+            $this->backgroundColor,
+            $this->nodes,
+            $title ?? $this->title,
+            $description ?? $this->description,
+            $this->backgroundPattern,
+        );
+    }
+
+    /**
      * Returns a copy of this scene carrying the given background pattern.
      */
     public function withBackgroundPattern(?BackgroundPattern $backgroundPattern): self

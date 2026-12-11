@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Git;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidDiagramException;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Model\Title;
@@ -174,6 +175,14 @@ final class GitGraphBuilder
         $this->tips[$this->currentBranch] = $id;
 
         return $this;
+    }
+
+    /**
+     * Builds the model and wraps it, ready to render: `->diagram()->toSvg()`.
+     */
+    public function diagram(): Diagram
+    {
+        return Diagram::of($this->build());
     }
 
     /**

@@ -59,7 +59,13 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
         $branchLines = [];
         $blockIndex = 0;
 
-        $header ??= HeaderParser::firstSignificantLine($source, $limits);
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
+        if (null === $header) {
+            throw ParseErrors::cannotDetectDiagramType();
+        }
+        if (null !== $header->title) {
+            $builder->title($header->title);
+        }
         $headerLine = $header->line;
         HeaderParser::exact($headerLine, ['sequenceDiagram'], '"sequenceDiagram"');
 

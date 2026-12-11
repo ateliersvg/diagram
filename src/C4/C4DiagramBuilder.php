@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\C4;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Model\Label;
 use Atelier\Diagram\Model\Title;
@@ -195,6 +196,14 @@ final class C4DiagramBuilder
         $this->relationships[] = new C4Relationship($from, $to, new Label($label), null !== $technology ? new Label($technology) : null);
 
         return $this;
+    }
+
+    /**
+     * Builds the model and wraps it, ready to render: `->diagram()->toSvg()`.
+     */
+    public function diagram(): Diagram
+    {
+        return Diagram::of($this->build());
     }
 
     public function build(): C4Diagram

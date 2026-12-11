@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Parser;
 use Atelier\Diagram\Journey\JourneyDiagram;
 use Atelier\Diagram\Journey\JourneyDiagramBuilder;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
+use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\LineParserRunner;
 use Atelier\Diagram\Parser\Support\ParseErrors;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
@@ -27,26 +28,18 @@ final class JourneyDiagramParser implements MermaidDiagramParserInterface
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): JourneyDiagram
     {
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
+        $builder = new JourneyDiagramBuilder();
+        if (null !== $header?->title) {
+            $builder->title($header->title);
+        }
+
         $sections = new SectionContentTracker('Journey section "%s" must contain at least one task.');
         $runner = LineParserRunner::exact(['journey'], '"journey"');
-        if (null === $header) {
-            return $runner->parse(
-                $source,
-                new JourneyDiagramBuilder(),
-                function (JourneyDiagramBuilder $builder, Line $line) use ($sections): void {
-                    $this->parseLine($builder, $line, $sections);
-                },
-                static fn (JourneyDiagramBuilder $builder): JourneyDiagram => $builder->build(),
-                static function (JourneyDiagramBuilder $_builder, Line $_header) use ($sections): void {
-                    $sections->assertClosed();
-                },
-                $limits,
-            );
-        }
 
         return $runner->parseWithHeader(
             $source,
-            new JourneyDiagramBuilder(),
+            $builder,
             function (JourneyDiagramBuilder $builder, Line $line) use ($sections): void {
                 $this->parseLine($builder, $line, $sections);
             },

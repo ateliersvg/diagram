@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Parser;
 
 use Atelier\Diagram\Parser\Support\HeaderMatch;
+use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\LineParserRunner;
 use Atelier\Diagram\Parser\Support\ParseErrors;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
@@ -27,26 +28,17 @@ final class TimelineDiagramParser implements MermaidDiagramParserInterface
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): TimelineDiagram
     {
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
+        $builder = new TimelineDiagramBuilder();
+        if (null !== $header?->title) {
+            $builder->title($header->title);
+        }
         $sections = new SectionContentTracker('Timeline section "%s" must contain at least one event.');
         $runner = LineParserRunner::exact(['timeline'], '"timeline"');
-        if (null === $header) {
-            return $runner->parse(
-                $source,
-                new TimelineDiagramBuilder(),
-                function (TimelineDiagramBuilder $builder, Line $line) use ($sections): void {
-                    $this->parseLine($builder, $line, $sections);
-                },
-                static fn (TimelineDiagramBuilder $builder): TimelineDiagram => $builder->build(),
-                static function (TimelineDiagramBuilder $_builder, Line $_header) use ($sections): void {
-                    $sections->assertClosed();
-                },
-                $limits,
-            );
-        }
 
         return $runner->parseWithHeader(
             $source,
-            new TimelineDiagramBuilder(),
+            $builder,
             function (TimelineDiagramBuilder $builder, Line $line) use ($sections): void {
                 $this->parseLine($builder, $line, $sections);
             },

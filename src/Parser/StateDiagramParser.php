@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Parser;
 
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
+use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\IdentifierPattern;
 use Atelier\Diagram\Parser\Support\LineParserRunner;
 use Atelier\Diagram\Parser\Support\ParseErrors;
@@ -46,23 +47,16 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): StateDiagram
     {
-        $runner = LineParserRunner::exact(['stateDiagram-v2', 'stateDiagram'], '"stateDiagram-v2" or "stateDiagram"', '"stateDiagram-v2"');
-        if (null === $header) {
-            return $runner->parse(
-                $source,
-                new StateDiagramBuilder(),
-                function (StateDiagramBuilder $builder, Line $line): void {
-                    $this->parseLine($builder, $line);
-                },
-                static fn (StateDiagramBuilder $builder): StateDiagram => $builder->build(),
-                null,
-                $limits,
-            );
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
+        $builder = new StateDiagramBuilder();
+        if (null !== $header?->title) {
+            $builder->title($header->title);
         }
+        $runner = LineParserRunner::exact(['stateDiagram-v2', 'stateDiagram'], '"stateDiagram-v2" or "stateDiagram"', '"stateDiagram-v2"');
 
         return $runner->parseWithHeader(
             $source,
-            new StateDiagramBuilder(),
+            $builder,
             function (StateDiagramBuilder $builder, Line $line): void {
                 $this->parseLine($builder, $line);
             },

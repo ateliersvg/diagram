@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Parser;
 use Atelier\Diagram\ClassDiagram\ClassDiagram;
 use Atelier\Diagram\ClassDiagram\ClassDiagramBuilder;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
+use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\IdentifierPattern;
 use Atelier\Diagram\Parser\Support\LineParserRunner;
 use Atelier\Diagram\Parser\Support\ParseErrors;
@@ -27,19 +28,8 @@ final class ClassDiagramParser implements MermaidDiagramParserInterface
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): ClassDiagram
     {
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
         $runner = LineParserRunner::exact(['classDiagram'], '"classDiagram"');
-        if (null === $header) {
-            return $runner->parse(
-                $source,
-                new ClassDiagramBuilder(),
-                function (ClassDiagramBuilder $builder, Line $line): void {
-                    $this->parseLine($builder, $line);
-                },
-                static fn (ClassDiagramBuilder $builder): ClassDiagram => $builder->build(),
-                null,
-                $limits,
-            );
-        }
 
         return $runner->parseWithHeader(
             $source,

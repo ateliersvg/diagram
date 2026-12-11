@@ -31,6 +31,7 @@ final class ParserDiagnosticCodeTest extends TestCase
             'parser.expected_block_kind',
             'parser.expected_header',
             'parser.expected_open_block',
+            'parser.ignored_statement',
             'parser.indentation_expected',
             'parser.indentation_skip',
             'parser.indentation_step',
