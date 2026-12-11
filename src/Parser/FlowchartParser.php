@@ -431,7 +431,7 @@ final class FlowchartParser implements MermaidDiagramParserInterface
             }
 
             return [
-                'label' => ParserValues::optionalNonEmptyLabel($line, $label, 'Flow edge'),
+                'label' => ParserValues::optionalMultilineLabel($line, $label, 'Flow edge'),
                 'line' => $kind,
                 'head' => $head,
             ];
@@ -442,7 +442,7 @@ final class FlowchartParser implements MermaidDiagramParserInterface
 
     private static function label(Line $line, string $raw, string $what): string
     {
-        return ParserValues::nonEmptyLabel($line, self::unquote($line, $raw), $what);
+        return ParserValues::multilineLabel($line, self::unquote($line, $raw), $what);
     }
 
     /**

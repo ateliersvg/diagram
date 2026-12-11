@@ -189,6 +189,7 @@ Diagram::sequence()
 | `activate()` / `deactivate()` | none | activation bars over a lifeline |
 
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
+- **Line breaks and wrapping**: `<br>` or `"\n"` breaks a message, a note or a participant label. A message wraps to the distance between the lifelines it joins, at most `24 * spacingUnit`, and its row grows for the lines; a note wraps at `22 * spacingUnit`.
 
 `Layout\Sequence\SequenceLayoutEngine` solves participant tracks with `atelier/layout`, then draws headers, dotted lifelines, block spans, message rows with labels and arrowheads, notes, and self-message loops into the shared `Scene` IR. Dashed messages use a dashed line; self-messages draw a small loop back to the same lifeline. A nested fragment opens below the fragments that contain it, closes above them, and is inset on both sides. A note lengthens the row of the message it follows.
 

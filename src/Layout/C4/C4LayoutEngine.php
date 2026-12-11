@@ -11,6 +11,7 @@ use Atelier\Diagram\C4\C4Relationship;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Scene\LineNode;
@@ -26,7 +27,6 @@ use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Connection\OrthogonalConnector;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\RectIndex;
-use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
@@ -41,7 +41,7 @@ final class C4LayoutEngine
     private readonly ConnectionLabelArtist $connectionLabels;
 
     public function __construct(
-        private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
+        private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
         $this->connector = new OrthogonalConnector();
         $this->arrowHeads = new ArrowHeadFactory();

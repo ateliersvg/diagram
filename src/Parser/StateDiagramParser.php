@@ -98,7 +98,7 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
             try {
                 if (null !== $note) {
                     if ('end note' === $line->content) {
-                        $text = ParserValues::nonEmptyLabel($note['line'], implode("\n", $note['lines']), 'State note');
+                        $text = ParserValues::multilineLabel($note['line'], implode("\n", $note['lines']), 'State note');
                         $note['left'] ? $builder->noteLeftOf($note['state'], $text) : $builder->noteRightOf($note['state'], $text);
                         $note = null;
                     } else {
@@ -119,7 +119,7 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
                     $open[] = [
                         'builder' => (new StateDiagramBuilder())->direction($direction),
                         'id' => $match->get(2),
-                        'label' => '' !== $label ? $label : null,
+                        'label' => '' !== $label ? ParserValues::lineBreaks($label) : null,
                         'line' => $line,
                         'direction' => $direction,
                         'empty' => true,
@@ -297,7 +297,7 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
         if (null !== $match = $matcher->matchRule(self::rule(self::TRANSITION, '/^'.$end.'\s*-->\s*'.$end.'(?:\s*:\s*(.*))?$/'))) {
             $from = '[*]' === $match->get(1) ? StateDiagram::INITIAL : $match->get(1);
             $to = '[*]' === $match->get(3) ? StateDiagram::FINAL : $match->get(3);
-            $label = ParserValues::optionalNonEmptyLabel($line, $match->optional(5), 'Transition');
+            $label = ParserValues::optionalMultilineLabel($line, $match->optional(5), 'Transition');
             $builder->transition($from, $to, $label);
             foreach ([[$match->get(1), $match->get(2)], [$match->get(3), $match->optional(4) ?? '']] as [$state, $class]) {
                 if ('' === $class) {
@@ -315,7 +315,7 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
 
         // state "Long label" as A
         if (null !== $match = $matcher->matchRule(self::rule(self::ALIAS, '/^state\s+"([^"]*)"\s+as\s+('.$id.')$/'))) {
-            $builder->state($match->get(2), ParserValues::nonEmptyLabel($line, $match->get(1), 'State'));
+            $builder->state($match->get(2), ParserValues::multilineLabel($line, $match->get(1), 'State'));
 
             return null;
         }
@@ -340,7 +340,7 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
 
         // note right of A: text
         if (null !== $match = $matcher->matchRule(self::rule(self::NOTE, '/^note\s+(right|left)\s+of\s+('.$id.')\s*:\s*(.*)$/'))) {
-            $text = ParserValues::nonEmptyLabel($line, $match->get(3), 'State note');
+            $text = ParserValues::multilineLabel($line, $match->get(3), 'State note');
             'left' === $match->get(1) ? $builder->noteLeftOf($match->get(2), $text) : $builder->noteRightOf($match->get(2), $text);
 
             return null;
@@ -348,7 +348,7 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
 
         // A : description
         if (null !== $match = $matcher->matchRule(self::rule(self::DESCRIPTION, '/^('.$id.')\s*:(?!:)\s*(.+)$/'))) {
-            $builder->state($match->get(1), ParserValues::nonEmptyLabel($line, $match->get(2), 'State'));
+            $builder->state($match->get(1), ParserValues::multilineLabel($line, $match->get(2), 'State'));
 
             return null;
         }

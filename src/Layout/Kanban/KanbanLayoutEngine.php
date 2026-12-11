@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Layout\Kanban;
 
 use Atelier\Diagram\Kanban\KanbanCard;
 use Atelier\Diagram\Kanban\KanbanDiagram;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\Scene;
@@ -18,7 +19,6 @@ use Atelier\Layout\Alignment;
 use Atelier\Layout\Element\TextBlock;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\LayoutContext;
-use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextLayout;
 use Atelier\Layout\Text\TextMeasurerInterface;
@@ -28,7 +28,7 @@ use Atelier\Layout\Value\Dimension;
 final class KanbanLayoutEngine
 {
     public function __construct(
-        private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
+        private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
     }
 

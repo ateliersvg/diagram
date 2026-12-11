@@ -34,14 +34,18 @@ final class TimelineDiagramSerializer
             foreach ($section->events as $event) {
                 // A colon followed by a space separates a period from its
                 // events: an event may hold `10:30`, a period no colon at all.
-                MermaidSerializable::text($event->label, 'timeline diagram', 'timeline event label', '/[\r\n]|:(?:\s|$)/', 'contains a line break or a colon followed by a space');
+                // The timeline reads only the exact `<br>` as a break, so one
+                // written as text would read back as a break.
+                MermaidSerializable::text($event->label, 'timeline diagram', 'timeline event label', '/<br>/', 'contains "<br>" as text');
+                $label = (string) preg_replace('/[ \t]*(?:\r\n?|\n)[ \t]*/', '<br>', trim($event->label));
+                MermaidSerializable::text($label, 'timeline diagram', 'timeline event label', '/:(?:\s|$)/', 'contains a colon followed by a space');
                 MermaidSerializable::text($event->date, 'timeline diagram', 'timeline event date', '/[\r\n:#]/', 'contains a line break, a colon or a #');
                 if ($event->date === $period) {
-                    $lines[array_key_last($lines)] .= ' : '.$event->label;
+                    $lines[array_key_last($lines)] .= ' : '.$label;
                     continue;
                 }
                 $period = $event->date;
-                $lines[] = $indent.$event->date.' : '.$event->label;
+                $lines[] = $indent.$event->date.' : '.$label;
             }
         }
 

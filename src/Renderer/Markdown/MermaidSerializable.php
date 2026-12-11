@@ -45,6 +45,11 @@ final class MermaidSerializable
             throw new InvalidArgumentException(\sprintf('Cannot render %s to Mermaid: %s %s.', $diagram, $what, $unsupportedMessage));
         }
 
+        self::nonEmpty($text, $diagram, $what);
+    }
+
+    public static function nonEmpty(string $text, string $diagram, string $what): void
+    {
         if ('' === trim($text)) {
             throw new InvalidArgumentException(\sprintf('Cannot render %s to Mermaid: %s must not be empty.', $diagram, $what));
         }
@@ -77,12 +82,28 @@ final class MermaidSerializable
     }
 
     /**
+     * Each line break written as `<br/>`, which Mermaid draws as one.
+     */
+    public static function lineBreaks(string $text): string
+    {
+        if (1 !== preg_match('/[\r\n]/', $text)) {
+            return $text;
+        }
+
+        // Written as it reads back: a break ends and starts a line, so the
+        // spaces around it draw nothing. A break at either end is a line.
+        return (string) preg_replace('/[ \t]*(?:\r\n?|\n)[ \t]*/', '<br/>', $text);
+    }
+
+    /**
      * Wraps a label in double quotes when it holds characters Mermaid reads
-     * as syntax. A double quote inside is written as Mermaid's `#quot;`.
+     * as syntax. A double quote inside is written as Mermaid's `#quot;`, a
+     * line break as `<br/>`.
      */
     public static function label(string $text, string $diagram, string $what): string
     {
-        self::text($text, $diagram, $what, '/[\r\n]/', 'contains a line break');
+        self::nonEmpty($text, $diagram, $what);
+        $text = self::lineBreaks($text);
 
         // A leading slash or backslash would open a slanted shape: `A[/x/]`.
         if (1 !== preg_match('/[\[\](){}|<>;&"]|^[\/\\\\]/', $text)) {

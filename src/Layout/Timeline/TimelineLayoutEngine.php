@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Layout\Timeline;
 
+use Atelier\Diagram\Layout\Support\LabelLines;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
@@ -15,14 +17,16 @@ use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Diagram\Timeline\TimelineDiagram;
-use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
 final class TimelineLayoutEngine
 {
+    /** An event label wraps at this many spacing units. */
+    private const float WRAP_UNITS = 24.0;
+
     public function __construct(
-        private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
+        private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
     }
 
@@ -31,15 +35,17 @@ final class TimelineLayoutEngine
         $su = $theme->spacingUnit;
         $margin = 4.0 * $su;
         $titleHeight = null === $diagram->title ? 0.0 : 7.0 * $su;
-        $cardHeight = 8.4 * $su;
         $dateHeight = 3.0 * $su;
         $eventGap = 4.0 * $su;
-        $laneHeight = 2.0 * $cardHeight + 7.0 * $su;
+        $labelStyle = new TextStyle($theme->fontFamily, 0.94 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
 
         $sectionTitleWidth = 0.0;
         $cardWidth = max(17.0 * $su, (float) $theme->minNodeWidth);
         $maxEvents = 1;
-        foreach ($diagram->sections as $section) {
+        $labelHeight = 0.0;
+        /** @var array<int, array<int, LabelLines>> $labels section index => event index => label */
+        $labels = [];
+        foreach ($diagram->sections as $sectionIndex => $section) {
             $maxEvents = max($maxEvents, \count($section->events));
             if ('' !== $section->title) {
                 $sectionTitleWidth = max(
@@ -47,14 +53,20 @@ final class TimelineLayoutEngine
                     $this->measurer->measureLine($section->title, 0.95 * $theme->fontSize, FontWeight::Bold)->width,
                 );
             }
-            foreach ($section->events as $event) {
+            foreach ($section->events as $eventIndex => $event) {
+                $label = $labels[$sectionIndex][$eventIndex] = LabelLines::of($this->measurer, $event->label, $labelStyle, self::WRAP_UNITS * $su);
+                $labelHeight = max($labelHeight, $label->height);
                 $cardWidth = max(
                     $cardWidth,
-                    $this->measurer->measureLine($event->label, 0.94 * $theme->fontSize, FontWeight::Bold)->width + 5.0 * $su,
+                    $label->width + 5.0 * $su,
                     $this->measurer->measureLine($event->date, 0.78 * $theme->fontSize, FontWeight::Bold)->width + 4.0 * $su,
                 );
             }
         }
+
+        // Every card is as tall as the one with the most lines.
+        $cardHeight = max(8.4 * $su, 6.1 * $su + $labelHeight);
+        $laneHeight = 2.0 * $cardHeight + 7.0 * $su;
 
         // A timeline without named sections has nothing to print in the gutter.
         $leftGutter = 0.0 === $sectionTitleWidth ? 3.0 * $su : max(16.0 * $su, $sectionTitleWidth + 5.0 * $su);
@@ -69,7 +81,6 @@ final class TimelineLayoutEngine
         $laneStyle = new ShapeStyle($theme->nodeFillColor, null, opacity: 0.24);
         $cardStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth);
         $sectionStyle = new TextStyle($theme->fontFamily, 0.95 * $theme->fontSize, FontWeight::Bold, TextAnchor::End, $theme->textColor);
-        $labelStyle = new TextStyle($theme->fontFamily, 0.94 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
 
         if (null !== $diagram->title) {
             $titleStyle = new TextStyle($theme->fontFamily, 1.28 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
@@ -112,9 +123,8 @@ final class TimelineLayoutEngine
                 $nodes[] = new RectNode($x - $dateWidth / 2.0, $cardY + 1.1 * $su, $dateWidth, $dateHeight, ShapeStyle::filled($accent), 999.0);
 
                 $dateMetrics = $this->measurer->measureLine($event->date, $dateStyle->fontSize, FontWeight::Bold);
-                $labelMetrics = $this->measurer->measureLine($event->label, $labelStyle->fontSize, FontWeight::Bold);
                 $nodes[] = new TextNode($x, $cardY + 1.1 * $su + ($dateHeight - $dateMetrics->height) / 2.0 + $dateMetrics->ascent, $event->date, $dateStyle);
-                $nodes[] = new TextNode($x, $cardY + 5.7 * $su + $labelMetrics->ascent, $event->label, $labelStyle);
+                $nodes = [...$nodes, ...$labels[$sectionIndex][$eventIndex]->nodes($x, $cardY + 5.7 * $su, $labelStyle)];
             }
         }
 

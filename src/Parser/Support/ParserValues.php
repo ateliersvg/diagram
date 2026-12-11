@@ -35,6 +35,37 @@ final class ParserValues
         return $value;
     }
 
+    /**
+     * A label Mermaid draws on several lines: each `<br>`, `<br/>`, `<br />`
+     * or `</br>`, in any case, becomes "\n".
+     */
+    public static function multilineLabel(Line $line, string $value, string $what): string
+    {
+        // A break at either end is an empty line, as Mermaid draws it.
+        $label = trim(self::lineBreaks($value), " \t");
+
+        // A label of breaks only is kept as written, as it was before breaks were read.
+        return '' === trim($label) ? self::nonEmptyLabel($line, $value, $what) : $label;
+    }
+
+    public static function optionalMultilineLabel(Line $line, ?string $value, string $what): ?string
+    {
+        if (null === $value) {
+            return null;
+        }
+
+        return self::multilineLabel($line, $value, $what);
+    }
+
+    /**
+     * Mermaid's line break tags, as it reads them, turned into "\n". The
+     * spaces around a tag end or start a line, where they draw nothing.
+     */
+    public static function lineBreaks(string $text): string
+    {
+        return (string) preg_replace('/[ \t]*<\/?br\s*\/?>[ \t]*/i', "\n", $text);
+    }
+
     public static function optionalNonEmptyLabel(Line $line, ?string $value, string $what): ?string
     {
         if (null === $value) {

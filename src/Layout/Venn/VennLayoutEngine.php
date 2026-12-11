@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Layout\Venn;
 
 use Atelier\Diagram\Layout\Support\LegendArtist;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\Legend;
 use Atelier\Diagram\Model\LegendEntry;
@@ -26,7 +27,6 @@ use Atelier\Layout\Geometry\Point;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\StrokePlacement;
 use Atelier\Layout\LayoutContext;
-use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
@@ -74,7 +74,7 @@ final class VennLayoutEngine
     private readonly LegendArtist $legends;
 
     public function __construct(
-        private readonly TextMeasurerInterface $textMeasurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
+        private readonly TextMeasurerInterface $textMeasurer = new ThemeTextMeasurer(),
     ) {
         $this->titles = new TitleArtist($this->textMeasurer);
         $this->legends = new LegendArtist($this->textMeasurer);

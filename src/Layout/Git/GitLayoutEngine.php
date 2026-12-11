@@ -9,6 +9,7 @@ use Atelier\Diagram\Git\CommitType;
 use Atelier\Diagram\Git\GitGraph;
 use Atelier\Diagram\Layout\Support\LegendArtist;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Model\Legend;
@@ -25,7 +26,6 @@ use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Contrast;
 use Atelier\Diagram\Theme\Theme;
-use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
@@ -52,7 +52,7 @@ final class GitLayoutEngine
     private readonly LegendArtist $legends;
 
     public function __construct(
-        private readonly TextMeasurerInterface $textMeasurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
+        private readonly TextMeasurerInterface $textMeasurer = new ThemeTextMeasurer(),
     ) {
         $this->titles = new TitleArtist($this->textMeasurer);
         $this->legends = new LegendArtist($this->textMeasurer);

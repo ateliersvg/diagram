@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Layout\Mindmap;
 
+use Atelier\Diagram\Layout\Support\LabelLines;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Mindmap\MindmapDiagram;
 use Atelier\Diagram\Mindmap\MindmapNode;
 use Atelier\Diagram\Mindmap\MindmapShape;
@@ -16,17 +18,18 @@ use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\Style\ShapeStyle;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
-use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Geometry\Rect;
-use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
 final class MindmapLayoutEngine
 {
+    /** Mermaid's mindmap wrapping width, 200px, in spacing units. */
+    private const float WRAP_UNITS = 25.0;
+
     public function __construct(
-        private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
+        private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
     }
 
@@ -39,23 +42,25 @@ final class MindmapLayoutEngine
         $paddingX = 1.75 * $su;
         $nodeHeight = 4.0 * $su;
 
+        /** @var array<string, LabelLines> $labels */
+        $labels = [];
         $sizes = [];
         $depthWidths = [];
         $maxDepth = 0;
         foreach ($diagram->nodesDepthFirst() as $node) {
             $depth = $this->depthOf($diagram->root, $node->id);
             $maxDepth = max($maxDepth, $depth);
-            $fontSize = 0 === $depth ? 1.12 * $theme->fontSize : $theme->fontSize;
-            $weight = 0 === $depth ? FontWeight::Bold : FontWeight::Normal;
-            $textWidth = $this->measurer->measureLine($node->label, $fontSize, $weight)->width;
-            $width = max(10.0 * $su, $textWidth + 2.0 * $paddingX);
-            $height = $nodeHeight;
+            $textStyle = $this->textStyle($theme, 0 === $depth);
+            $label = $labels[$node->id] = LabelLines::of($this->measurer, $node->label, $textStyle, self::WRAP_UNITS * $su);
+            $width = max(10.0 * $su, $label->width + 2.0 * $paddingX);
+            // Each line past the first makes the node taller by one line.
+            $height = $nodeHeight + $label->height - LabelLines::LINE_HEIGHT * $textStyle->fontSize;
             if (MindmapShape::Circle === $node->shape) {
-                // A circle holds its label across the diameter.
-                $width = $height = max($nodeHeight, $textWidth + 2.0 * $su);
+                // A circle holds its label across the diameter, corners included.
+                $width = $height = max($height, $label->width + 2.0 * $su, hypot($label->width, $label->height) + $su);
             } elseif (MindmapShape::Hexagon === $node->shape) {
                 // The pointed ends of a hexagon sit outside the label.
-                $width += $nodeHeight / 2.0;
+                $width += $height / 2.0;
             }
             $sizes[$node->id] = ['width' => $width, 'height' => $height, 'depth' => $depth];
             $depthWidths[$depth] = max($depthWidths[$depth] ?? 0.0, $width);
@@ -96,14 +101,7 @@ final class MindmapLayoutEngine
                 stroke: $isRoot ? $accent : $theme->nodeStrokeColor,
                 strokeWidth: $theme->strokeWidth,
             );
-            $textStyle = new TextStyle(
-                $theme->fontFamily,
-                $isRoot ? 1.12 * $theme->fontSize : $theme->fontSize,
-                $isRoot ? FontWeight::Bold : FontWeight::Normal,
-                TextAnchor::Middle,
-                $isRoot ? $theme->inkOn($accent) : $theme->textColor,
-            );
-            $metrics = $this->measurer->measureLine($node->label, $textStyle->fontSize, $textStyle->fontWeight);
+            $label = $labels[$node->id];
 
             $nodes[] = match ($node->shape) {
                 MindmapShape::Circle => new CircleNode($frame->x + $frame->width / 2.0, $frame->y + $frame->height / 2.0, $frame->width / 2.0, $style),
@@ -120,10 +118,22 @@ final class MindmapLayoutEngine
                 MindmapShape::Rounded => new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $style, $frame->height / 2.0),
                 MindmapShape::Default => new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $style, 1.5 * $theme->spacingUnit),
             };
-            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $frame->y + ($frame->height - $metrics->height) / 2.0 + $metrics->ascent, $node->label, $textStyle);
+            $nodes = [...$nodes, ...$label->nodes($frame->x + $frame->width / 2.0, $frame->y + ($frame->height - $label->height) / 2.0, $this->textStyle($theme, $isRoot))];
         }
 
         return new Scene($width, $height, $theme->backgroundColor, $nodes);
+    }
+
+    private function textStyle(Theme $theme, bool $isRoot): TextStyle
+    {
+        return new TextStyle(
+            $theme->fontFamily,
+            $isRoot ? 1.12 * $theme->fontSize : $theme->fontSize,
+            $isRoot ? FontWeight::Bold : FontWeight::Normal,
+            TextAnchor::Middle,
+            // The root sits on the first accent, as layout() draws it.
+            $isRoot ? $theme->inkOn($theme->accentColors[0]) : $theme->textColor,
+        );
     }
 
     /**

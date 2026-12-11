@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Layout\Sequence;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Layout\Sequence\SequenceLayoutEngine;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
@@ -128,5 +129,33 @@ final class SequenceLayoutEngineTest extends TestCase
         }
         $this->assertCount(2, $headers);
         $this->assertGreaterThan($headers['Alice'], $headers['Bob']);
+    }
+
+    public function testParticipantsMessagesAndNotesBreakAtNewlines(): void
+    {
+        $diagram = Diagram::fromMermaid("sequenceDiagram\n    actor U as The<br>user\n    participant F as Front<br/>End\n    U->>F: GET /orders<br>with cookie\n    Note over U,F: one<br>two")->getModel();
+        $this->assertInstanceOf(SequenceDiagram::class, $diagram);
+        $scene = (new SequenceLayoutEngine())->layout($diagram, Theme::default());
+        $texts = array_values(array_map(static fn (TextNode $node): string => $node->text, array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode)));
+
+        foreach (['The', 'user', 'Front', 'End', 'GET /orders', 'with cookie', 'one', 'two'] as $line) {
+            $this->assertContains($line, $texts);
+        }
+    }
+
+    public function testAMessageLabelWrapsToTheLanesItSpans(): void
+    {
+        $diagram = Diagram::fromMermaid("sequenceDiagram\n    participant A as API\n    participant D as Database\n    participant E as Elsewhere\n    A->>D: SELECT * FROM orders WHERE id = 42\n    A->>A: Validate the order against the business rules\n    A->>E: done")->getModel();
+        $this->assertInstanceOf(SequenceDiagram::class, $diagram);
+        $theme = Theme::default();
+        $scene = (new SequenceLayoutEngine())->layout($diagram, $theme);
+
+        $boxes = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && $theme->backgroundColor === $node->style->fill));
+        $headers = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && $theme->nodeFillColor === $node->style->fill));
+        $pitch = $headers[1]->x - $headers[0]->x;
+        $this->assertCount(3, $boxes);
+        $this->assertLessThanOrEqual($pitch, $boxes[0]->width);
+        $this->assertLessThanOrEqual($pitch, $boxes[1]->width);
+        $this->assertGreaterThan(2.0 * 1.16 * 0.88 * $theme->fontSize, $boxes[0]->height);
     }
 }

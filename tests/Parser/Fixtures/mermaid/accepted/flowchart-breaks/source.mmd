@@ -1,0 +1,6 @@
+flowchart TD
+    A["line one<br/>line two<BR>line three"] --> B{Approved<br>by finance?}
+    B -->|yes<br />go| C((Ship<br>it))
+    subgraph S [Back<br/>office]
+        C
+    end

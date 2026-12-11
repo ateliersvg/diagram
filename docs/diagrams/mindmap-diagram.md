@@ -97,7 +97,7 @@ Diagram::of($diagram)->saveSvg('mindmap.svg');
 
 This type has no direction or title knob: the tree always lays out left to right.
 
-There is no direction or title knob: the tree always lays out left-to-right and the layout is deterministic (source order fixes child stacking, so the same model always yields the same SVG). Sizing follows `Theme`: `spacingUnit` drives the column gap, row gap, padding, node height, and corner radius; `fontSize` sizes labels (the root at 1.12x); `strokeWidth` sets box and connector stroke. Node width fits the measured label with a floor of `10 * spacingUnit`. The canvas is at least 420 x 260.
+There is no direction or title knob: the tree always lays out left-to-right and the layout is deterministic (source order fixes child stacking, so the same model always yields the same SVG). Sizing follows `Theme`: `spacingUnit` drives the column gap, row gap, padding, node height, and corner radius; `fontSize` sizes labels (the root at 1.12x); `strokeWidth` sets box and connector stroke. Node width fits the measured label with a floor of `10 * spacingUnit`; a label breaks at `<br>` or `"\n"` and wraps at `25 * spacingUnit` (200px on the default theme, as Mermaid), and the node grows a line taller for each extra line. The canvas is at least 420 x 260.
 
 `Layout\Mindmap\MindmapLayoutEngine` assigns each depth a column, stacks children within their parent's subtree height, and draws cubic-curve connectors from each parent's right edge to each child's left edge. A node takes the outline of its shape, a rounded rectangle by default; the root renders larger and bold.
 

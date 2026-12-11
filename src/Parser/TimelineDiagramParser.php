@@ -115,7 +115,8 @@ final class TimelineDiagramParser implements MermaidDiagramParserInterface
     private function events(TimelineDiagramBuilder $builder, Line $line, string $period, string $labels): void
     {
         foreach (preg_split('/\s*:(?:\s+|$)/', $labels) ?: [$labels] as $label) {
-            $builder->event(ParserValues::nonEmptyLabel($line, $label, 'Timeline event'), $period);
+            // Mermaid's timeline breaks at the exact `<br>`, and draws any other spelling.
+            $builder->event(ParserValues::nonEmptyLabel($line, (string) preg_replace('/[ \t]*<br>[ \t]*/', "\n", $label), 'Timeline event'), $period);
         }
     }
 

@@ -152,7 +152,7 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
         }
 
         if (null !== $match = $matcher->matchRule(self::rule(self::PARTICIPANT, '/^(participant|actor)\s+('.$id.')(?:\s+as\s+(.+))?$/'))) {
-            $label = ParserValues::optionalNonEmptyLabel($line, $match->optional(3), 'Participant');
+            $label = ParserValues::optionalMultilineLabel($line, $match->optional(3), 'Participant');
             'actor' === $match->get(1) ? $builder->actor($match->get(2), $label) : $builder->participant($match->get(2), $label);
 
             return;
@@ -166,7 +166,7 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
         }
 
         if (null !== $match = $matcher->matchRule(self::rule(self::NOTE, '/^[Nn]ote\s+(right of|left of|over)\s+('.$id.')(?:\s*,\s*('.$id.'))?\s*:\s*(.*)$/'))) {
-            $text = ParserValues::nonEmptyLabel($line, $match->get(4), 'Sequence note');
+            $text = ParserValues::multilineLabel($line, $match->get(4), 'Sequence note');
             $through = $match->optional(3);
             if ('' !== $through && 'over' !== $match->get(1)) {
                 throw ParseErrors::syntax($line, 'A sequence note beside a lifeline names one participant');
@@ -193,7 +193,7 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
         }
 
         if (null !== $match = $matcher->matchRule(self::rule(self::MESSAGE, '/^('.$id.')\s*(-->>|->>|--x|-x|--\)|-\)|-->|->)\s*([+-]?)\s*('.$id.')\s*:\s*(.*)$/'))) {
-            $label = ParserValues::nonEmptyLabel($line, $match->get(5), 'Sequence message');
+            $label = ParserValues::multilineLabel($line, $match->get(5), 'Sequence message');
             $builder->message($match->get(1), $match->get(4), $label, MessageArrow::from($match->get(2)));
 
             // `+` opens an activation on the receiver, `-` closes the sender's.

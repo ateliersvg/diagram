@@ -144,7 +144,7 @@ final class ClassDiagramParser implements MermaidDiagramParserInterface
         $token = '<\|--|--\|>|<\|\.\.|\.\.\|>|\*--|--\*|o--|--o|<--|-->|<\.\.|\.\.>|--|\.\.';
         if (null !== $match = $matcher->matchRule(self::rule(self::RELATION, '/^('.$id.')\s*(?:"([^"]*)"\s*)?('.$token.')\s*(?:"([^"]*)"\s*)?('.$id.')(?:\s*:\s*(.*))?$/'))) {
             [$kind, $mirrored] = ClassRelationKind::fromToken($match->get(3)) ?? throw ParseErrors::unsupported($line, 'class diagram');
-            $label = ParserValues::optionalNonEmptyLabel($line, $match->optional(6), 'Class relation');
+            $label = ParserValues::optionalMultilineLabel($line, $match->optional(6), 'Class relation');
             $left = ['id' => $match->get(1), 'cardinality' => '' !== $match->get(2) ? $match->get(2) : null];
             $right = ['id' => $match->get(5), 'cardinality' => '' !== $match->get(4) ? $match->get(4) : null];
             // The model keeps the marker on the target: `Animal <|-- Dog` is Dog extending Animal.

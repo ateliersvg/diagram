@@ -18,8 +18,6 @@ use Atelier\Diagram\Er\ErAttribute;
 use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Er\ErEntity;
 use Atelier\Diagram\Exception\InvalidArgumentException;
-use Atelier\Diagram\Flow\Flowchart;
-use Atelier\Diagram\Flow\FlowNode;
 use Atelier\Diagram\Git\Branch;
 use Atelier\Diagram\Git\Commit;
 use Atelier\Diagram\Git\GitGraph;
@@ -110,7 +108,7 @@ final class MermaidUnrepresentableModelTest extends TestCase
                 [new State('Ready', 'Needs "quote"')],
                 [],
             )),
-            'label of state "Ready" must not contain quotes or newlines',
+            'label of state "Ready" must not contain quotes.',
         ];
 
         yield 'git initial branch is not main' => [
@@ -127,15 +125,6 @@ final class MermaidUnrepresentableModelTest extends TestCase
                 messages: [new Message('Bad Id', 'Api', 'Ping', MessageArrow::Solid)],
             )),
             'participant id "Bad Id" is not a supported identifier',
-        ];
-
-        yield 'flow label contains control marker' => [
-            static fn (): string => (new FlowchartSerializer())->serialize(new Flowchart(
-                Direction::TopToBottom,
-                [new FlowNode('A', "Bad\nLabel")],
-                [],
-            )),
-            'label of node "A" contains a line break',
         ];
 
         yield 'class member contains newline' => [
@@ -200,7 +189,7 @@ final class MermaidUnrepresentableModelTest extends TestCase
             static fn (): string => (new BlockDiagramSerializer())->serialize(new BlockDiagram(
                 [new BlockNode('Solver', 'Layout "Solver"')],
             )),
-            'block label contains a line break or a double quote',
+            'block label contains a double quote',
         ];
 
         yield 'block group id is not supported' => [
@@ -228,13 +217,13 @@ final class MermaidUnrepresentableModelTest extends TestCase
             'transition endpoint "Ghost" is not a declared state',
         ];
 
-        yield 'state transition label is not a single trimmed line' => [
+        yield 'state transition label is not trimmed' => [
             static fn (): string => (new StateDiagramSerializer())->serialize(new StateDiagram(
                 Direction::TopToBottom,
                 [new State('A'), new State('B')],
                 [new Transition('A', 'B', new Label(' submit '))],
             )),
-            'must be a single trimmed non-empty line',
+            'must be trimmed and non-empty',
         ];
 
         yield 'git branch name contains whitespace' => [

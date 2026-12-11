@@ -1,0 +1,8 @@
+stateDiagram-v2
+    state "Waiting for<br/>payment" as Waiting
+    [*] --> Waiting
+    Waiting --> Paid : card<br/>accepted
+    note right of Waiting
+        Times out
+        after 15 minutes
+    end note

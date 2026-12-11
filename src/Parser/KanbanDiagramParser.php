@@ -106,7 +106,7 @@ final class KanbanDiagramParser implements MermaidDiagramParserInterface
                     $builder->card(
                         $currentColumnId ?? throw ParseErrors::sourceSyntax($sourceLine, 'Kanban card must belong to a column', ParserDiagnosticCode::SemanticError),
                         $id,
-                        $label,
+                        ParserValues::lineBreaks($label),
                         $fields['ticket'] ?? null,
                         $fields['assigned'] ?? null,
                         $fields['priority'] ?? null,
