@@ -8,6 +8,7 @@ use Atelier\Diagram\Block\BlockDiagram;
 use Atelier\Diagram\Block\BlockRelationship;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
+use Atelier\Diagram\Layout\Support\ElementStyle;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
@@ -64,7 +65,7 @@ final class BlockLayoutEngine
 
         $sizes = [];
         foreach ($diagram->nodes as $node) {
-            $labelMetrics = $this->measurer->measureLine($node->label, $theme->fontSize, FontWeight::Bold);
+            $labelMetrics = $this->measurer->measureLine($node->label, $theme->fontSize, ElementStyle::weight($diagram->styles->forElement($node->id), FontWeight::Bold));
             $idMetrics = $this->measurer->measureLine($node->id, 0.82 * $theme->fontSize);
             $sizes[$node->id] = [
                 'w' => max(15.0 * $su, 1.12 * max($labelMetrics->width, $idMetrics->width) + 4.0 * $su),
@@ -150,12 +151,15 @@ final class BlockLayoutEngine
 
         foreach ($diagram->nodes as $node) {
             $frame = $frames[$node->id];
-            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $blockStyle, 3.0);
+            // The theme, then the block's classes and style on top.
+            $styled = $diagram->styles->forElement($node->id);
+            $ownLabel = ElementStyle::text($styled, $labelStyle);
+            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, ElementStyle::shape($styled, $blockStyle), 3.0);
 
-            $labelMetrics = $this->measurer->measureLine($node->label, $labelStyle->fontSize, FontWeight::Bold);
+            $labelMetrics = $this->measurer->measureLine($node->label, $labelStyle->fontSize, $ownLabel->fontWeight);
             $idMetrics = $this->measurer->measureLine($node->id, $idStyle->fontSize);
             $labelY = $frame->y + ($frame->height - $labelMetrics->height - $idMetrics->height - 0.4 * $su) / 2.0 + $labelMetrics->ascent + 0.4 * $su;
-            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $labelY, $node->label, $labelStyle);
+            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $labelY, $node->label, $ownLabel);
             $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $labelY + $idMetrics->height + 0.4 * $su, $node->id, $idStyle);
         }
 

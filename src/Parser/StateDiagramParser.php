@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Parser;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Model\Direction;
+use Atelier\Diagram\Model\Style;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
 use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\IdentifierPattern;
@@ -35,7 +36,10 @@ use Atelier\Diagram\State\StateDiagramBuilder;
  *     note right of Idle: Waits for a visitor
  *
  * Composite states at any depth, choice, fork and join pseudo-states and
- * notes. Concurrency regions (`--`) throw a ParseException carrying the
+ * notes. `classDef`, `class`, `style` and the `:::name` of a transition
+ * style the states, at the top level only, where Mermaid reads them; a
+ * `style` written again replaces the one before, as in Mermaid.
+ * Concurrency regions (`--`) throw a ParseException carrying the
  * offending line, as does any other statement. Semantic builder errors are
  * wrapped the same way, with the original exception as previous.
  *
@@ -52,6 +56,14 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
     private const string DECLARATION = 'state.declaration';
     private const string NOTE = 'state.note';
     private const string NOTE_BLOCK = 'state.note_block';
+    private const string CLASS_DEF = 'state.class_def';
+    private const string CLASS_STATEMENT = 'state.class';
+    private const string STYLE = 'state.style';
+
+    /**
+     * A class name, as Mermaid's state lexer reads it: a word.
+     */
+    private const string CLASS_NAME = '[A-Za-z_][A-Za-z0-9_]*';
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): StateDiagram
     {
@@ -74,6 +86,9 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
         /** @var array{state: string, left: bool, lines: list<string>, line: Line}|null $note */
         $note = null;
         $last = $headerLine;
+        // Classes and styles of the states, given once every state is known.
+        /** @var list<array{Line, string, string|Style}> $styling line, state id, class name or style */
+        $styling = [];
 
         foreach (new LineStream($source, $limits, $header->nextOffset, $headerLine->number + 1) as $line) {
             $last = $line;
@@ -134,7 +149,11 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
                     continue;
                 }
 
-                $direction = $this->parseLine($builder, $line);
+                if ($this->readStyle($root, $line, null !== $frame, $styling)) {
+                    continue;
+                }
+
+                $direction = $this->parseLine($builder, $line, null !== $frame, $styling);
                 if (null !== $direction) {
                     if (null === $frame) {
                         $rootDirection = $direction;
@@ -154,6 +173,10 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
             throw ParseErrors::unclosedBlock($open[array_key_last($open)]['line'], 'state diagram block', $last);
         }
 
+        if ([] !== $styling) {
+            $this->applyStyling($root, $headerLine, $styling);
+        }
+
         try {
             return $root->build();
         } catch (InvalidArgumentException $exception) {
@@ -162,9 +185,101 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
     }
 
     /**
+     * Reads `classDef`, `class` and `style`, which Mermaid applies only at
+     * the top level of the diagram.
+     *
+     * @param list<array{Line, string, string|Style}> $styling
+     */
+    private function readStyle(StateDiagramBuilder $root, Line $line, bool $nested, array &$styling): bool
+    {
+        $matcher = new StatementMatcher($line);
+        $id = IdentifierPattern::STRICT;
+        $class = self::CLASS_NAME;
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::CLASS_DEF, '/^classDef\s+('.$class.')\s+(.+)$/'))) {
+            self::topLevel($line, $nested);
+            if (0 === strcasecmp($match->get(1), 'default')) {
+                throw ParseErrors::syntax($line, 'A state diagram takes no "default" class: Mermaid rejects "classDef default" there', ParserDiagnosticCode::UnsupportedSyntax);
+            }
+            $root->classDef($match->get(1), $match->get(2));
+
+            return true;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::CLASS_STATEMENT, '/^class\s+('.$id.'(?:\s*,\s*'.$id.')*)\s+('.$class.')$/'))) {
+            self::topLevel($line, $nested);
+            foreach (preg_split('/\s*,\s*/', $match->get(1)) ?: [] as $target) {
+                $styling[] = [$line, $target, $match->get(2)];
+            }
+
+            return true;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::STYLE, '/^style\s+('.$id.'(?:,'.$id.')*)\s+(.+)$/'))) {
+            self::topLevel($line, $nested);
+            $style = Style::fromMermaid($match->get(2));
+            foreach (explode(',', $match->get(1)) as $target) {
+                $styling[] = [$line, $target, $style];
+            }
+
+            return true;
+        }
+
+        if (null !== $matcher->match('/^'.$id.':::'.$class.'$/')) {
+            throw ParseErrors::syntax($line, 'Mermaid gives no class to a state written alone: give it with "class"', ParserDiagnosticCode::UnsupportedSyntax);
+        }
+
+        return false;
+    }
+
+    /**
+     * Gives the classes and styles, in source order, once every state is
+     * known. A `style` written again replaces the one before, as Mermaid
+     * does; classes add up.
+     *
+     * @param non-empty-list<array{Line, string, string|Style}> $styling
+     */
+    private function applyStyling(StateDiagramBuilder $root, Line $headerLine, array $styling): void
+    {
+        try {
+            $states = [];
+            foreach ($root->build()->allStates() as $state) {
+                $states[$state->id] = $state;
+            }
+        } catch (InvalidArgumentException $exception) {
+            throw ParseErrors::wrap($headerLine, $exception);
+        }
+
+        $styles = [];
+        foreach ($styling as [$line, $id, $value]) {
+            $state = $states[$id] ?? throw ParseErrors::syntax($line, \sprintf('State style references unknown state "%s"', $id), ParserDiagnosticCode::SemanticError);
+            if (null !== $state->composite) {
+                throw ParseErrors::syntax($line, \sprintf('Mermaid draws no style on composite state "%s"', $id), ParserDiagnosticCode::UnsupportedSyntax);
+            }
+            if ($value instanceof Style) {
+                $styles[$id] = $value;
+            } else {
+                $root->addClass($value, $id);
+            }
+        }
+        foreach ($styles as $id => $style) {
+            $root->style($id, $style);
+        }
+    }
+
+    private static function topLevel(Line $line, bool $nested): void
+    {
+        if ($nested) {
+            throw ParseErrors::syntax($line, 'Mermaid reads classDef, class, style and ::: only at the top level of a state diagram', ParserDiagnosticCode::UnsupportedSyntax);
+        }
+    }
+
+    /**
+     * @param list<array{Line, string, string|Style}> $styling
+     *
      * @return Direction|null the direction, when the statement set one
      */
-    private function parseLine(StateDiagramBuilder $builder, Line $line): ?Direction
+    private function parseLine(StateDiagramBuilder $builder, Line $line, bool $nested, array &$styling): ?Direction
     {
         $matcher = new StatementMatcher($line);
         $id = IdentifierPattern::STRICT;
@@ -177,12 +292,23 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
             return $direction;
         }
 
-        // [*] --> A, A --> [*], A --> B, optional ": label"
-        if (null !== $match = $matcher->matchRule(self::rule(self::TRANSITION, '/^(\[\*\]|'.$id.')\s*-->\s*(\[\*\]|'.$id.')(?:\s*:\s*(.*))?$/'))) {
+        // [*] --> A, A --> [*], A:::hot --> B, optional ": label"
+        $end = '(\[\*\]|'.$id.')(?::::('.self::CLASS_NAME.'))?';
+        if (null !== $match = $matcher->matchRule(self::rule(self::TRANSITION, '/^'.$end.'\s*-->\s*'.$end.'(?:\s*:\s*(.*))?$/'))) {
             $from = '[*]' === $match->get(1) ? StateDiagram::INITIAL : $match->get(1);
-            $to = '[*]' === $match->get(2) ? StateDiagram::FINAL : $match->get(2);
-            $label = ParserValues::optionalNonEmptyLabel($line, $match->optional(3), 'Transition');
+            $to = '[*]' === $match->get(3) ? StateDiagram::FINAL : $match->get(3);
+            $label = ParserValues::optionalNonEmptyLabel($line, $match->optional(5), 'Transition');
             $builder->transition($from, $to, $label);
+            foreach ([[$match->get(1), $match->get(2)], [$match->get(3), $match->optional(4) ?? '']] as [$state, $class]) {
+                if ('' === $class) {
+                    continue;
+                }
+                self::topLevel($line, $nested);
+                if ('[*]' === $state) {
+                    throw ParseErrors::syntax($line, 'A class on "[*]" is not supported: give it to a state', ParserDiagnosticCode::UnsupportedSyntax);
+                }
+                $styling[] = [$line, $state, $class];
+            }
 
             return null;
         }
@@ -221,7 +347,7 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
         }
 
         // A : description
-        if (null !== $match = $matcher->matchRule(self::rule(self::DESCRIPTION, '/^('.$id.')\s*:\s*(.+)$/'))) {
+        if (null !== $match = $matcher->matchRule(self::rule(self::DESCRIPTION, '/^('.$id.')\s*:(?!:)\s*(.+)$/'))) {
             $builder->state($match->get(1), ParserValues::nonEmptyLabel($line, $match->get(2), 'State'));
 
             return null;

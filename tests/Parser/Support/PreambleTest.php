@@ -150,28 +150,32 @@ final class PreambleTest extends TestCase
     public function testLenientModeDropsPresentationStatementsAndReportsThem(): void
     {
         $preamble = Preamble::read(
-            "stateDiagram-v2\n    A:::hot --> B\n    classDef hot fill:#f00\n    class B hot\n    style A fill:#0f0\n",
+            "classDiagram\n    class A\n    click A call f()\n    link A \"https://example.com\"\n    callback A \"f\"\n",
             strict: false,
         );
 
-        $this->assertSame(['stateDiagram-v2', '    A --> B', '', '', ''], explode("\n", $preamble->source));
-        $this->assertSame([2, 3, 4, 5], array_map(static fn ($warning): int => $warning->lineNumber(), $preamble->warnings));
+        $this->assertSame(['classDiagram', '    class A', '', '', ''], explode("\n", $preamble->source));
+        $this->assertSame([3, 4, 5], array_map(static fn ($warning): int => $warning->lineNumber(), $preamble->warnings));
         foreach ($preamble->warnings as $warning) {
             $this->assertSame('warning', $warning->severity);
             $this->assertSame('parser.ignored_statement', $warning->code);
         }
-        $this->assertSame('classDef hot fill:#f00', $preamble->warnings[1]->source?->content);
+        $this->assertSame('link A "https://example.com"', $preamble->warnings[1]->source?->content);
     }
 
-    public function testLenientModeKeepsThreeColonsThatBelongToALabel(): void
+    public function testLenientModeStripsTheInlineClassesOfARejectedStatementAndKeepsThreeColonsThatBelongToALabel(): void
     {
-        $preamble = Preamble::read("erDiagram\n    CUSTOMER[\"ratio a:::b\"]:::hot\n    ORDER(x:::y):::cold\n", strict: false);
+        $preamble = Preamble::read("erDiagram\n    CUSTOMER[\"ratio a:::b\"]:::hot, cold\n    ORDER(x:::y):::cold\n", strict: false);
+        $this->assertSame([], $preamble->warnings, 'The parser reads the classes first.');
 
-        $this->assertSame(['    CUSTOMER["ratio a:::b"]', '    ORDER(x:::y)'], \array_slice(explode("\n", $preamble->source), 1));
-        $this->assertCount(2, $preamble->warnings);
+        $stripped = $preamble->withoutStyleAt(2)?->withoutStyleAt(3);
+
+        $this->assertSame(['    CUSTOMER["ratio a:::b"]', '    ORDER(x:::y)'], \array_slice(explode("\n", $stripped?->source ?? ''), 1));
+        $this->assertSame(['Ignored inline class', 'Ignored inline class'], array_map(static fn ($warning): string => $warning->message, $stripped?->warnings ?? []));
+        $this->assertNull($stripped?->withoutStyleAt(2), 'A statement with no class left has nothing to drop.');
     }
 
-    public function testLenientModeLeavesTheFlowchartStylesToTheParser(): void
+    public function testLenientModeLeavesTheStylesAGrammarReadsToTheParser(): void
     {
         $preamble = Preamble::read(
             "flowchart LR\n    A[Build]:::hot --> B\n    classDef hot fill:#f00\n    style A font-size:20px\n    click A \"https://example.com\"\n    linkStyle 0 interpolate basis\n",
@@ -184,10 +188,11 @@ final class PreambleTest extends TestCase
         $dropped = $preamble->withoutStyleAt(6)?->withoutStyleAt(4);
         $this->assertSame(['flowchart LR', '    A[Build]:::hot --> B', '    classDef hot fill:#f00', '', '', ''], explode("\n", $dropped?->source ?? ''));
         $this->assertSame([4, 5, 6], array_map(static fn ($warning): int => $warning->lineNumber(), $dropped?->warnings ?? []));
-        $this->assertNull($preamble->withoutStyleAt(2), 'An edge is no style statement.');
+        $this->assertNull($preamble->withoutStyleAt(2), 'A flowchart edge is no style statement, and its classes stay.');
         $this->assertNull($preamble->withoutStyleAt(0), 'An error without a line drops nothing.');
         $this->assertNull(Preamble::read("flowchart LR\n    style A font-size:20px\n")->withoutStyleAt(2), 'Strict mode drops nothing.');
-        $this->assertNull(Preamble::read("stateDiagram-v2\n    A --> B\n    style A font-size:20px\n", strict: false)->withoutStyleAt(3), 'Only the flowchart reads its styles.');
+        $this->assertNull(Preamble::read("sequenceDiagram\n    A->>B: hi\n    style A fill:#f00\n", strict: false)->withoutStyleAt(3), 'A grammar that reads no styles drops nothing.');
+        $this->assertSame("stateDiagram-v2\n    A --> B\n", Preamble::read("stateDiagram-v2\n    A --> B\n    style A font-size:20px\n", strict: false)->withoutStyleAt(3)?->source);
     }
 
     public function testAColourEndsAStyleStatementBeforeItsSemicolon(): void
@@ -199,10 +204,11 @@ final class PreambleTest extends TestCase
 
     public function testLenientModeKeepsAClassDeclarationInAClassDiagram(): void
     {
-        $preamble = Preamble::read("classDiagram\n    class User\n    cssClass \"User\" hot\n", strict: false);
+        $preamble = Preamble::read("classDiagram\n    class User:::hot junk\n    cssClass \"User\" hot\n", strict: false);
 
-        $this->assertSame(['classDiagram', '    class User', ''], explode("\n", $preamble->source));
-        $this->assertCount(1, $preamble->warnings);
+        $this->assertSame([], $preamble->warnings);
+        $this->assertSame(['classDiagram', '    class User:::hot junk', ''], explode("\n", $preamble->withoutStyleAt(3)?->source ?? ''));
+        $this->assertSame(['classDiagram', '    class User junk', '    cssClass "User" hot'], explode("\n", $preamble->withoutStyleAt(2)?->source ?? ''));
     }
 
     public function testLenientModeDropsC4LayoutMacros(): void

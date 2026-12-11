@@ -64,11 +64,35 @@ final readonly class StyleSheet
                 $style = null === $style ? $definition : $style->with($definition);
             }
         }
-        if (isset($this->styles[$id])) {
-            $style = null === $style ? $this->styles[$id] : $style->with($this->styles[$id]);
+
+        return $this->withOwn($style, $id);
+    }
+
+    /**
+     * The style an element is drawn with when the classes apply in the order
+     * they were defined, not the order the element was given them, and the
+     * `default` class at its own place among them: the class diagram cascade.
+     */
+    public function forElementInDefinitionOrder(string $id): ?Style
+    {
+        $own = $this->classes[$id] ?? [];
+        $style = null;
+        foreach ($this->classDefs as $name => $definition) {
+            if ('default' === $name || \in_array($name, $own, true)) {
+                $style = null === $style ? $definition : $style->with($definition);
+            }
         }
 
-        return $style;
+        return $this->withOwn($style, $id);
+    }
+
+    private function withOwn(?Style $style, string $id): ?Style
+    {
+        if (!isset($this->styles[$id])) {
+            return $style;
+        }
+
+        return null === $style ? $this->styles[$id] : $style->with($this->styles[$id]);
     }
 
     /**

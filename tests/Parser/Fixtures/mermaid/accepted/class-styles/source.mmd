@@ -1,0 +1,10 @@
+classDiagram
+    class Order:::hot {
+        +id int
+    }
+    class Item
+    Order "1" *-- "*" Item : holds
+    cssClass "Order,Item" quiet
+    classDef quiet fill:#f1f5f9,stroke-dasharray:4 2
+    classDef hot fill:#fee2e2,stroke:#b91c1c
+    style Item stroke:#0f172a,stroke-width:2px

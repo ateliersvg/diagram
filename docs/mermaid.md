@@ -52,7 +52,7 @@ Mermaid settings other than the theme (`themeVariables`, `look`, `flowchart`, a 
 
 ## Lenient mode
 
-Mermaid sources often carry presentation statements: classes, inline styles, click handlers. A strict parse rejects them, like any statement outside the grammar. A lenient parse drops them and renders the structure:
+Mermaid sources often carry presentation statements: classes, inline styles, click handlers. A strict parse rejects the ones it cannot draw, like any statement outside the grammar. A lenient parse drops them and renders the rest:
 
 ```php
 $diagram = Diagram::fromMermaid($source, strict: false);
@@ -67,8 +67,9 @@ foreach ($result->getWarnings() as $warning) {
 |---|---|
 | `flowchart`, `graph` | `click`, `direction` inside a subgraph, and a `classDef`, `class`, `style` or `linkStyle` that a strict parse rejects: a property outside the [supported set](#flowchart-subset), a link that does not exist |
 | `gantt` | `click`, `topAxis`, and a `todayMarker` other than `off` |
-| `stateDiagram-v2`, `erDiagram` | `classDef`, `class A name`, `style`, `:::name` suffixes |
-| `classDiagram` | `classDef`, `cssClass`, `style`, `click`, `link`, `callback`, `:::name` suffixes |
+| `stateDiagram-v2`, `erDiagram` | a `classDef`, `class` or `style` that a strict parse rejects, and the `:::name` of a statement it rejects |
+| `block-beta`, `block` | a `classDef`, `class` or `style` that a strict parse rejects |
+| `classDiagram` | `click`, `link`, `callback`, a `classDef`, `cssClass` or `style` that a strict parse rejects, and the `:::name` of a statement it rejects |
 | `sequenceDiagram` | `link`, `links`, `properties` |
 | `C4Context`, `C4Container`, `C4Component` | `Update*()` macros |
 
@@ -92,8 +93,13 @@ Header: `stateDiagram-v2` (or `stateDiagram`). Then, in any order:
 | `state A <<choice>>` / `<<fork>>` / `<<join>>` | routing pseudo-state |
 | `note right of A: text` / `note left of A: text` | note beside a state |
 | `note right of A` ... `end note` | multi-line note |
+| `classDef hot fill:#fee2e2` | class definition |
+| `class A,B hot` / `A --> B:::hot` | gives states a class; `:::` works on a transition only |
+| `style A,B fill:#fee2e2` | style of states, on top of their classes; a later `style` of the same state replaces it |
 
 State ids match `[A-Za-z_][A-Za-z0-9_]*`. A state id belongs to one scope: a transition that names a state declared inside another composite is a semantic error. Concurrency regions (`--`) are rejected, never skipped.
+
+Styles take the properties of the [flowchart](#flowchart-subset), and a state takes its classes, then its `style`, as in a flowchart. Mermaid reads them only at the top level, so `classDef`, `class`, `style` and `:::` inside a composite are rejected, and so are a `default` class, a class on `[*]`, a `:::` on a state written alone, a style of a composite state and a style of a state that does not exist. The canonical output writes the styles after the structure.
 
 ## Git graph subset
 
@@ -186,8 +192,13 @@ Header: `classDiagram`. Then:
 | `Order ..> Clock` / `Clock <.. Order` | dependency |
 | `A -- B` / `A .. B` | solid and dashed link |
 | `Order "1" --> "0..*" Item : holds` | multiplicities and a label |
+| `cssClass "Order,Item" hot` / `class Order:::hot` | gives classes a style class |
+| `classDef hot fill:#fee2e2` | style class definition; `classDef a,b ...` defines several, and `default` applies to every class |
+| `style Order fill:#fee2e2` | style of one class, on top of its style classes |
 
 Class ids match `[A-Za-z_][A-Za-z0-9_]*`. The marker may sit on either side; the canonical output writes it on the target. Namespaces, generics (`List~T~`), notes and visibility parsing are outside the grammar.
+
+Styles take the properties of the [flowchart](#flowchart-subset). Mermaid applies each style statement once, to the classes that exist when it reads it, and applies the style classes in the order they were defined, so the one defined last wins, then the `style`. A statement Mermaid would draw otherwise is rejected: a `cssClass` or `style` naming a class declared below it, a style class given below its `classDef`, a class declared below `classDef default`, a `classDef` defined again below another one or below a `style` it would override, and a `classDef` name found inside another class name (Mermaid matches `hot` in `hotter`, and `de` in `default`). Mermaid also reads no hyphen in the first property, so a style starts with `fill`, `stroke` or `color`. The canonical output writes the `cssClass` lines, then the `classDef` lines in the order they were defined, then the `style` lines.
 
 ## ER diagram subset
 
@@ -202,8 +213,13 @@ Header: `erDiagram`. Then:
 | `int id` | attribute row (`type name`) inside an entity block |
 | `int id PK` / `int ref FK, UK` | key markers |
 | `int id PK "surrogate key"` | comment |
+| `classDef hot,warm fill:#fee2e2` | class definition; `default` applies to every entity |
+| `class ORDER,ITEM hot,new` / `ORDER:::hot` | gives entities classes; `:::` also works on an entity block and on either end of a relationship |
+| `style ORDER fill:#fee2e2` | style of entities, on top of their classes |
 
 Cardinality tokens are written per side, as in Mermaid: `\|o` / `o\|` (zero or one), `\|\|` (exactly one), `}o` / `o{` (zero or more), and `}\|` / `\|{` (one or more). The mirrored spelling of earlier versions (`o{` on the left) still parses, and the canonical output is Mermaid's. Entity ids match `[A-Za-z_][A-Za-z0-9_-]*`. Quoted attribute names, composite attributes and entity aliases are outside the grammar.
+
+Styles take the properties of the [flowchart](#flowchart-subset) and cascade as in a flowchart. Mermaid styles only an entity declared above the statement, and reads no dot in a style, so a `class` or `style` before its entity and a value such as `1.5px` are rejected, and so is a class name its lexer reads as a keyword (`one`, `many`, `to`, `end`, `style`, `class`, `classDef`, `subgraph`, or a name starting `u-`). A filled entity has its header filled too. The canonical output writes the styles after the structure.
 
 ## Timeline subset
 
@@ -313,8 +329,13 @@ Two grammars, one model.
 | `Solver --> Grid` / `Solver --- Grid` | relationship, kept in the order written |
 | `Solver -- "measures" --> Text` | labeled relationship |
 | `columns 3` / `space` / `Grid:2` | grid hints, read and left to the layout |
+| `classDef hot fill:#fee2e2` | class definition |
+| `class Solver,Grid hot` | gives blocks a class |
+| `style Solver fill:#fee2e2` | style of one block, on top of its classes; a later `style` of the same block replaces it |
 
-The title travels in a frontmatter block. Block and group ids match `[A-Za-z_][A-Za-z0-9_]*`; labels are written in double quotes and cannot contain one. Shapes other than the rectangle, anonymous or nested `block` groups, and block arrows are rejected; `style`, `classDef` and `class` lines are rejected in strict mode and dropped in lenient mode.
+The title travels in a frontmatter block. Block and group ids match `[A-Za-z_][A-Za-z0-9_]*`; labels are written in double quotes and cannot contain one. Shapes other than the rectangle, anonymous or nested `block` groups, and block arrows are rejected.
+
+Styles take the properties of the [flowchart](#flowchart-subset), and a block takes its classes, then its `style`. Mermaid styles only a block declared above the statement and draws a group's classes over its style, so a `class` or `style` before its block and a style of a group are rejected, and so is a `default` class, which Mermaid gives only to the blocks with no class. The canonical output writes the styles after the structure.
 
 `block` with these statements is the Atelier dialect of earlier releases, still read:
 
@@ -395,7 +416,7 @@ try {
 The message says what to write instead when it can:
 
 - **A common mistake** names the fix: `A -> B` in a flowchart or state diagram ("a link takes two dashes"), and a feature Mermaid has but this package does not read is named as such (`box` groups, `@{ shape: … }`, `excludes`, the `vert` tag…).
-- **A presentation statement** that a strict parse rejects (`classDef` in a state diagram, `click`, a flowchart style outside the supported set) ends with "parse with strict: false to drop it".
+- **A presentation statement** that a strict parse rejects (`classDef default` in a state diagram, `click`, a style outside the supported set) ends with "parse with strict: false to drop it".
 - **An unknown header** suggests the closest one (`sequence` → `sequenceDiagram`, `flowChart` → `flowchart`), and a Mermaid diagram type this package does not read (`quadrantChart`, `xychart-beta`, `C4Dynamic`…) is named as such.
 
 Two error classes share this shape:

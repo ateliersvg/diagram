@@ -18,8 +18,10 @@ use Atelier\Diagram\Theme\Theme;
  * the line numbering of the input, so diagnostics still point at the line
  * the author wrote.
  *
- * In lenient mode, presentation statements (classes, styles, links) are
- * dropped and reported as warnings, so the structure still renders.
+ * In lenient mode, presentation statements (classes, styles, links) a
+ * grammar does not read are dropped and reported as warnings, so the
+ * structure still renders; so are the style statements a grammar reads but
+ * rejects, once the parser has rejected them (see withoutStyleAt()).
  *
  * The settings of the frontmatter `config` block and of `%%{init: ...}%%`
  * directives are read in both modes: the theme applies when it names a
@@ -30,13 +32,8 @@ final readonly class Preamble
     private const array PRESENTATION = [
         'flowchart' => '/^(?:click\s|direction\s+(?:TB|TD|BT|LR|RL)$)/',
         'graph' => '/^(?:click\s|direction\s+(?:TB|TD|BT|LR|RL)$)/',
-        'stateDiagram' => '/^(?:classDef\s|class\s+\S+\s+\S|style\s)/',
-        'stateDiagram-v2' => '/^(?:classDef\s|class\s+\S+\s+\S|style\s)/',
-        'classDiagram' => '/^(?:classDef\s|cssClass\s|style\s|click\s|link\s|callback\s)/',
-        'erDiagram' => '/^(?:classDef\s|class\s+\S+\s+\S|style\s)/',
+        'classDiagram' => '/^(?:click\s|link\s|callback\s)/',
         'mindmap' => '/^:::?\S/',
-        'block' => '/^(?:classDef\s|class\s+\S+\s+\S|style\s)/',
-        'block-beta' => '/^(?:classDef\s|class\s+\S+\s+\S|style\s)/',
         'sequenceDiagram' => '/^(?:links?\s|properties\s)/',
         'gantt' => '/^(?:(?i:click)\s|(?i:todayMarker)\s(?!off$)|(?i:topAxis)$)/',
         'C4Context' => '/^Update[A-Za-z]+\(.*\)$/',
@@ -49,19 +46,31 @@ final readonly class Preamble
      */
     private const array TERMINATED_GRAMMARS = ['flowchart', 'graph', 'sequenceDiagram', 'erDiagram', 'requirementDiagram'];
 
+    /**
+     * Grammars that read their style statements, and those statements: in
+     * lenient mode, the parser drops the ones it rejects (see withoutStyleAt()).
+     */
+    private const array STYLED_GRAMMARS = [
+        'flowchart' => '/^(?:classDef|class|style|linkStyle)\s/',
+        'graph' => '/^(?:classDef|class|style|linkStyle)\s/',
+        'stateDiagram' => '/^(?:classDef|class|style)\s/',
+        'stateDiagram-v2' => '/^(?:classDef|class|style)\s/',
+        'classDiagram' => '/^(?:classDef|cssClass|style)\s/',
+        'erDiagram' => '/^(?:classDef|class|style)\s/',
+        'block' => '/^(?:classDef|class|style)\s/',
+        'block-beta' => '/^(?:classDef|class|style)\s/',
+    ];
+
+    /**
+     * Grammars whose `:::name` a lenient parse strips from a statement the
+     * parser rejects, and reads the rest.
+     */
     private const array INLINE_CLASS_GRAMMARS = ['stateDiagram', 'stateDiagram-v2', 'classDiagram', 'erDiagram'];
 
     /**
-     * Grammars that read `classDef`, `class`, `style` and `linkStyle`: in
-     * lenient mode, the parser drops those it rejects (see withoutStyleAt()).
-     */
-    private const array STYLED_GRAMMARS = ['flowchart', 'graph'];
-
-    private const string STYLE_STATEMENT = '/^(?:classDef|class|style|linkStyle)\s/';
-
-    /**
      * @param list<ParserDiagnostic> $warnings
-     * @param Theme|null             $theme    the preset named by the source's Mermaid theme setting
+     * @param string|null            $lenientKeyword the header keyword, in lenient mode
+     * @param Theme|null             $theme          the preset named by the source's Mermaid theme setting
      */
     private function __construct(
         public string $source,
@@ -69,29 +78,35 @@ final readonly class Preamble
         public ?string $accessibleTitle,
         public ?string $accessibleDescription,
         public array $warnings,
-        private bool $dropsStyles = false,
+        private ?string $lenientKeyword = null,
         public ?Theme $theme = null,
     ) {
     }
 
     /**
      * In lenient mode, the same source without the style statement at
-     * $lineNumber, which the parser rejected, and a warning in its place;
-     * null when that line is no style statement to drop.
+     * $lineNumber, which the parser rejected, or without the `:::name` of
+     * that statement, and a warning; null when there is nothing to drop.
      */
     public function withoutStyleAt(int $lineNumber): ?self
     {
         $lines = explode("\n", $this->source);
-        $trimmed = trim($lines[$lineNumber - 1] ?? '');
-        if (!$this->dropsStyles || 1 !== preg_match(self::STYLE_STATEMENT, $trimmed)) {
+        $raw = $lines[$lineNumber - 1] ?? '';
+        $keyword = (string) $this->lenientKeyword;
+        if (isset(self::STYLED_GRAMMARS[$keyword]) && 1 === preg_match(self::STYLED_GRAMMARS[$keyword], trim($raw))) {
+            $lines[$lineNumber - 1] = '';
+            $what = 'presentation statement';
+        } elseif (\in_array($keyword, self::INLINE_CLASS_GRAMMARS, true) && $raw !== ($stripped = self::stripInlineClasses($raw))) {
+            $lines[$lineNumber - 1] = $stripped;
+            $what = 'inline class';
+        } else {
             return null;
         }
 
-        $lines[$lineNumber - 1] = '';
-        $warnings = [...$this->warnings, self::ignored(new Line($lineNumber, $trimmed), 'presentation statement')];
+        $warnings = [...$this->warnings, self::ignored(new Line($lineNumber, trim($raw)), $what)];
         usort($warnings, static fn (ParserDiagnostic $a, ParserDiagnostic $b): int => $a->span->startLine <=> $b->span->startLine);
 
-        return new self(implode("\n", $lines), $this->title, $this->accessibleTitle, $this->accessibleDescription, $warnings, true, $this->theme);
+        return new self(implode("\n", $lines), $this->title, $this->accessibleTitle, $this->accessibleDescription, $warnings, $keyword, $this->theme);
     }
 
     /**
@@ -104,7 +119,7 @@ final readonly class Preamble
         $statement = trim($statement);
 
         return (isset(self::PRESENTATION[$keyword]) && 1 === preg_match(self::PRESENTATION[$keyword], $statement))
-            || (\in_array($keyword, self::STYLED_GRAMMARS, true) && 1 === preg_match(self::STYLE_STATEMENT, $statement));
+            || (isset(self::STYLED_GRAMMARS[$keyword]) && 1 === preg_match(self::STYLED_GRAMMARS[$keyword], $statement));
     }
 
     public static function read(string $source, ?ParserInputLimits $limits = null, bool $strict = true): self
@@ -222,15 +237,6 @@ final readonly class Preamble
             if (isset(self::PRESENTATION[$keyword]) && 1 === preg_match(self::PRESENTATION[$keyword], $trimmed)) {
                 $warnings[] = self::ignored(new Line($index + 1, $trimmed), 'presentation statement');
                 $lines[$index] = '';
-                continue;
-            }
-
-            if (\in_array($keyword, self::INLINE_CLASS_GRAMMARS, true) && str_contains($trimmed, ':::')) {
-                $stripped = self::stripInlineClasses($lines[$index]);
-                if ($stripped !== $lines[$index]) {
-                    $warnings[] = self::ignored(new Line($index + 1, $trimmed), 'inline class');
-                    $lines[$index] = $stripped;
-                }
             }
         }
 
@@ -246,7 +252,7 @@ final readonly class Preamble
         $warnings = [...$warnings, ...$ignored];
         usort($warnings, static fn (ParserDiagnostic $a, ParserDiagnostic $b): int => $a->span->startLine <=> $b->span->startLine);
 
-        return new self(implode("\n", $lines), $title, $accessibleTitle, $accessibleDescription, $warnings, !$strict && \in_array($keyword, self::STYLED_GRAMMARS, true), $theme);
+        return new self(implode("\n", $lines), $title, $accessibleTitle, $accessibleDescription, $warnings, $strict ? null : $keyword, $theme);
     }
 
     /**
@@ -470,7 +476,7 @@ final readonly class Preamble
                 ++$depth;
             } elseif (!$quoted && str_contains('])}', $char)) {
                 $depth = max(0, $depth - 1);
-            } elseif (!$quoted && 0 === $depth && 1 === preg_match('/\G:::[A-Za-z_][A-Za-z0-9_-]*/', $raw, $match, 0, $index)) {
+            } elseif (!$quoted && 0 === $depth && 1 === preg_match('/\G:::[A-Za-z_][A-Za-z0-9_-]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_-]*)*/', $raw, $match, 0, $index)) {
                 $index += \strlen($match[0]) - 1;
                 continue;
             }

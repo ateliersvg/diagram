@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Layout\State;
 
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
+use Atelier\Diagram\Layout\Support\ElementStyle;
 use Atelier\Diagram\Layout\Support\LayeredGraph;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
+use Atelier\Diagram\Model\StyleSheet;
 use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\GroupNode;
 use Atelier\Diagram\Scene\LineNode;
@@ -63,7 +65,7 @@ final class StateLayoutEngine
 
     public function layout(StateDiagram $diagram, Theme $theme): Scene
     {
-        [$nodes, $width, $height] = $this->arrange($diagram, $theme, 4.0 * $theme->spacingUnit);
+        [$nodes, $width, $height] = $this->arrange($diagram, $theme, 4.0 * $theme->spacingUnit, $diagram->styles);
 
         return new Scene($width, $height, $theme->backgroundColor, $nodes, title: $diagram->title?->text);
     }
@@ -71,10 +73,11 @@ final class StateLayoutEngine
     /**
      * Lays out one scope: the root diagram, or the inside of a composite
      * state, which is arranged on its own and then placed as a single box.
+     * $styles are those of the root diagram, which name states at any depth.
      *
      * @return array{0: list<NodeInterface>, 1: float, 2: float} nodes, width, height
      */
-    private function arrange(StateDiagram $diagram, Theme $theme, float $margin): array
+    private function arrange(StateDiagram $diagram, Theme $theme, float $margin, StyleSheet $styles): array
     {
         $tb = !$diagram->direction->isHorizontal();
         $reversed = $diagram->direction->isReversed();
@@ -166,7 +169,7 @@ final class StateLayoutEngine
                     $h += $metrics->height;
                 }
             } elseif (null !== $state && null !== $state->composite) {
-                [$innerNodes, $innerWidth, $innerHeight] = $this->arrange($state->composite, $theme, 2.0 * $su);
+                [$innerNodes, $innerWidth, $innerHeight] = $this->arrange($state->composite, $theme, 2.0 * $su, $styles);
                 $metrics = $this->measurer->measureLine($state->label, $theme->fontSize, FontWeight::Bold);
                 $header = $metrics->height + 1.6 * $su;
                 $composites[$i] = [$innerNodes, $innerWidth, $innerHeight, $header];
@@ -179,7 +182,7 @@ final class StateLayoutEngine
                 $w = $tb ? 10.0 * $su : 0.8 * $su;
                 $h = $tb ? 0.8 * $su : 10.0 * $su;
             } elseif (isset($labels[$i])) {
-                $metrics = $this->measurer->measureLine($labels[$i], $theme->fontSize);
+                $metrics = $this->measurer->measureLine($labels[$i], $theme->fontSize, ElementStyle::weight($styles->forElement($ids[$i])));
                 $w = $metrics->width + 5.0 * $su;
                 $h = $metrics->height + 3.0 * $su;
                 if (null !== $theme->minNodeWidth) {
@@ -433,6 +436,8 @@ final class StateLayoutEngine
                 continue;
             }
             $kind = $states[$i]->kind;
+            // The theme, then the state's classes and style on top.
+            $styled = $styles->forElement($ids[$i]);
             if (StateKind::Choice === $kind) {
                 $shapeNodes[] = new PathNode(\sprintf(
                     'M %s %s L %s %s L %s %s L %s %s Z',
@@ -440,11 +445,11 @@ final class StateLayoutEngine
                     PathData::number($cx + $w / 2.0), PathData::number($cy),
                     PathData::number($cx), PathData::number($cy + $h / 2.0),
                     PathData::number($cx - $w / 2.0), PathData::number($cy),
-                ), $boxStyle);
+                ), ElementStyle::shape($styled, $boxStyle));
                 continue;
             }
             if (StateKind::State !== $kind) {
-                $shapeNodes[] = new RectNode($cx - $w / 2.0, $cy - $h / 2.0, $w, $h, ShapeStyle::filled($theme->nodeStrokeColor), 0.3 * $su);
+                $shapeNodes[] = new RectNode($cx - $w / 2.0, $cy - $h / 2.0, $w, $h, ElementStyle::shape($styled, ShapeStyle::filled($theme->nodeStrokeColor)), 0.3 * $su);
                 continue;
             }
             if (isset($composites[$i])) {
@@ -458,9 +463,10 @@ final class StateLayoutEngine
                 $shapeNodes[] = new GroupNode($innerNodes, translateX: $left + ($w - $innerWidth) / 2.0, translateY: $top + $header);
                 continue;
             }
-            $shapeNodes[] = new RectNode($cx - $w / 2.0, $cy - $h / 2.0, $w, $h, $boxStyle, 0.75 * $su);
-            $metrics = $this->measurer->measureLine($labels[$i], $theme->fontSize);
-            $textNodes[] = new TextNode($cx, $cy - $metrics->height / 2.0 + $metrics->ascent, $labels[$i], $textStyle);
+            $shapeNodes[] = new RectNode($cx - $w / 2.0, $cy - $h / 2.0, $w, $h, ElementStyle::shape($styled, $boxStyle), 0.75 * $su);
+            $ownText = ElementStyle::text($styled, $textStyle);
+            $metrics = $this->measurer->measureLine($labels[$i], $theme->fontSize, $ownText->fontWeight);
+            $textNodes[] = new TextNode($cx, $cy - $metrics->height / 2.0 + $metrics->ascent, $labels[$i], $ownText);
         }
 
         // Scene dimensions and optional title.

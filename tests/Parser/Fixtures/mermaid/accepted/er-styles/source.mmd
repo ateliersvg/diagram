@@ -1,0 +1,9 @@
+erDiagram
+    CUSTOMER:::calm {
+        string name
+    }
+    CUSTOMER ||--o{ ORDER:::hot, quiet : places
+    classDef calm, quiet fill:#dcfce7
+    classDef hot stroke:#b91c1c,stroke-width:2px
+    class CUSTOMER quiet
+    style ORDER color:#7f1d1d,font-weight:bold

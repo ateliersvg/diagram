@@ -120,6 +120,15 @@ Diagram::of($diagram)->saveSvg('layout-kernel.svg');
   | `$to` | `string` | Target block identifier. |
   | `$label` | `?string` | Optional connector label. |
 
+`classDef()` / `addClass()` / `style()`
+: Style blocks as Mermaid's `classDef`, `class` and `style` do, on top of the theme. `classDef default` and a style of a group throw when the diagram is built.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$name` / `$class` | `string` | Class name, a word. |
+  | `$style` | `Style\|string` | Properties such as `'fill:#fee2e2,stroke:#b91c1c'`. |
+  | `...$ids` / `$id` | `string` | Blocks to style; an id that names none declares one. |
+
 `build()`
 : Assembles the immutable `BlockDiagram`. An open group, an empty diagram, or a group without members throws.
 
@@ -137,6 +146,8 @@ Diagram::of($diagram)->saveSvg('layout-kernel.svg');
 ## Themes
 
 Block diagrams use `nodeFillColor` for block boxes, `mutedTextColor` for block and group borders and the id text, `nodeStrokeColor` for connectors and arrowheads, and `textColor` for labels.
+
+A block can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. See [Mermaid support](../mermaid.md#block-diagram-subset).
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 

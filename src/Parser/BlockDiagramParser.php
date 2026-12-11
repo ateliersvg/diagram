@@ -34,7 +34,9 @@ use Atelier\Diagram\Parser\Support\StatementRules;
  *         Solver -- "fills" --> Cache
  *
  * `columns`, `space` and the `:2` width of a block are read and left to the
- * layout. Shapes other than the rectangle and nested blocks are rejected.
+ * layout. `classDef`, `class` and `style` style the blocks declared above
+ * them, as Mermaid does. Shapes other than the rectangle and nested blocks
+ * are rejected.
  *
  * `block` with `block Solver [Solver]`, `group Core [Core]` and
  * `A -> B : label` lines is the Atelier dialect of earlier releases, still
@@ -51,6 +53,14 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
     private const string BETA_GROUP = 'block.beta_group';
     private const string BETA_EDGE = 'block.beta_edge';
     private const string BETA_HINT = 'block.beta_hint';
+    private const string CLASS_DEF = 'block.class_def';
+    private const string CLASS_STATEMENT = 'block.class';
+    private const string STYLE = 'block.style';
+
+    /**
+     * A class name, as Mermaid's block lexer reads it: a word.
+     */
+    private const string CLASS_NAME = '[A-Za-z_][A-Za-z0-9_]*';
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): BlockDiagram
     {
@@ -68,11 +78,14 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
         $beta = 'block-beta' === $header?->line->content
             || 1 !== preg_match('/^[ \t]*(?:(?:block|group)[ \t]+[A-Za-z_]|title[ \t]|[A-Za-z_]\w*[ \t]*->)/m', $source);
 
+        /** @var array<string, bool> $known block ids declared so far => whether the id names a group */
+        $known = [];
+
         return $runner->parseWithHeader(
             $source,
             $builder,
-            function (BlockDiagramBuilder $builder, Line $line) use ($groups, $beta): void {
-                $beta ? $this->parseBetaLine($builder, $line, $groups) : $this->parseLine($builder, $line, $groups);
+            function (BlockDiagramBuilder $builder, Line $line) use ($groups, $beta, &$known): void {
+                $beta ? $this->parseBetaLine($builder, $line, $groups, $known) : $this->parseLine($builder, $line, $groups);
             },
             static fn (BlockDiagramBuilder $builder): BlockDiagram => $builder->build(),
             $header,
@@ -86,7 +99,10 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
         );
     }
 
-    private function parseBetaLine(BlockDiagramBuilder $builder, Line $line, BlockScanner $groups): void
+    /**
+     * @param array<string, bool> $known
+     */
+    private function parseBetaLine(BlockDiagramBuilder $builder, Line $line, BlockScanner $groups, array &$known): void
     {
         $groups->observe($line);
         $matcher = new StatementMatcher($line);
@@ -95,6 +111,10 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
 
         // Grid hints shape the Mermaid layout and have no part in the model.
         if (null !== $matcher->matchRule(self::rule(self::BETA_HINT, '/^columns\s+(?:\d+|auto)$/'))) {
+            return;
+        }
+
+        if ($this->readStyle($builder, $line, $known)) {
             return;
         }
 
@@ -108,6 +128,7 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
             }
             $text = self::firstFilled($match->optional(2), $match->optional(3));
             $builder->beginGroup($groupId, $text);
+            $known[$groupId] = true;
             $groups->begin('group', $groupId, $text ?? $groupId, $line);
 
             return;
@@ -123,8 +144,15 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
 
         if (null !== $match = $matcher->matchRule(self::rule(self::BETA_EDGE, '/^('.$id.')\s*(?:--\s*"([^"]*)"\s*)?--[->]\s*('.$id.')$/'))) {
             $builder->relationship($match->get(1), $match->get(3), self::firstFilled($match->optional(2)));
+            $known[$match->get(1)] ??= false;
+            $known[$match->get(3)] ??= false;
 
             return;
+        }
+
+        // A style statement readStyle() did not take is not a row of blocks.
+        if (1 === preg_match('/^(?:classDef|class|style)(?:\s|$)/', $line->content)) {
+            throw ParseErrors::unsupported($line, 'block diagram');
         }
 
         // What is left is a row of blocks: `Solver["Solver"] space Grid:2`.
@@ -139,6 +167,58 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
                 continue;
             }
             $builder->block($block[1], self::firstFilled($block[2] ?? null, $block[3] ?? null));
+            $known[$block[1]] = false;
+        }
+    }
+
+    /**
+     * Reads `classDef`, `class` and `style`. Mermaid styles only a block
+     * declared above: a class given earlier hides the block, and a style
+     * given earlier fails.
+     *
+     * @param array<string, bool> $known
+     */
+    private function readStyle(BlockDiagramBuilder $builder, Line $line, array $known): bool
+    {
+        $matcher = new StatementMatcher($line);
+        $id = IdentifierPattern::STRICT;
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::CLASS_DEF, '/^classDef\s+('.self::CLASS_NAME.')\s+(.+)$/'))) {
+            if (0 === strcasecmp($match->get(1), 'default')) {
+                throw ParseErrors::syntax($line, 'A block diagram takes no "default" class: Mermaid applies it only to the blocks with no class', ParserDiagnosticCode::UnsupportedSyntax);
+            }
+            $builder->classDef($match->get(1), $match->get(2));
+
+            return true;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::CLASS_STATEMENT, '/^class\s+('.$id.'(?:,'.$id.')*)\s+('.self::CLASS_NAME.')$/'))) {
+            foreach (explode(',', $match->get(1)) as $target) {
+                self::styledBlock($line, $known, $target);
+                $builder->addClass($match->get(2), $target);
+            }
+
+            return true;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::STYLE, '/^style\s+('.$id.')\s+(.+)$/'))) {
+            self::styledBlock($line, $known, $match->get(1));
+            $builder->style($match->get(1), $match->get(2));
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<string, bool> $known
+     */
+    private static function styledBlock(Line $line, array $known, string $id): void
+    {
+        $group = $known[$id] ?? throw ParseErrors::syntax($line, \sprintf('"%s" names no block declared above: Mermaid styles only those', $id), ParserDiagnosticCode::SemanticError);
+        if ($group) {
+            throw ParseErrors::syntax($line, \sprintf('Group "%s" cannot take a class or a style: Mermaid draws a group\'s classes over its style', $id), ParserDiagnosticCode::UnsupportedSyntax);
         }
     }
 

@@ -64,11 +64,14 @@ final class ParserHintsTest extends TestCase
      */
     public static function presentation(): iterable
     {
-        yield 'a state class' => ["stateDiagram-v2\n    [*] --> A\n    classDef bad fill:#f00\n"];
+        yield 'a state default class' => ["stateDiagram-v2\n    [*] --> A\n    classDef default fill:#f00\n"];
+        yield 'a state style on an unknown state' => ["stateDiagram-v2\n    [*] --> A\n    style B fill:#f00\n"];
+        yield 'an entity style with a dot' => ["erDiagram\n    A\n    style A stroke-width:1.5px\n"];
+        yield 'a block class given before its block' => ["block-beta\n    class A hot\n    A\n"];
         yield 'a flowchart click' => ["flowchart LR\n    A --> B\n    click A call f()\n"];
         yield 'a flowchart style the grammar rejects' => ["flowchart LR\n    A --> B\n    style A fill:rgb(1,2,3)\n"];
         yield 'a mindmap icon' => ["mindmap\n  root\n    ::icon(fa fa-book)\n"];
-        yield 'a class css class' => ["classDiagram\n    class A\n    cssClass \"A\" hot\n"];
+        yield 'a class css class on an unknown class' => ["classDiagram\n    class A\n    cssClass \"B\" hot\n"];
     }
 
     #[DataProvider('presentation')]
@@ -86,6 +89,7 @@ final class ParserHintsTest extends TestCase
     {
         $this->assertStringNotContainsString('strict: false', self::failure("stateDiagram-v2\n    A -> B\n")->getMessage());
         $this->assertStringNotContainsString('strict: false', self::failure("classDiagram\n    class A:::foo junk\n")->getMessage(), 'A lenient parse strips the class and still rejects the rest.');
+        $this->assertStringNotContainsString('strict: false', self::failure("stateDiagram-v2\n    A:::hot\n")->getMessage(), 'A lenient parse strips the class and keeps the line.');
     }
 
     /**

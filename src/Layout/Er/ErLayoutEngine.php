@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Layout\Er;
 use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Er\ErRelationship;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
+use Atelier\Diagram\Layout\Support\ElementStyle;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\RankRouter;
 use Atelier\Diagram\Layout\Support\TitleArtist;
@@ -64,11 +65,12 @@ final class ErLayoutEngine
 
         $sizes = [];
         foreach ($diagram->entities as $entity) {
-            $width = max(15.0 * $su, $this->measurer->measureLine($entity->id, $theme->fontSize, FontWeight::Bold)->width + 2.0 * $paddingX);
+            $styled = $diagram->styles->forElement($entity->id);
+            $width = max(15.0 * $su, $this->measurer->measureLine($entity->id, $theme->fontSize, ElementStyle::weight($styled, FontWeight::Bold))->width + 2.0 * $paddingX);
             foreach ($entity->attributes as $attribute) {
                 // Name sits left, type right; reserve a real gap between them
                 // so long names like "trackingNumber" never collide the type.
-                $nameWidth = $this->measurer->measureLine($attribute->name, 0.9 * $theme->fontSize)->width;
+                $nameWidth = $this->measurer->measureLine($attribute->name, 0.9 * $theme->fontSize, ElementStyle::weight($styled))->width;
                 if ([] !== $attribute->keys) {
                     $nameWidth += 0.75 * $su + $this->measurer->measureLine(implode(',', $attribute->keys), 0.72 * $theme->fontSize, FontWeight::Bold)->width;
                 }
@@ -164,24 +166,32 @@ final class ErLayoutEngine
 
         foreach ($diagram->entities as $entity) {
             $frame = $frames[$entity->id];
-            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $boxStyle, 5.0);
-            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $headerHeight, $headerStyle, 5.0);
-            $nodes[] = new LineNode($frame->x, $frame->y + $headerHeight, $frame->right(), $frame->y + $headerHeight, $separatorStyle);
+            // The theme, then the entity's classes and style on top. A fill
+            // fills the header too, which then takes the text colour.
+            $styled = $diagram->styles->forElement($entity->id);
+            $fill = $styled?->fill();
+            $ownTitle = ElementStyle::text($styled, null === $fill ? $titleStyle : new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor));
+            $ownAttribute = ElementStyle::text($styled, $attributeStyle);
+            $ownType = ElementStyle::text($styled, $typeStyle);
+            $ownKeys = ElementStyle::text($styled, new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor));
+            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, ElementStyle::shape($styled, $boxStyle), 5.0);
+            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $headerHeight, null === $fill ? $headerStyle : ShapeStyle::filled($fill), 5.0);
+            $nodes[] = new LineNode($frame->x, $frame->y + $headerHeight, $frame->right(), $frame->y + $headerHeight, ElementStyle::shape($styled, $separatorStyle));
 
-            $titleMetrics = $this->measurer->measureLine($entity->id, $theme->fontSize, FontWeight::Bold);
-            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $frame->y + ($headerHeight - $titleMetrics->height) / 2.0 + $titleMetrics->ascent, $entity->id, $titleStyle);
+            $titleMetrics = $this->measurer->measureLine($entity->id, $theme->fontSize, $ownTitle->fontWeight);
+            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $frame->y + ($headerHeight - $titleMetrics->height) / 2.0 + $titleMetrics->ascent, $entity->id, $ownTitle);
 
             foreach ($entity->attributes as $index => $attribute) {
                 $rowTop = $frame->y + $headerHeight + $index * $rowHeight;
-                $metrics = $this->measurer->measureLine($attribute->name, $attributeStyle->fontSize);
+                $metrics = $this->measurer->measureLine($attribute->name, $attributeStyle->fontSize, $ownAttribute->fontWeight);
                 $typeMetrics = $this->measurer->measureLine($attribute->type, $typeStyle->fontSize);
                 $baseline = $rowTop + ($rowHeight - $metrics->height) / 2.0 + $metrics->ascent;
-                $nodes[] = new TextNode($frame->x + $paddingX, $baseline, $attribute->name, $attributeStyle);
+                $nodes[] = new TextNode($frame->x + $paddingX, $baseline, $attribute->name, $ownAttribute);
                 if ([] !== $attribute->keys) {
                     // Browser fonts run wider than the estimate, hence the same safety factor as the row width.
-                    $nodes[] = new TextNode($frame->x + $paddingX + 1.25 * $metrics->width + 0.75 * $su, $baseline, implode(',', $attribute->keys), new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor));
+                    $nodes[] = new TextNode($frame->x + $paddingX + 1.25 * $metrics->width + 0.75 * $su, $baseline, implode(',', $attribute->keys), $ownKeys);
                 }
-                $nodes[] = new TextNode($frame->right() - $paddingX, $baseline - ($typeMetrics->ascent - $metrics->ascent), $attribute->type, $typeStyle);
+                $nodes[] = new TextNode($frame->right() - $paddingX, $baseline - ($typeMetrics->ascent - $metrics->ascent), $attribute->type, $ownType);
             }
         }
 

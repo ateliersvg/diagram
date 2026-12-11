@@ -24,6 +24,11 @@ final class ErDiagramSerializer
             $lines[] = '    '.$this->relationshipLine($relationship);
         }
 
+        $styles = $diagram->styles;
+        foreach ([...MermaidStyleStatements::classDefs($styles), ...MermaidStyleStatements::classesByRank($styles), ...MermaidStyleStatements::styles($styles)] as $line) {
+            $lines[] = '    '.$line;
+        }
+
         return implode("\n", $lines)."\n";
     }
 
