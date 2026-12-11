@@ -68,6 +68,10 @@ final class GitGraphBuilder
      */
     public function direction(Direction $direction): self
     {
+        if ($direction->isReversed()) {
+            throw new InvalidDiagramException('Git graphs flow left to right or top to bottom.');
+        }
+
         $this->direction = $direction;
 
         return $this;

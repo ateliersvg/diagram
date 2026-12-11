@@ -37,7 +37,7 @@ final class MermaidSerializerEdgeCasesTest extends TestCase
         );
 
         $this->assertSame(
-            "flowchart TD\n    title Pipeline\n    A[A]\n    B[B]\n    A --> B\n",
+            "---\ntitle: Pipeline\n---\nflowchart TD\n    A[A]\n    B[B]\n    A --> B\n",
             (new FlowchartSerializer())->serialize($flowchart),
         );
     }

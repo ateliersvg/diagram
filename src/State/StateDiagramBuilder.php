@@ -93,6 +93,10 @@ final class StateDiagramBuilder
 
     public function direction(Direction $direction): self
     {
+        if ($direction->isReversed()) {
+            throw new InvalidDiagramException('State diagrams flow top to bottom or left to right.');
+        }
+
         $this->direction = $direction;
 
         return $this;

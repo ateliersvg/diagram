@@ -8,6 +8,7 @@ use Atelier\Diagram\Flow\FlowchartBuilder;
 use Atelier\Diagram\Layout\Flow\FlowchartLayoutEngine;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Model\Direction;
+use Atelier\Diagram\Parser\FlowchartParser;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\RectNode;
@@ -174,5 +175,15 @@ final class FlowchartLayoutEngineTest extends TestCase
 
         $rects = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode));
         $this->assertCount(2, $rects, 'the self-loop must not create or displace a rank');
+    }
+
+    public function testTheTitleStaysCentredWhenALaneWidensTheDrawing(): void
+    {
+        $flowchart = (new FlowchartParser())->parse("---\ntitle: T\n---\nflowchart TD\n    N6 --> N4\n    N2 --> N4\n    N1 --> N3\n    N2 --> N1\n    N7 --> N4\n    N5 --> N6\n    N4 --> N1\n");
+        $scene = (new FlowchartLayoutEngine())->layout($flowchart, Theme::default());
+
+        $title = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'T' === $node->text))[0];
+        $this->assertGreaterThan(360.0, $scene->width);
+        $this->assertSame($scene->width / 2.0, $title->x);
     }
 }

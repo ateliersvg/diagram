@@ -355,7 +355,8 @@ final class Diagram
     }
 
     /**
-     * Inserts accTitle and accDescr right after the header line.
+     * Inserts accTitle and accDescr right after the header line, past any
+     * frontmatter block.
      */
     private function withAccessibility(string $mermaid): string
     {
@@ -374,7 +375,12 @@ final class Diagram
         }
 
         $lines = explode("\n", $mermaid);
-        array_splice($lines, 1, 0, $statements);
+        $header = 0;
+        if ('---' === $lines[0]) {
+            $close = array_search('---', \array_slice($lines, 1), true);
+            $header = false === $close ? 0 : $close + 2;
+        }
+        array_splice($lines, $header + 1, 0, $statements);
 
         return implode("\n", $lines);
     }

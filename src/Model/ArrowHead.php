@@ -16,4 +16,7 @@ enum ArrowHead
 
     /** Chevron. */
     case Open;
+
+    /** Two crossed strokes: a lost message, or a link that ends in a cross. */
+    case Cross;
 }

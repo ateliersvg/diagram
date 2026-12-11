@@ -24,4 +24,5 @@ return [
     'block' => Atelier\Diagram\Block\BlockDiagram::class,
     'architecture' => Atelier\Diagram\Architecture\ArchitectureDiagram::class,
     'c4' => Atelier\Diagram\C4\C4Diagram::class,
+    'flowchart-shapes' => Atelier\Diagram\Flow\Flowchart::class,
 ];

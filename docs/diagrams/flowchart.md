@@ -4,7 +4,7 @@ title: Flowchart
 ---
 # Flowchart Diagrams
 
-A flowchart is a set of rectangular nodes connected by directed, optionally labeled edges, with optional subgraph clusters grouping related nodes.
+A flowchart is a set of shaped nodes connected by edges, optionally labeled, with subgraph clusters grouping related nodes.
 
 <figure class="diagram-intro">
 <img src="../images/flowchart.svg" alt="A deployment workflow flowing from top to bottom">
@@ -21,26 +21,40 @@ A flowchart is a set of rectangular nodes connected by directed, optionally labe
 
 ## Overview
 
-The model lives in `Atelier\Diagram\Flow\`: `Flowchart`, `FlowNode` (`id`, `label` defaulting to the id), `FlowEdge` (`from`, `to`, optional label), and `FlowSubgraph` (`id`, `label`, member node ids, optional parent, depth). All model classes are immutable.
+The model lives in `Atelier\Diagram\Flow\`: `Flowchart`, `FlowNode` (`id`, `label` defaulting to the id, `shape`), `FlowEdge` (`from`, `to`, optional label, `line`, `head`), and `FlowSubgraph` (`id`, `label`, member node ids, optional parent, depth). `FlowShape` and `FlowLine` are the enums behind node outlines and edge strokes. All model classes are immutable.
 
 Reach for it to model process steps and decisions: a checkout flow, a build pipeline, a request lifecycle. Use a [state diagram](state-diagram.md) instead when you are modeling the discrete states of a single subject rather than a sequence of steps.
 
 ## Format
 
-Flowcharts round-trip through a `flowchart` subset:
+Flowcharts round-trip through the Mermaid `flowchart` grammar:
 
 ```mermaid
+---
+title: Order flow
+---
 flowchart TD
-    subgraph checkout [Checkout flow]
-        A[Cart]
-        subgraph payment [Payment checks]
-        B[Payment]
-        end
+    A([Start]) --> B{In stock?}
+    B -->|yes| C[[Charge card]]
+    B -. no .-> D[(Backlog)]
+    C ==> E((Done))
+    subgraph pay [Payment]
+        C
     end
-    A -->|pay| B
 ```
 
-Nodes are declared with `A[Label]`, edges with `A --> B` (or `A -->|label| B`), and clusters with `subgraph id [Label]` ... `end`. Subgraphs nest. Alternate node shapes, link styles, class declarations, markdown labels, and click handlers are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#flowchart-subset).
+| Shape | Syntax | `FlowShape` |
+|---|---|---|
+| Rectangle | `A[Label]` | `Rectangle` |
+| Rounded | `A(Label)` | `Rounded` |
+| Stadium | `A([Label])` | `Stadium` |
+| Subroutine | `A[[Label]]` | `Subroutine` |
+| Cylinder | `A[(Label)]` | `Cylinder` |
+| Circle | `A((Label))` | `Circle` |
+| Diamond | `A{Label}` | `Diamond` |
+| Hexagon | `A{{Label}}` | `Hexagon` |
+
+Links come in three strokes, each with an arrow, a cross, or a plain end: `-->`, `---`, `--x`, `-.->`, `-.-`, `-.-x`, `==>`, `===`, `==x`. A label goes between pipes (`A -->|yes| B`) or inside the link (`A -- yes --> B`). One line can chain hops (`A --> B --> C`) and fan out with `&` (`A & B --> C`). Clusters are `subgraph id [Label]` ... `end`, and they nest. Full grammar: [Mermaid support](../mermaid.md#flowchart-subset).
 
 ## Builder API
 
@@ -48,61 +62,72 @@ Nodes are declared with `A[Label]`, edges with `A --> B` (or `A -->|label| B`), 
 
 ```php
 use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Flow\FlowchartBuilder;
+use Atelier\Diagram\Flow\FlowLine;
+use Atelier\Diagram\Flow\FlowShape;
 use Atelier\Diagram\Model\Direction;
 
-$diagram = Diagram::flowchart()
+Diagram::flowchart()
     ->direction(Direction::TopToBottom)
-    ->title('Checkout')
-    ->node('A', 'Cart')                          // id + display label
-    ->node('B', 'Payment')
-    ->edge('A', 'B', 'pay')                      // directed, labeled edge
-    ->subgraph('checkout', 'Checkout flow', ['A', 'B'])
-    ->build();
-
-Diagram::of($diagram)->saveSvg('checkout.svg');
+    ->title('Order flow')
+    ->node('A', 'Start', FlowShape::Stadium)
+    ->node('B', 'In stock?', FlowShape::Diamond)
+    ->edge('A', 'B')
+    ->subgraph('pay', 'Payment', fn (FlowchartBuilder $pay) => $pay
+        ->node('C', 'Charge card', FlowShape::Subroutine))
+    ->edge('B', 'C', 'yes')
+    ->edge('B', 'D', 'no', FlowLine::Dotted)
+    ->diagram()
+    ->saveSvg('order-flow.svg');
 ```
 
 `node()`
-: Declares a node. Re-declaring an id replaces its label.
+: Declares a node. Re-declaring an id replaces its label and shape.
 
   | Argument | Type | Description |
   |---|---|---|
   | `$id` | `string` | Node identifier. |
   | `$label` | `?string` | Display label; defaults to `$id`. |
+  | `$shape` | `FlowShape` | Outline; `Rectangle` by default. |
 
 `edge()`
-: Adds a directed edge and auto-declares unknown endpoints. A later `node()` call can replace an auto-declared label.
+: Adds an edge. An endpoint that was never declared becomes a rectangle labelled with its id.
 
   | Argument | Type | Description |
   |---|---|---|
   | `$from` | `string` | Source node identifier. |
   | `$to` | `string` | Target node identifier. |
   | `$label` | `?string` | Optional edge label. |
+  | `$line` | `FlowLine` | `Solid` by default, `Dotted` or `Thick`. |
+  | `$head` | `ArrowHead` | `Arrow` by default, `None` or `Cross`. |
 
 `subgraph()`
-: Groups nodes into a cluster. Parent and depth allow nested clusters.
+: Groups nodes into a cluster. Pass a closure to declare the content in place: every node and edge endpoint it touches joins the cluster, and a `subgraph()` call inside it nests.
 
   | Argument | Type | Description |
   |---|---|---|
   | `$id` | `string` | Subgraph identifier. |
   | `$label` | `string` | Display label. |
-  | `$nodeIds` | `non-empty-list<string>` | Member node identifiers. |
-  | `$parentId` | `?string` | Optional parent subgraph identifier. |
-  | `$depth` | `int` | Nesting depth; defaults to `0`. |
+  | `$nodes` | `\Closure` or `non-empty-list<string>` | A closure receiving the builder, or the ids of nodes that already exist. |
+  | `$parentId` | `?string` | List form only: parent subgraph identifier. |
+  | `$depth` | `int` | List form only: nesting depth; defaults to `0`. |
 
 `direction()`
 : Sets the flow direction.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$direction` | `Direction` | `TopToBottom` by default, or `LeftToRight`. |
+  | `$direction` | `Direction` | `TopToBottom` by default, `LeftToRight`, `BottomToTop` or `RightToLeft`. |
 
 `title()`
-: Sets a title serialized as `title Text` in Mermaid output.
+: Sets a title, serialized as a frontmatter block in Mermaid output.
 
   | Argument | Type | Description |
   |---|---|---|
   | `$title` | `string` | Non-empty title. |
+
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
 : Assembles the immutable `Flowchart`. An empty diagram throws.
@@ -111,18 +136,18 @@ Diagram::of($diagram)->saveSvg('checkout.svg');
 
 | Setting | Default | Effect |
 |---|---|---|
-| `direction(Direction)` | `TopToBottom` | serialized `TD`/`TB`, or `LR` for `LeftToRight` |
-| `title(string)` | none | heading included in Mermaid serialization |
+| `direction(Direction)` | `TopToBottom` | serialized `TD`, `LR`, `BT` or `RL` |
+| `title(string)` | none | heading, serialized as frontmatter |
 | `Theme::minNodeWidth` / `minNodeHeight` | `null` | floor for node boxes |
 
-- **Subgraph nesting**: subgraphs render as cluster boxes around their members and can nest via `$parentId` / `$depth`.
-- **Node labels are single-line**: labels are measured on one line (`measureLine`); they are not wrapped, so long labels widen the node.
+- **Subgraph nesting**: subgraphs render as cluster boxes around their members and nest, through nested closures or `$parentId` / `$depth`.
+- **Node labels are single-line**: labels are measured on one line (`measureLine`), so a long label widens its node.
 
-`Layout\Flow\FlowchartLayoutEngine` ranks nodes from edges, solves each rank on an `atelier/layout` grid, draws subgraphs as cluster boxes around their members, and routes edges as orthogonal paths with arrowheads. Edge labels sit over a background halo.
+`Layout\Flow\FlowchartLayoutEngine` ranks nodes with `Layout\Support\LayeredGraph`, orders each rank to keep edges from crossing, solves it on an `atelier/layout` grid, and draws subgraphs as cluster boxes around their members. `Layout\Support\RankRouter` routes edges as orthogonal paths; an edge whose direct route would run through a node, a loop back to an earlier step for instance, travels through the gaps between ranks and a lane beside the diagram. Edge labels sit over a background halo.
 
 <img src="../images/flowchart-direction.svg" alt="The same workflow laid out from left to right">
 
-Use `flowchart LR` instead of `flowchart TD` to render the same nodes, edges, and labels from left to right.
+Use `flowchart LR` instead of `flowchart TD` to render the same nodes, edges, and labels from left to right. `BT` and `RL` reverse the rank order.
 
 ## Themes
 
@@ -132,11 +157,12 @@ All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutr
 
 ## Parse
 
-Header keyword: `flowchart` (`flowchart TD`, `flowchart TB`, or `flowchart LR`).
+Header keyword: `flowchart` or `graph`, followed by `TD`, `TB`, `LR`, `BT` or `RL` (top to bottom when left out).
 
 ```php
 $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
+$lenient = Diagram::fromMermaid($source, strict: false); // drops classDef, style, click, linkStyle
 ```
 
 `toMermaid()` / `toMarkdown()` serialize a built model back, including the title and nested subgraphs. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#flowchart-subset).

@@ -7,8 +7,10 @@ namespace Atelier\Diagram\Renderer\Markdown;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Flow\Flowchart;
 use Atelier\Diagram\Flow\FlowEdge;
+use Atelier\Diagram\Flow\FlowLine;
 use Atelier\Diagram\Flow\FlowNode;
 use Atelier\Diagram\Flow\FlowSubgraph;
+use Atelier\Diagram\Model\ArrowHead;
 use Atelier\Diagram\Model\Direction;
 
 /**
@@ -20,12 +22,10 @@ final class FlowchartSerializer
 {
     public function serialize(Flowchart $flowchart): string
     {
-        $lines = [Direction::LeftToRight === $flowchart->direction ? 'flowchart LR' : 'flowchart TD'];
-
-        if (null !== $flowchart->title) {
-            $this->assertSerializableText($flowchart->title->text, 'title');
-            $lines[] = '    title '.$flowchart->title->text;
-        }
+        $lines = [
+            ...MermaidSerializable::frontmatter($flowchart->title, 'flowchart'),
+            'flowchart '.(Direction::TopToBottom === $flowchart->direction ? 'TD' : $flowchart->direction->keyword()),
+        ];
 
         foreach ($this->topLevelSubgraphs($flowchart) as $subgraph) {
             $lines = [...$lines, ...$this->subgraphLines($flowchart, $subgraph, 1)];
@@ -51,10 +51,9 @@ final class FlowchartSerializer
     private function subgraphLines(Flowchart $flowchart, FlowSubgraph $subgraph, int $indentLevel): array
     {
         $this->assertSerializableId($subgraph->id, 'subgraph id');
-        $this->assertSerializableText($subgraph->label, \sprintf('label of subgraph "%s"', $subgraph->id));
 
         $indent = str_repeat('    ', $indentLevel);
-        $lines = [$indent.\sprintf('subgraph %s [%s]', $subgraph->id, $subgraph->label)];
+        $lines = [$indent.\sprintf('subgraph %s [%s]', $subgraph->id, MermaidSerializable::label($subgraph->label, 'flowchart', \sprintf('label of subgraph "%s"', $subgraph->id)))];
         $children = $this->childSubgraphs($flowchart, $subgraph->id);
         $childByNode = [];
         foreach ($children as $child) {
@@ -127,9 +126,9 @@ final class FlowchartSerializer
     private function nodeLine(FlowNode $node): string
     {
         $this->assertSerializableId($node->id, 'node id');
-        $this->assertSerializableText($node->label, \sprintf('label of node "%s"', $node->id));
+        [$open, $close] = $node->shape->delimiters();
 
-        return \sprintf('%s[%s]', $node->id, $node->label);
+        return $node->id.$open.MermaidSerializable::label($node->label, 'flowchart', \sprintf('label of node "%s"', $node->id)).$close;
     }
 
     private function edgeLine(FlowEdge $edge): string
@@ -137,22 +136,34 @@ final class FlowchartSerializer
         $this->assertSerializableId($edge->from, 'edge source id');
         $this->assertSerializableId($edge->to, 'edge target id');
 
+        $link = match ($edge->head) {
+            ArrowHead::Arrow => match ($edge->line) {
+                FlowLine::Solid => '-->',
+                FlowLine::Dotted => '-.->',
+                FlowLine::Thick => '==>',
+            },
+            ArrowHead::None => match ($edge->line) {
+                FlowLine::Solid => '---',
+                FlowLine::Dotted => '-.-',
+                FlowLine::Thick => '===',
+            },
+            ArrowHead::Cross => match ($edge->line) {
+                FlowLine::Solid => '--x',
+                FlowLine::Dotted => '-.-x',
+                FlowLine::Thick => '==x',
+            },
+            ArrowHead::Open => throw new InvalidArgumentException(\sprintf('Cannot render flowchart to Mermaid: edge "%s" to "%s" uses an open arrowhead.', $edge->from, $edge->to)),
+        };
+
         if (null === $edge->label) {
-            return \sprintf('%s --> %s', $edge->from, $edge->to);
+            return \sprintf('%s %s %s', $edge->from, $link, $edge->to);
         }
 
-        $this->assertSerializableText($edge->label->text, \sprintf('label of edge "%s" to "%s"', $edge->from, $edge->to));
-
-        return \sprintf('%s -->|%s| %s', $edge->from, $edge->label->text, $edge->to);
+        return \sprintf('%s %s|%s| %s', $edge->from, $link, MermaidSerializable::label($edge->label->text, 'flowchart', \sprintf('label of edge "%s" to "%s"', $edge->from, $edge->to)), $edge->to);
     }
 
     private function assertSerializableId(string $id, string $what): void
     {
         MermaidSerializable::strictId($id, 'flowchart', $what);
-    }
-
-    private function assertSerializableText(string $text, string $what): void
-    {
-        MermaidSerializable::text($text, 'flowchart', $what, '/[\r\n\]\|]/', 'contains unsupported control characters');
     }
 }

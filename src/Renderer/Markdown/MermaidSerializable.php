@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Renderer\Markdown;
 
 use Atelier\Diagram\Exception\InvalidArgumentException;
+use Atelier\Diagram\Model\Title;
 
 /**
  * Shared validation for Mermaid serializer output.
@@ -47,5 +48,47 @@ final class MermaidSerializable
         if ('' === trim($text)) {
             throw new InvalidArgumentException(\sprintf('Cannot render %s to Mermaid: %s must not be empty.', $diagram, $what));
         }
+    }
+
+    /**
+     * Frontmatter block carrying the title, the one form every Mermaid
+     * diagram type reads.
+     *
+     * @return list<string>
+     */
+    public static function frontmatter(?Title $title, string $diagram): array
+    {
+        if (null === $title) {
+            return [];
+        }
+
+        $text = $title->text;
+        if (1 === preg_match('/[\r\n]/', $text)) {
+            throw new InvalidArgumentException(\sprintf('Cannot render %s to Mermaid: title contains a line break.', $diagram));
+        }
+
+        // YAML reads a bare null, boolean or number as such, not as text.
+        $scalar = '/^(?:~|null|true|false|yes|no|on|off|[-+]?(?:\.[0-9]+|[0-9][0-9_]*(?:\.[0-9]*)?)(?:e[-+]?[0-9]+)?|0x[0-9a-f]+|0o[0-7]+)$/i';
+        if (1 !== preg_match('/^[A-Za-z0-9][^:#"\'\\\\]*$/', $text) || $text !== trim($text) || 1 === preg_match($scalar, $text)) {
+            $text = '"'.addcslashes($text, '"\\').'"';
+        }
+
+        return ['---', 'title: '.$text, '---'];
+    }
+
+    /**
+     * Wraps a label in double quotes when it holds characters Mermaid reads
+     * as syntax. A double quote inside is written as Mermaid's `#quot;`.
+     */
+    public static function label(string $text, string $diagram, string $what): string
+    {
+        self::text($text, $diagram, $what, '/[\r\n]/', 'contains a line break');
+
+        // A leading slash or backslash would open a slanted shape: `A[/x/]`.
+        if (1 !== preg_match('/[\[\](){}|<>;&"]|^[\/\\\\]/', $text)) {
+            return $text;
+        }
+
+        return '"'.str_replace('"', '#quot;', $text).'"';
     }
 }
