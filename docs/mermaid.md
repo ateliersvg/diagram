@@ -1,11 +1,11 @@
 ---
 order: 50
 title: Mermaid
-description: Parse and emit canonical Mermaid for sixteen diagram grammars. Each supported subset is small, exactly specified, and symmetric.
+description: Parse and emit canonical Mermaid for seventeen diagram grammars. Each supported subset is small, exactly specified, and symmetric.
 ---
 # Mermaid Support
 
-`atelier/diagram` parses Mermaid grammars: `stateDiagram-v2`, `gitGraph`, `sequenceDiagram`, `flowchart` (and `graph`), `classDiagram`, `erDiagram`, `timeline`, `journey`, `mindmap`, `requirementDiagram`, `kanban`, `block-beta`, `architecture-beta`, `C4Context`, `C4Container`, and `C4Component`. The bare `block` and `architecture` headers read the same grammars, and also the Atelier dialects of earlier releases when the source is written in them (see each section). Each grammar is exactly specified and symmetric: everything the parser accepts can be emitted back by the [markdown renderer](renderers.md). Venn diagrams have no text form in this package. Each grammar below builds the model its own [diagram type page](diagrams/overview.md) documents.
+`atelier/diagram` parses Mermaid grammars: `stateDiagram-v2`, `gitGraph`, `sequenceDiagram`, `flowchart` (and `graph`), `classDiagram`, `erDiagram`, `timeline`, `pie`, `journey`, `mindmap`, `requirementDiagram`, `kanban`, `block-beta`, `architecture-beta`, `C4Context`, `C4Container`, and `C4Component`. The bare `block` and `architecture` headers read the same grammars, and also the Atelier dialects of earlier releases when the source is written in them (see each section). Each grammar is exactly specified and symmetric: everything the parser accepts can be emitted back by the [markdown renderer](renderers.md). Venn diagrams have no text form in this package. Each grammar below builds the model its own [diagram type page](diagrams/overview.md) documents.
 
 ## Parsing
 
@@ -16,7 +16,7 @@ $diagram = Diagram::fromMermaid($source);   // grammar auto-detected
 $svg = $diagram->toSvg();
 ```
 
-`Diagram::fromMermaid()` (backed by `Parser\MermaidParser`) dispatches on the first significant line through `Parser\MermaidGrammarRegistry`: `stateDiagram-v2` or `stateDiagram` selects the state parser, `gitGraph` the git parser, `sequenceDiagram` the sequence parser, `flowchart` or `graph` the flowchart parser, `classDiagram` the class parser, `erDiagram` the ER parser, `timeline` the timeline parser, `journey` the journey parser, `mindmap` the mindmap parser, `requirementDiagram` the requirement parser, `kanban` the kanban parser, `block` or `block-beta` the block parser, `architecture` or `architecture-beta` the architecture parser, and `C4Context`, `C4Container`, or `C4Component` the C4 parser. Anything else throws a `ParseException` at line 1. All grammars skip blank lines and `%%` comment lines. Most grammars ignore indentation; `mindmap` and `kanban` use strict indentation because indentation is part of their structure.
+`Diagram::fromMermaid()` (backed by `Parser\MermaidParser`) dispatches on the first significant line through `Parser\MermaidGrammarRegistry`: `stateDiagram-v2` or `stateDiagram` selects the state parser, `gitGraph` the git parser, `sequenceDiagram` the sequence parser, `flowchart` or `graph` the flowchart parser, `classDiagram` the class parser, `erDiagram` the ER parser, `timeline` the timeline parser, `pie` the pie parser, `journey` the journey parser, `mindmap` the mindmap parser, `requirementDiagram` the requirement parser, `kanban` the kanban parser, `block` or `block-beta` the block parser, `architecture` or `architecture-beta` the architecture parser, and `C4Context`, `C4Container`, or `C4Component` the C4 parser. Anything else throws a `ParseException` at line 1. All grammars skip blank lines and `%%` comment lines. Most grammars ignore indentation; `mindmap` and `kanban` use strict indentation because indentation is part of their structure.
 
 Every grammar accepts only the statements documented below. Unsupported syntax raises a `ParseException` instead of being skipped, and supported models serialize back to canonical Mermaid.
 
@@ -201,6 +201,17 @@ Header: `timeline`. Then:
 | `: Docs published` | continuation: one more event for the period above |
 
 Time periods are free-text labels: they are shown as written, in source order. A colon followed by a space separates a period from its events, so a period holds no colon (nor `#`, which opens a comment in Mermaid), while an event may hold one that no space follows: `Morning : Standup at 10:30`. A timeline without `section` lines is a single unnamed lane. Versions up to 0.8 read each line as `Label : date`, the reverse of Mermaid; swap the two sides when upgrading.
+
+## Pie chart subset
+
+Header: `pie`, optionally followed by `showData`, then optionally by `title Text` on the same line. Then:
+
+| Statement | Meaning |
+|---|---|
+| `title Where the build time goes` | optional title |
+| `"Tests" : 42` / `'Docs' : 10.5` | a slice: its label in double or single quotes, a colon, and its value |
+
+A value is written as Mermaid reads it: `42`, `0` or `42.5`, never `.5` or `1e3`; a value below zero is rejected, and so are a label used twice and a chart whose values are all zero. `showData` puts each value next to its label in the legend. The canonical output writes the title on its own line and the labels in double quotes, so a label holding one is rejected.
 
 ## Journey diagram subset
 

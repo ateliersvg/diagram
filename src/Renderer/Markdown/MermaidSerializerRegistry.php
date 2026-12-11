@@ -16,6 +16,7 @@ use Atelier\Diagram\Journey\JourneyDiagram;
 use Atelier\Diagram\Kanban\KanbanDiagram;
 use Atelier\Diagram\Mindmap\MindmapDiagram;
 use Atelier\Diagram\Model\DiagramModel;
+use Atelier\Diagram\Pie\PieChart;
 use Atelier\Diagram\Requirement\RequirementDiagram;
 use Atelier\Diagram\Sequence\SequenceDiagram;
 use Atelier\Diagram\State\StateDiagram;
@@ -66,6 +67,7 @@ final readonly class MermaidSerializerRegistry
             new MermaidSerializer(Flowchart::class, static fn (Flowchart $diagram): string => (new FlowchartSerializer())->serialize($diagram)),
             new MermaidSerializer(ClassDiagram::class, static fn (ClassDiagram $diagram): string => (new ClassDiagramSerializer())->serialize($diagram)),
             new MermaidSerializer(ErDiagram::class, static fn (ErDiagram $diagram): string => (new ErDiagramSerializer())->serialize($diagram)),
+            new MermaidSerializer(PieChart::class, static fn (PieChart $chart): string => (new PieChartSerializer())->serialize($chart)),
             new MermaidSerializer(TimelineDiagram::class, static fn (TimelineDiagram $diagram): string => (new TimelineDiagramSerializer())->serialize($diagram)),
             new MermaidSerializer(JourneyDiagram::class, static fn (JourneyDiagram $diagram): string => (new JourneyDiagramSerializer())->serialize($diagram)),
             new MermaidSerializer(MindmapDiagram::class, static fn (MindmapDiagram $diagram): string => (new MindmapDiagramSerializer())->serialize($diagram)),

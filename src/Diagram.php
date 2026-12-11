@@ -23,6 +23,7 @@ use Atelier\Diagram\Parser\MermaidParser;
 use Atelier\Diagram\Parser\Support\ParseResult;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
 use Atelier\Diagram\Parser\Support\Preamble;
+use Atelier\Diagram\Pie\PieChartBuilder;
 use Atelier\Diagram\Renderer\Markdown\MarkdownRenderer;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
 use Atelier\Diagram\Requirement\RequirementDiagramBuilder;
@@ -130,6 +131,14 @@ final class Diagram
     public static function timeline(): TimelineDiagramBuilder
     {
         return new TimelineDiagramBuilder();
+    }
+
+    /**
+     * Starts a pie chart; finish with ->diagram(), or ->build() for the bare model.
+     */
+    public static function pie(): PieChartBuilder
+    {
+        return new PieChartBuilder();
     }
 
     /**

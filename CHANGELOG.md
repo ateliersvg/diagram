@@ -33,6 +33,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `examples/mermaid-tour.php`, every new syntax parsed, drawn and written back
 - Flowchart styles: `classDef`, `class`, `:::name`, `style` and `linkStyle`, read, drawn and written back; `classDef()`, `addClass()`, `style()`, `edgeStyle()` and `defaultEdgeStyle()` on `FlowchartBuilder`
 - `Model\Style` and `Model\StyleSheet`, the Mermaid style properties a diagram can draw (`fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `color`, `font-weight`) and how they cascade
+- Pie charts: the Mermaid `pie` grammar (`showData`, a title, quoted labels and their values), read, drawn and written back; `Diagram::pie()` and `PieChartBuilder`
 
 ### Changed
 
