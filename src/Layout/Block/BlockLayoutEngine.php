@@ -125,9 +125,6 @@ final class BlockLayoutEngine
         $labelAvoidRects = $frames;
         foreach ($diagram->groups as $group) {
             $cluster = $this->clusterFrame($group->nodeIds, $frames, $su);
-            if (null === $cluster) {
-                continue;
-            }
             $nodes[] = new RectNode($cluster->x, $cluster->y, $cluster->width, $cluster->height, $clusterStyle, 6.0);
             $metrics = $this->measurer->measureLine($group->label, $clusterTextStyle->fontSize);
             $labelX = $cluster->x + $su;
@@ -203,21 +200,12 @@ final class BlockLayoutEngine
      * @param non-empty-list<string> $nodeIds
      * @param array<string, Rect>    $frames
      */
-    private function clusterFrame(array $nodeIds, array $frames, float $su): ?Rect
+    private function clusterFrame(array $nodeIds, array $frames, float $su): Rect
     {
-        $rects = [];
-        foreach ($nodeIds as $nodeId) {
-            $frame = $frames[$nodeId] ?? null;
-            if (null !== $frame) {
-                $rects[] = $frame;
-            }
-        }
-
-        $bounds = Bounds::fromRects($rects);
-        if (null === $bounds) {
-            return null;
-        }
-
+        // BlockDiagram rejects group ids of unknown blocks and BlockGroup
+        // rejects an empty group, so every id has a frame and there is at
+        // least one.
+        $bounds = Bounds::of(...array_map(static fn (string $nodeId): Rect => $frames[$nodeId], $nodeIds));
         $cluster = Bounds::expand($bounds, new Insets(2.5 * $su, 1.5 * $su, 1.5 * $su, 1.5 * $su));
 
         return new Rect(max(0.0, $cluster->x), max(0.0, $cluster->y), $cluster->width, $cluster->height);

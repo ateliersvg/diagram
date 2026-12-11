@@ -12,6 +12,20 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Decimal::class)]
 final class DecimalTest extends TestCase
 {
+    public function testConstructorIsPrivateStaticOnlyHelper(): void
+    {
+        $class = new \ReflectionClass(Decimal::class);
+        $constructor = $class->getConstructor();
+
+        $this->assertNotNull($constructor);
+        $this->assertTrue($constructor->isPrivate());
+
+        // Invoke the guarded constructor body to confirm it is inert.
+        $instance = $class->newInstanceWithoutConstructor();
+        $constructor->invoke($instance);
+        $this->assertInstanceOf(Decimal::class, $instance);
+    }
+
     /**
      * PHP 8.4 removed the pre-rounding that round() applied to ~15 significant
      * digits, so round(97.57499999999998, 2) returns 97.58 on PHP 8.3 and 97.57

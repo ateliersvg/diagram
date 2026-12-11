@@ -27,8 +27,15 @@ final class FlowchartSerializer
             'flowchart '.(Direction::TopToBottom === $flowchart->direction ? 'TD' : $flowchart->direction->keyword()),
         ];
 
+        // Flowchart rejects a subgraph that lists an unknown node, so every
+        // subgraph node id is a key of this map.
+        $nodesById = [];
+        foreach ($flowchart->nodes as $node) {
+            $nodesById[$node->id] = $node;
+        }
+
         foreach ($this->topLevelSubgraphs($flowchart) as $subgraph) {
-            $lines = [...$lines, ...$this->subgraphLines($flowchart, $subgraph, 1)];
+            $lines = [...$lines, ...$this->subgraphLines($flowchart, $nodesById, $subgraph, 1)];
         }
 
         foreach ($flowchart->nodes as $node) {
@@ -46,9 +53,11 @@ final class FlowchartSerializer
     }
 
     /**
+     * @param array<string, FlowNode> $nodesById
+     *
      * @return list<string>
      */
-    private function subgraphLines(Flowchart $flowchart, FlowSubgraph $subgraph, int $indentLevel): array
+    private function subgraphLines(Flowchart $flowchart, array $nodesById, FlowSubgraph $subgraph, int $indentLevel): array
     {
         $this->assertSerializableId($subgraph->id, 'subgraph id');
 
@@ -67,12 +76,12 @@ final class FlowchartSerializer
             $child = $childByNode[$nodeId] ?? null;
             if (null !== $child) {
                 if (!isset($emittedChildren[$child->id])) {
-                    $lines = [...$lines, ...$this->subgraphLines($flowchart, $child, $indentLevel + 1)];
+                    $lines = [...$lines, ...$this->subgraphLines($flowchart, $nodesById, $child, $indentLevel + 1)];
                     $emittedChildren[$child->id] = true;
                 }
                 continue;
             }
-            $lines[] = str_repeat('    ', $indentLevel + 1).$this->nodeLine($this->nodeById($flowchart, $nodeId));
+            $lines[] = str_repeat('    ', $indentLevel + 1).$this->nodeLine($nodesById[$nodeId]);
         }
         $lines[] = $indent.'end';
 
@@ -110,17 +119,6 @@ final class FlowchartSerializer
         }
 
         return false;
-    }
-
-    private function nodeById(Flowchart $flowchart, string $id): FlowNode
-    {
-        foreach ($flowchart->nodes as $node) {
-            if ($node->id === $id) {
-                return $node;
-            }
-        }
-
-        throw new InvalidArgumentException(\sprintf('Cannot render flowchart to Mermaid: subgraph references unknown node "%s".', $id));
     }
 
     private function nodeLine(FlowNode $node): string

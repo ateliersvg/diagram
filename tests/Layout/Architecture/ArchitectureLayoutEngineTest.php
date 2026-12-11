@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Tests\Layout\Architecture;
 
 use Atelier\Diagram\Architecture\ArchitectureDiagramBuilder;
 use Atelier\Diagram\Layout\Architecture\ArchitectureLayoutEngine;
+use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\TextNode;
@@ -70,6 +71,45 @@ final class ArchitectureLayoutEngineTest extends TestCase
         $this->assertGreaterThan(0.0, $scene->width);
         $this->assertNotEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'Orders DB' === $node->text));
         $this->assertNotEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'Events' === $node->text));
+    }
+
+    public function testAnUnlabelledRelationshipDrawsOnlyItsArrow(): void
+    {
+        $diagram = (new ArchitectureDiagramBuilder())
+            ->component('App', 'Frontend app')
+            ->component('Api', 'Checkout API')
+            ->relationship('App', 'Api')
+            ->build();
+
+        $scene = (new ArchitectureLayoutEngine())->layout($diagram, Theme::default());
+        $texts = array_map(static fn (TextNode $node): string => $node->text, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode)));
+
+        $this->assertSame(['Ungrouped', 'COMPONENT', 'Frontend app', 'COMPONENT', 'Checkout API'], $texts);
+        $this->assertNotEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode || $node instanceof PathNode));
+    }
+
+    public function testAccentColorsThatAreNotSixDigitHexFillNodesWithTheThemeNodeFill(): void
+    {
+        $diagram = (new ArchitectureDiagramBuilder())
+            ->person('Customer', 'Customer')
+            ->build();
+        $theme = new Theme(
+            backgroundColor: '#fff',
+            nodeFillColor: '#f8fafc',
+            nodeStrokeColor: '#111827',
+            textColor: '#111827',
+            mutedTextColor: '#6b7280',
+            accentColors: ['rebeccapurple'],
+            fontFamily: 'Helvetica, Arial, sans-serif',
+            fontSize: 14.0,
+            spacingUnit: 8.0,
+        );
+
+        $scene = (new ArchitectureLayoutEngine())->layout($diagram, $theme);
+
+        $boxes = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 'rebeccapurple' === $node->style->stroke));
+        $this->assertCount(1, $boxes);
+        $this->assertSame('#f8fafc', $boxes[0]->style->fill);
     }
 
     public function testGroupPanelsBadgesAndNodeFillsFollowTheme(): void

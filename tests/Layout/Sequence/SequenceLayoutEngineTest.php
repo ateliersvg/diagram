@@ -11,8 +11,11 @@ use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\Sequence\Message;
+use Atelier\Diagram\Sequence\Participant;
 use Atelier\Diagram\Sequence\SequenceBlockBranch;
 use Atelier\Diagram\Sequence\SequenceBlockKind;
+use Atelier\Diagram\Sequence\SequenceDiagram;
 use Atelier\Diagram\Sequence\SequenceDiagramBuilder;
 use Atelier\Diagram\Tests\ExampleFixtures;
 use Atelier\Diagram\Theme\Theme;
@@ -111,5 +114,19 @@ final class SequenceLayoutEngineTest extends TestCase
         $this->assertArrayHasKey('loop status polling', $byText);
         $this->assertArrayHasKey('Show status', $byText);
         $this->assertGreaterThan(14.0, $byText['Show status']->y - $byText['loop status polling']->y);
+    }
+
+    public function testParticipantsKeyedOtherwiseThanByPositionKeepTheirLanes(): void
+    {
+        $diagram = new SequenceDiagram([1 => new Participant('a', 'Alice'), 2 => new Participant('b', 'Bob')], [new Message('a', 'b', 'hi')]);
+
+        $headers = [];
+        foreach ((new SequenceLayoutEngine())->layout($diagram, Theme::default())->nodes as $node) {
+            if ($node instanceof TextNode && \in_array($node->text, ['Alice', 'Bob'], true)) {
+                $headers[$node->text] = $node->x;
+            }
+        }
+        $this->assertCount(2, $headers);
+        $this->assertGreaterThan($headers['Alice'], $headers['Bob']);
     }
 }

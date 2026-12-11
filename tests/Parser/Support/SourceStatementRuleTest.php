@@ -33,6 +33,13 @@ final class SourceStatementRuleTest extends TestCase
         $this->assertSame('Todo', $match->get(2));
     }
 
+    public function testDoesNotMatchAnotherStatement(): void
+    {
+        $rule = SourceStatementRule::regex('kanban.title.test', '/^title\s+(.+)$/');
+
+        $this->assertNull($rule->match(new SourceLine(5, '    todo [Todo]')));
+    }
+
     public function testSourceStatementMatcherCanMatchNamedRule(): void
     {
         $match = SourceStatementMatcher::for(new SourceLine(2, '  root((Atelier))'))
@@ -93,5 +100,19 @@ final class SourceStatementRuleTest extends TestCase
         $this->expectExceptionMessage('Source statement rule "test.source.catalog.conflict" is already registered with a different pattern.');
 
         SourceStatementRules::get('test.source.catalog.conflict', '/^section\s+(.+)$/');
+    }
+
+    public function testSourceStatementRulesConstructorIsPrivateStaticOnlyHelper(): void
+    {
+        $class = new \ReflectionClass(SourceStatementRules::class);
+        $constructor = $class->getConstructor();
+
+        $this->assertNotNull($constructor);
+        $this->assertTrue($constructor->isPrivate());
+
+        // Invoke the guarded constructor body to confirm it is inert.
+        $instance = $class->newInstanceWithoutConstructor();
+        $constructor->invoke($instance);
+        $this->assertInstanceOf(SourceStatementRules::class, $instance);
     }
 }

@@ -70,6 +70,17 @@ final class ErDiagramParserTest extends TestCase
         $this->assertSame($serializer->serialize($parser->parse($source)), $serializer->serialize($parser->parse($serializer->serialize($parser->parse($source)))));
     }
 
+    public function testARelationshipWithoutALabelIsWrittenWithoutAColon(): void
+    {
+        $diagram = (new ErDiagramParser())->parse("erDiagram\n    CUSTOMER ||--o{ ORDER\n");
+
+        $this->assertNull($diagram->relationships[0]->label);
+        $this->assertSame(
+            "erDiagram\n    CUSTOMER {\n    }\n    ORDER {\n    }\n    CUSTOMER ||--o{ ORDER\n",
+            (new ErDiagramSerializer())->serialize($diagram),
+        );
+    }
+
     public function testUnsupportedSyntaxThrowsAtSourceLine(): void
     {
         try {

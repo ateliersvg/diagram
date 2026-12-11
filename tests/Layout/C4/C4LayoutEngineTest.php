@@ -99,6 +99,29 @@ final class C4LayoutEngineTest extends TestCase
         $this->assertNotEmpty(array_filter($rects, static fn (RectNode $node): bool => $theme->nodeFillColor === $node->style->fill));
     }
 
+    public function testAccentColorsThatAreNotSixDigitHexFillElementsWithTheThemeNodeFill(): void
+    {
+        $diagram = (new C4DiagramBuilder())
+            ->person('buyer', 'Buyer')
+            ->build();
+
+        $scene = (new C4LayoutEngine())->layout($diagram, new Theme(
+            backgroundColor: '#ffffff',
+            nodeFillColor: '#f8fafc',
+            nodeStrokeColor: '#334155',
+            textColor: '#1e293b',
+            mutedTextColor: '#64748b',
+            accentColors: ['rebeccapurple'],
+            fontFamily: 'Helvetica, Arial, sans-serif',
+            fontSize: 14.0,
+            spacingUnit: 8.0,
+        ));
+
+        $boxes = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 'rebeccapurple' === $node->style->stroke));
+        $this->assertCount(1, $boxes);
+        $this->assertSame('#f8fafc', $boxes[0]->style->fill);
+    }
+
     public function testExternalElementsStayInOneLaneWhenRelationshipsAreLabelled(): void
     {
         $diagram = (new C4DiagramBuilder())

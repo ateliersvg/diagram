@@ -60,6 +60,18 @@ final class KanbanDiagramParserTest extends TestCase
         $this->assertSame($mermaid, $serializer->serialize($parser->parse($mermaid)));
     }
 
+    public function testRejectsAnotherDiagramHeader(): void
+    {
+        try {
+            (new KanbanDiagramParser())->parse("%% board\ntimeline\n");
+            $this->fail('Expected a ParseException.');
+        } catch (ParseException $exception) {
+            $this->assertSame('Expected "kanban" header at line 2: "timeline"', $exception->getMessage());
+            $this->assertSame('parser.expected_header', $exception->getDiagnostic()->code);
+            $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
+        }
+    }
+
     public function testRejectsTabs(): void
     {
         try {

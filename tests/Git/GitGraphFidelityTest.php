@@ -46,6 +46,56 @@ final class GitGraphFidelityTest extends TestCase
         $this->assertSame(self::TYPES, (new GitGraphSerializer())->serialize($graph));
     }
 
+    public function testABranchQueuedBehindALaterForkChecksOutABranchAtItsForkPoint(): void
+    {
+        $graph = (new GitGraphBuilder())
+            ->commit('c1')
+            ->branch('side')
+            ->commit('c2')
+            ->branch('next')
+            ->checkout('main')
+            ->branch('hotfix')
+            ->build();
+
+        $mermaid = (new GitGraphSerializer())->serialize($graph);
+
+        $this->assertSame(<<<'MERMAID'
+            gitGraph
+                commit id: "c1"
+                branch side
+                commit id: "c2"
+                branch next
+                checkout main
+                branch hotfix
+
+            MERMAID, $mermaid);
+        $this->assertEquals($graph, (new GitGraphParser())->parse($mermaid));
+    }
+
+    public function testMergingABranchWithoutCommitsOfItsOwnNamesThatBranch(): void
+    {
+        $graph = (new GitGraphBuilder())
+            ->commit('c1')
+            ->branch('feat')
+            ->checkout('main')
+            ->commit('c2')
+            ->merge('feat')
+            ->build();
+
+        $mermaid = (new GitGraphSerializer())->serialize($graph);
+
+        $this->assertSame(<<<'MERMAID'
+            gitGraph
+                commit id: "c1"
+                branch feat
+                checkout main
+                commit id: "c2"
+                merge feat
+
+            MERMAID, $mermaid);
+        $this->assertEquals($graph, (new GitGraphParser())->parse($mermaid));
+    }
+
     public function testEachCommitTypeHasItsOwnMark(): void
     {
         $scene = (new GitLayoutEngine())->layout((new GitGraphParser())->parse(self::TYPES), Theme::default());
