@@ -310,8 +310,8 @@ Unsupported kanban diagram syntax [parser.unsupported_syntax] at line 2
 
 # block-unsupported-syntax
 Unsupported block diagram syntax [parser.unsupported_syntax] at line 2
-2 | port Api
-  | ^^^^^^^^
+2 | Api((Gateway))
+  | ^^^^^^^^^^^^^^
 
 # block-empty-node-label
 Block label must not be empty [parser.empty_label] at line 2

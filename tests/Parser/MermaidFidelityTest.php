@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Parser;
 
+use Atelier\Diagram\Architecture\ArchitectureDiagram;
+use Atelier\Diagram\Architecture\ArchitectureNode;
+use Atelier\Diagram\Architecture\ArchitectureNodeKind;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Kanban\KanbanCard;
@@ -11,10 +14,12 @@ use Atelier\Diagram\Kanban\KanbanDiagramBuilder;
 use Atelier\Diagram\Layout\Kanban\KanbanLayoutEngine;
 use Atelier\Diagram\Layout\Mindmap\MindmapLayoutEngine;
 use Atelier\Diagram\Layout\Timeline\TimelineLayoutEngine;
+use Atelier\Diagram\Parser\ArchitectureDiagramParser;
 use Atelier\Diagram\Parser\KanbanDiagramParser;
 use Atelier\Diagram\Parser\MermaidParser;
 use Atelier\Diagram\Parser\MindmapDiagramParser;
 use Atelier\Diagram\Parser\TimelineDiagramParser;
+use Atelier\Diagram\Renderer\Markdown\ArchitectureDiagramSerializer;
 use Atelier\Diagram\Renderer\Markdown\KanbanDiagramSerializer;
 use Atelier\Diagram\Renderer\Markdown\TimelineDiagramSerializer;
 use Atelier\Diagram\Scene\CircleNode;
@@ -44,6 +49,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(KanbanDiagramBuilder::class)]
 #[CoversClass(KanbanCard::class)]
 #[CoversClass(KanbanLayoutEngine::class)]
+#[CoversClass(ArchitectureDiagramParser::class)]
+#[CoversClass(ArchitectureDiagramSerializer::class)]
 #[CoversClass(MindmapLayoutEngine::class)]
 final class MermaidFidelityTest extends TestCase
 {
@@ -206,6 +213,71 @@ final class MermaidFidelityTest extends TestCase
         }
         $this->assertGreaterThan($texts['MC-2037-backend']->y, $texts['alexandra.martin · Very High']->y);
         $this->assertGreaterThan($texts['alexandra.martin · Very High']->y, $texts['Update']->y);
+    }
+
+    public function testArchitectureBetaReadsTheMermaidDocumentationExample(): void
+    {
+        $diagram = (new MermaidParser())->parse(<<<'MERMAID'
+            architecture-beta
+                group api(cloud)[API]
+
+                service db(database)[Database] in api
+                service disk1(disk)[Storage] in api
+                service disk2(disk)[Storage] in api
+                service server(server)[Server] in api
+                service gateway(internet)[Gateway]
+
+                db:L -- R:server
+                disk1:T -[reads]-> B:server
+                disk2:T <-- B:db
+                gateway{group}:R --> L:server
+            MERMAID);
+
+        $this->assertInstanceOf(ArchitectureDiagram::class, $diagram);
+        $this->assertSame(
+            [['db', ArchitectureNodeKind::Database, 'api'], ['disk1', ArchitectureNodeKind::Database, 'api'], ['disk2', ArchitectureNodeKind::Database, 'api'], ['server', ArchitectureNodeKind::Container, 'api'], ['gateway', ArchitectureNodeKind::External, null]],
+            array_map(static fn (ArchitectureNode $node): array => [$node->id, $node->kind, $node->groupId], $diagram->nodes),
+        );
+        $this->assertSame(
+            [['db', 'server', null], ['disk1', 'server', 'reads'], ['db', 'disk2', null], ['gateway', 'server', null]],
+            array_map(static fn ($relationship): array => [$relationship->from, $relationship->to, $relationship->label?->text], $diagram->relationships),
+        );
+    }
+
+    public function testTheBareArchitectureHeaderReadsMermaidSyntaxOnceAServiceAppears(): void
+    {
+        $diagram = (new ArchitectureDiagramParser())->parse("architecture\n    service db(database)[Database]\n    service api(server)[API]\n    api:R --> L:db\n");
+
+        $this->assertSame(['db', 'api'], array_map(static fn (ArchitectureNode $node): string => $node->id, $diagram->nodes));
+        $this->assertSame(['api', 'db'], [$diagram->relationships[0]->from, $diagram->relationships[0]->to]);
+    }
+
+    public function testArchitectureBetaRejectsNestedGroupsAndJunctions(): void
+    {
+        foreach ([
+            "architecture-beta\n    group a(cloud)[A]\n    group b(cloud)[B] in a\n" => 'parser.nested_block',
+            "architecture-beta\n    service a(server)[A]\n    junction j\n" => 'parser.unsupported_syntax',
+        ] as $source => $code) {
+            try {
+                (new ArchitectureDiagramParser())->parse($source);
+                $this->fail('Expected a ParseException.');
+            } catch (ParseException $exception) {
+                $this->assertSame($code, $exception->getDiagnostic()->code);
+                $this->assertSame(3, $exception->getLineNumber());
+            }
+        }
+    }
+
+    public function testUngroupedArchitectureNodesAreWrittenBeforeTheGroups(): void
+    {
+        $serializer = new ArchitectureDiagramSerializer();
+        $parser = new ArchitectureDiagramParser();
+        $diagram = $parser->parse("architecture-beta\n    group api(cloud)[API]\n    service db(database)[Database] in api\n    service gateway(internet)[Gateway]\n    gateway:R --> L:db\n");
+        $mermaid = $serializer->serialize($diagram);
+
+        $this->assertSame("architecture-beta\n    service gateway(internet)[Gateway]\n    group api[API]\n    service db(database)[Database] in api\n    gateway:R --> L:db\n", $mermaid);
+        $this->assertNull($parser->parse($mermaid)->nodes[0]->groupId);
+        $this->assertSame($mermaid, $serializer->serialize($parser->parse($mermaid)));
     }
 
     #[DataProvider('unreadableKanbanMetadata')]

@@ -1,0 +1,13 @@
+architecture-beta
+    title Checkout: v2
+    service u(user)[Buyer]
+    service q(queue)[Jobs]
+    service ext(internet)[Stripe]
+    service c[Cart]
+    group api[API tier]
+    service db(database)["Orders DB (pg)"] in api
+    service app(server)[App] in api
+    u:R --> L:app
+    app:R -["reads, writes"]-> L:db
+    app:R --> L:q
+    app:R --> L:ext

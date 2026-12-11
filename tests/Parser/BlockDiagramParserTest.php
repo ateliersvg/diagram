@@ -9,6 +9,7 @@ use Atelier\Diagram\Block\BlockDiagramBuilder;
 use Atelier\Diagram\Block\BlockGroup;
 use Atelier\Diagram\Block\BlockNode;
 use Atelier\Diagram\Block\BlockRelationship;
+use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Parser\BlockDiagramParser;
 use Atelier\Diagram\Parser\Support\HeaderParser;
@@ -216,5 +217,134 @@ final class BlockDiagramParserTest extends TestCase
             $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(3, $exception->getDiagnostic()->span->endLine);
         }
+    }
+
+    public function testWritesTheMermaidBlockGrammar(): void
+    {
+        $diagram = (new BlockDiagramBuilder())
+            ->title('Layout kernel')
+            ->beginGroup('Core', 'Core (v2)')
+            ->block('Solver', 'Layout solver')
+            ->endGroup()
+            ->block('Cache')
+            ->relationship('Solver', 'Cache', 'fills')
+            ->relationship('Cache', 'Solver')
+            ->build();
+
+        $this->assertSame(<<<'MERMAID'
+            ---
+            title: Layout kernel
+            ---
+            block-beta
+                block:Core["Core (v2)"]
+                    Solver["Layout solver"]
+                end
+                Cache["Cache"]
+                Solver -- "fills" --> Cache
+                Cache --> Solver
+
+            MERMAID, (new BlockDiagramSerializer())->serialize($diagram));
+    }
+
+    public function testReadsTheMermaidBlockGrammar(): void
+    {
+        $diagram = (new BlockDiagramParser())->parse(<<<'MERMAID'
+            block-beta
+                columns 3
+                block:Core:2["Core"]
+                    Solver["Layout solver"] Grid
+                end
+                space Cache[Cache]:2
+                Solver -- "fills" --> Cache
+                Grid --- Cache
+            MERMAID);
+
+        $this->assertSame(['Solver', 'Grid', 'Cache'], array_map(static fn (BlockNode $node): string => $node->id, $diagram->nodes));
+        $this->assertSame(['Layout solver', 'Grid', 'Cache'], array_map(static fn (BlockNode $node): string => $node->label, $diagram->nodes));
+        $this->assertSame(['Core', 'Core', null], array_map(static fn (BlockNode $node): ?string => $node->groupId, $diagram->nodes));
+        $this->assertSame('fills', $diagram->relationships[0]->label?->text);
+        $this->assertNull($diagram->relationships[1]->label);
+    }
+
+    public function testTheBareHeaderReadsBothDialects(): void
+    {
+        $mermaid = (new BlockDiagramParser())->parse("block\n    Solver[\"Solver\"] Grid\n    Solver --> Grid\n");
+        $atelier = (new BlockDiagramParser())->parse("block\n    block Solver [Solver]\n    block Grid\n    Solver -> Grid\n");
+
+        $this->assertEquals($atelier, $mermaid);
+    }
+
+    public function testRejectsWhatTheMermaidBlockSubsetLeavesOut(): void
+    {
+        $cases = [
+            "block-beta\n    Api((Gateway))\n" => 'Unsupported block diagram syntax',
+            "block-beta\n    block\n        A\n    end\n" => 'A block group needs an id, written "block:id"',
+            "block-beta\n    block:A\n    block:B\n" => 'Nested block groups are not supported yet',
+        ];
+
+        foreach ($cases as $source => $message) {
+            try {
+                (new BlockDiagramParser())->parse($source);
+                $this->fail('Expected a ParseException.');
+            } catch (ParseException $exception) {
+                $this->assertStringContainsString($message, $exception->getMessage());
+            }
+        }
+    }
+
+    public function testALegacySourceWithOnlyATitleAndArrowsIsReadAsTheAtelierDialect(): void
+    {
+        foreach (["block\n    title Kernel\n    Solver -> Grid\n", "block\n    Solver -> Grid : uses\n"] as $source) {
+            $diagram = (new BlockDiagramParser())->parse($source);
+
+            $this->assertSame(['Solver', 'Grid'], array_map(static fn ($node): string => $node->id, $diagram->nodes));
+            $this->assertCount(1, $diagram->relationships);
+        }
+    }
+
+    public function testTheAtelierDialectRejectsAStatementItDoesNotKnow(): void
+    {
+        try {
+            (new BlockDiagramParser())->parse("block\n    block Api [Api]\n    port Api\n");
+            $this->fail('Expected a ParseException.');
+        } catch (ParseException $exception) {
+            $this->assertSame(3, $exception->getLineNumber());
+            $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
+        }
+    }
+
+    public function testAGroupOfSeveralBlocksIsWrittenOnce(): void
+    {
+        $mermaid = "block-beta\n    block:Core[\"Core\"]\n        A[\"A\"]\n        B[\"B\"]\n    end\n";
+
+        $this->assertSame($mermaid, (new BlockDiagramSerializer())->serialize((new BlockDiagramParser())->parse($mermaid)));
+    }
+
+    public function testABlockIdMermaidReadsAsAKeywordIsNotWritten(): void
+    {
+        foreach (['end', 'space', 'block', 'default', 'linkStyle', 'interpolate', 'class', 'classDef', 'style'] as $id) {
+            try {
+                (new BlockDiagramSerializer())->serialize((new BlockDiagramBuilder())->block($id, 'X')->build());
+                $this->fail(\sprintf('"%s" was written.', $id));
+            } catch (InvalidArgumentException $exception) {
+                $this->assertSame(\sprintf('Cannot render block diagram to Mermaid: block id "%s" is a Mermaid keyword.', $id), $exception->getMessage());
+            }
+        }
+    }
+
+    public function testAnArrowInsideALabelDoesNotMakeTheSourceTheOldDialect(): void
+    {
+        $diagram = (new BlockDiagramParser())->parse("block\n    A[\"x->y\"]\n    A -- \"a->b\" --> B\n");
+
+        $this->assertSame('x->y', $diagram->nodes[0]->label);
+        $this->assertSame('a->b', $diagram->relationships[0]->label?->text);
+    }
+
+    public function testABlockIsDeclaredOnce(): void
+    {
+        $this->expectException(ParseException::class);
+        $this->expectExceptionMessage('Duplicate block id "A" at line 5');
+
+        (new BlockDiagramParser())->parse("block-beta\n  block:G\n    A\n  end\n  A\n");
     }
 }

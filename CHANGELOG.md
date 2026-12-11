@@ -27,6 +27,10 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Git graph: `CommitType` (`type: REVERSE`, `type: HIGHLIGHT`), `id`, `tag` and `type` on `merge`, `cherry-pick`; `cherryPick()`, and `merge()` taking an id, a tag and a type
 - Mindmap: `MindmapShape` (square, rounded, circle, hexagon), quoted labels, relative indentation
 - Kanban: card metadata (`ticket`, `assigned`, `priority`), items without an id
+- Architecture: the Mermaid `architecture-beta` grammar, read and written
+- Block: the Mermaid `block-beta` grammar, read and written
+- `tools/mermaid`, a check that parses the canonical output and the docs with Mermaid itself; `composer mermaid`, and a `mermaid` CI job
+- `examples/mermaid-tour.php`, every new syntax parsed, drawn and written back
 
 ### Changed
 
@@ -38,13 +42,16 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `GitGraphBuilder::direction()` refuses `BottomToTop` and `RightToLeft`, which a git graph cannot draw
 - Flowchart ranks are ordered to reduce crossings
 - `A[(DB)]` is a cylinder, where it used to be a rectangle labelled `(DB)`
-- State, class, ER, kanban and git graph titles are written as a frontmatter block; state and git graph titles used to be dropped, and a `title` line in a kanban body still parses
+- State, class, ER, kanban, git graph and block titles are written as a frontmatter block; state, git graph and block titles used to be dropped, and a `title` line in a kanban body still parses
 - Kanban is written as `id[Label]` and read by relative indentation; the 4 and 8 space form still parses. An item without an id takes its text as id when that is free, and a generated one otherwise
 - A mindmap line shaped like `f(x)` or `[WIP]` is a shaped node, as Mermaid reads it; `toMermaid()` rejects a plain label of that form
 - A mindmap root built without a shape is written as a plain label; `root((Text))` is a circle, drawn as one
 - Requirement field values holding more than words are written in double quotes (`id: "REQ-1"`), the form Mermaid reads; a value holding a double quote is rejected by `toMermaid()`
 - Sequence fragments leave more room before the message that follows them
 - Git commits with neighbouring tags move apart until both badges fit
+- **`toMermaid()` writes `architecture-beta` and `block-beta`**, which Mermaid reads; the Atelier dialects under `architecture` and `block` still parse. An architecture id Mermaid reads as a keyword or a side (`Buyer`, `title_bar`, `in`, `column`, `accTitle`) is written with a leading underscore, which the parser takes off again; a quoted architecture label may hold `"` (written `\"`) and brackets. A block id Mermaid reads as a keyword (`end`, `space`, `class`…) is rejected by `toMermaid()`
+- A bare `block` header with a row of ids (`block` / `A B`) is read as Mermaid does, as two blocks; a `title` line, an `A -> B` line or a `block Solver` / `group Core` line keeps the Atelier dialect
+- Architecture nodes outside any group are written before the groups, so they stay outside when read back
 - A class diagram stacks a parent above its children
 - An ER relationship label holding a double quote, other than one quoted string, is rejected instead of kept with stray quotes
 - A choice, fork or join takes no label: giving one to such a state, or turning a labelled state into one, is rejected
@@ -59,6 +66,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - A class relation detouring inside one row could run above the drawing, and a widened class diagram left its title off-centre
 - Requirement diagrams with an id such as `REQ-1` serialized to Mermaid that Mermaid rejects
 - A mindmap `::icon()` line read as a node
+- A block declared twice moved out of its group, and the group was lost; a second declaration is now rejected
 
 ## 0.8.0 - 2026-09-19
 

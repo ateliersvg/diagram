@@ -1,11 +1,11 @@
 ---
 order: 50
 title: Mermaid
-description: Parse and emit canonical Mermaid for fifteen diagram grammars. Each supported subset is small, exactly specified, and symmetric.
+description: Parse and emit canonical Mermaid for sixteen diagram grammars. Each supported subset is small, exactly specified, and symmetric.
 ---
 # Mermaid Support
 
-`atelier/diagram` parses Mermaid-like grammars including `stateDiagram-v2`, `gitGraph`, `sequenceDiagram`, `flowchart` (and `graph`), `classDiagram`, `erDiagram`, `timeline`, `journey`, `mindmap`, `requirementDiagram`, `kanban`, `block`, `architecture`, `C4Context`, `C4Container`, and `C4Component`. The supported subsets are deliberately small, exactly specified, and symmetric: everything the parser accepts can be emitted back by the [markdown renderer](renderers.md). Venn diagrams have no text form in this package. Each subset below builds the model its own [diagram type page](diagrams/overview.md) documents.
+`atelier/diagram` parses Mermaid grammars: `stateDiagram-v2`, `gitGraph`, `sequenceDiagram`, `flowchart` (and `graph`), `classDiagram`, `erDiagram`, `timeline`, `journey`, `mindmap`, `requirementDiagram`, `kanban`, `block-beta`, `architecture-beta`, `C4Context`, `C4Container`, and `C4Component`. The bare `block` and `architecture` headers read the same grammars, and also the Atelier dialects of earlier releases when the source is written in them (see each section). Each grammar is exactly specified and symmetric: everything the parser accepts can be emitted back by the [markdown renderer](renderers.md). Venn diagrams have no text form in this package. Each grammar below builds the model its own [diagram type page](diagrams/overview.md) documents.
 
 ## Parsing
 
@@ -16,7 +16,7 @@ $diagram = Diagram::fromMermaid($source);   // grammar auto-detected
 $svg = $diagram->toSvg();
 ```
 
-`Diagram::fromMermaid()` (backed by `Parser\MermaidParser`) dispatches on the first significant line through `Parser\MermaidGrammarRegistry`: `stateDiagram-v2` or `stateDiagram` selects the state parser, `gitGraph` the git parser, `sequenceDiagram` the sequence parser, `flowchart` or `graph` the flowchart parser, `classDiagram` the class parser, `erDiagram` the ER parser, `timeline` the timeline parser, `journey` the journey parser, `mindmap` the mindmap parser, `requirementDiagram` the requirement parser, `kanban` the kanban parser, `block` the block parser, `architecture` the architecture parser, and `C4Context`, `C4Container`, or `C4Component` the C4 parser. Anything else throws a `ParseException` at line 1. All grammars skip blank lines and `%%` comment lines. Most grammars ignore indentation; `mindmap` and `kanban` use strict indentation because indentation is part of their structure.
+`Diagram::fromMermaid()` (backed by `Parser\MermaidParser`) dispatches on the first significant line through `Parser\MermaidGrammarRegistry`: `stateDiagram-v2` or `stateDiagram` selects the state parser, `gitGraph` the git parser, `sequenceDiagram` the sequence parser, `flowchart` or `graph` the flowchart parser, `classDiagram` the class parser, `erDiagram` the ER parser, `timeline` the timeline parser, `journey` the journey parser, `mindmap` the mindmap parser, `requirementDiagram` the requirement parser, `kanban` the kanban parser, `block` or `block-beta` the block parser, `architecture` or `architecture-beta` the architecture parser, and `C4Context`, `C4Container`, or `C4Component` the C4 parser. Anything else throws a `ParseException` at line 1. All grammars skip blank lines and `%%` comment lines. Most grammars ignore indentation; `mindmap` and `kanban` use strict indentation because indentation is part of their structure.
 
 Every grammar accepts only the statements documented below. Unsupported syntax raises a `ParseException` instead of being skipped, and supported models serialize back to canonical Mermaid.
 
@@ -252,31 +252,57 @@ Columns and cards render in source order. Ids match `[A-Za-z_][A-Za-z0-9_-]*`; l
 
 ## Block diagram subset
 
-Header: `block`. Then:
+Two grammars, one model.
+
+`block-beta` is the Mermaid grammar and the form `toMermaid()` writes. It is read under the bare `block` header too:
+
+| Statement | Meaning |
+|---|---|
+| `Solver` / `Solver["Layout solver"]` / `Solver[Solver]` | block declaration; several may share a line |
+| `block:Core` ... `end` / `block:Core["Core"]` | one-level group |
+| `Solver --> Grid` / `Solver --- Grid` | relationship, kept in the order written |
+| `Solver -- "measures" --> Text` | labeled relationship |
+| `columns 3` / `space` / `Grid:2` | grid hints, read and left to the layout |
+
+The title travels in a frontmatter block. Block and group ids match `[A-Za-z_][A-Za-z0-9_]*`; labels are written in double quotes and cannot contain one. Shapes other than the rectangle, anonymous or nested `block` groups, and block arrows are rejected; `style`, `classDef` and `class` lines are rejected in strict mode and dropped in lenient mode.
+
+`block` with these statements is the Atelier dialect of earlier releases, still read:
 
 | Statement | Meaning |
 |---|---|
 | `title Layout kernel` | optional title |
 | `block Solver [LayoutSolver]` | block declaration |
 | `group Primitives [Primitives]` ... `end` | one-level cluster |
-| `Solver -> Grid` | directed relationship |
-| `Solver -> Text : measures` | labeled directed relationship |
-
-Blocks and relationships render in source order. Block and group ids match `[A-Za-z_][A-Za-z0-9_]*`; labels are bracket text and cannot contain `]`. The supported subset does not include nested groups, ports, alternate shapes, style directives, manual coordinates, or automatic graph solving.
+| `Solver -> Text : measures` | directed relationship with optional label |
 
 ## Architecture subset
 
-Header: `architecture`. Then:
+Two grammars, one model.
+
+`architecture-beta` is the Mermaid grammar and the form `toMermaid()` writes. Recent Mermaid versions accept the bare `architecture` header for it too, so a source under that header is read as Mermaid as soon as it declares a `service`:
+
+| Statement | Meaning |
+|---|---|
+| `title Checkout platform` | optional title |
+| `group api(cloud)[API]` | group; icon and label are optional |
+| `service db(database)[Database] in api` | node, optionally in a group; the icon picks the kind |
+| `service db(database)["Orders DB (pg)"]` | quoted label, for text holding more than words |
+| `db:L -- R:server` | relationship, kept in the order written |
+| `db:L --> R:server` / `db:L <-- R:server` | directed relationship |
+| `db:L -[reads]-> R:server` | labeled relationship |
+
+Icons map to node kinds: `database` and `disk` to database, `server` and `container` to container, `cloud` and `system` to system, `internet` and `external` to external, `queue` to queue, `user` and `person` to person, anything else to component. On the way out the kinds become `database`, `server`, `cloud`, `internet`, `queue` and `user`, and a component has no icon. Edge sides are read and left to the layout, and written as `from:R --> L:to`. Nodes outside any group are written before the groups. Nested groups (`in` on a group) and `junction` are rejected.
+
+`architecture` with these statements is the Atelier dialect of earlier releases, still read:
 
 | Statement | Meaning |
 |---|---|
 | `title Checkout platform` | optional title |
 | `group Web [Web tier]` | start a group lane; subsequent nodes belong to it |
-| `component App [Frontend app]` | node declaration in the current group |
-| `database Orders [Orders DB]` | database node declaration |
+| `component App [Frontend app]` | node declaration in the current group, by kind name |
 | `App -> Api : calls` | directed relationship with optional label |
 
-Supported node kinds are `person`, `system`, `container`, `component`, `database`, `queue`, and `external`. Group and node ids match `[A-Za-z_][A-Za-z0-9_]*`. Labels are bracket text and cannot contain `]`. The supported subset does not include full C4 semantics, icons, deployment nodes, nested arbitrary containers, or indentation-derived hierarchy.
+Group and node ids match `[A-Za-z_][A-Za-z0-9_]*`. An id Mermaid cannot read (one that opens with `L`, `R`, `T`, `B` or `title`, or a keyword) is written with a leading underscore. Labels cannot contain brackets or double quotes.
 
 ## C4 subset
 
@@ -380,10 +406,13 @@ fail with `parser.line_too_long`.
 
 ## Round-trip guarantees
 
-The parser and the markdown renderer are inverses over the subset:
+The parser and the markdown renderer are inverses over each grammar:
 
-- `parse(renderMermaid($model))` yields a model that renders byte-identical SVG to `$model`, except for state titles and the git legend flag, which the supported grammar cannot express and the renderer drops. Sequence and flowchart titles are serialized.
-- `renderMermaid(parse($text))` is canonical: parsing the result and rendering again returns the same string. Equivalent spellings normalize (`A : d` → `state "d" as A`, `switch` → `checkout`, attribute order `id` then `tag`); the user's original formatting is not preserved.
+- `parse(renderMermaid($model))` yields a model that renders byte-identical SVG to `$model`, except for the git legend flag, which the grammar has no statement for and the renderer drops.
+- The canonical form is Mermaid that Mermaid reads: `tools/mermaid` parses every canonical fixture and every Mermaid block of these docs with Mermaid itself, and CI runs it.
+- `renderMermaid(parse($text))` is canonical: parsing the result and rendering again returns the same string. Equivalent spellings normalize (`A : d` → `state "d" as A`, `switch` → `checkout`, attribute order `id`, `tag`, then `type`, `Animal <|-- Dog` → `Dog --|> Animal`, `A -- yes --> B` → `A -->|yes| B`, `A->>+B` → `activate B`); the user's original formatting is left behind.
+- Titles are serialized for every type that has one: as a `title` statement where Mermaid has it (sequence, timeline, journey, C4, architecture), in a frontmatter block otherwise (flowchart, state, class, ER, kanban, git graph, block).
 - Auto-generated commit ids are deterministic and omitted on rendering, so they survive any number of round-trips.
 - Auto-declared participants, flow nodes, and classes are serialized explicitly, so the canonical form is stable.
-- Sequence `loop` / `alt` / `opt` / `par` blocks, activations, and nested flowchart subgraphs are serialized canonically.
+- Sequence blocks at any depth, activations and notes, composite states, and nested flowchart subgraphs are serialized canonically.
+- An accessible name and description read from `accTitle` / `accDescr` are written back by `Diagram::toMermaid()`.

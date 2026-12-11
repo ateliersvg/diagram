@@ -115,7 +115,8 @@ Diagram::sequence()
 
 ## Parse Mermaid
 
-Fourteen of the fifteen families parse a deliberately small, exactly specified Mermaid subset.
+Fourteen of the fifteen families parse an exactly specified Mermaid grammar: flowchart shapes
+and link kinds, sequence fragments and notes, composite states, UML class relations, ER keys.
 Anything outside it throws a `ParseException` carrying the offending line number, rather than
 silently rendering something else.
 

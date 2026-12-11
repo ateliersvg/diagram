@@ -196,11 +196,11 @@ final class MermaidUnrepresentableModelTest extends TestCase
             'column label contains unsupported bracket syntax',
         ];
 
-        yield 'block label contains bracket' => [
+        yield 'block label contains a double quote' => [
             static fn (): string => (new BlockDiagramSerializer())->serialize(new BlockDiagram(
-                [new BlockNode('Solver', 'Layout]Solver')],
+                [new BlockNode('Solver', 'Layout "Solver"')],
             )),
-            'block label contains unsupported control characters',
+            'block label contains a line break or a double quote',
         ];
 
         yield 'block group id is not supported' => [
@@ -211,12 +211,12 @@ final class MermaidUnrepresentableModelTest extends TestCase
             'block group id "Core Group" is not a supported identifier',
         ];
 
-        yield 'architecture label contains bracket' => [
+        yield 'architecture label ends with a backslash' => [
             static fn (): string => (new ArchitectureDiagramSerializer())->serialize(new ArchitectureDiagram(
                 [new ArchitectureGroup('Web', new Label('Web tier'))],
-                [new ArchitectureNode('App', ArchitectureNodeKind::Component, new Label('Frontend [app]'), 'Web')],
+                [new ArchitectureNode('App', ArchitectureNodeKind::Component, new Label('C:\\app\\'), 'Web')],
             )),
-            'label of node "App" contains unsupported control characters',
+            "label of node \"App\" contains a line break, a \\' or a trailing backslash",
         ];
 
         yield 'state transition endpoint is not a declared state' => [

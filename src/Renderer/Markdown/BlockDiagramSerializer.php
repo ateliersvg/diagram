@@ -7,66 +7,62 @@ namespace Atelier\Diagram\Renderer\Markdown;
 use Atelier\Diagram\Block\BlockDiagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 
+/**
+ * Writes the Mermaid `block-beta` grammar. The title travels in the
+ * frontmatter, as the grammar has no statement for it.
+ */
 final class BlockDiagramSerializer
 {
     public function serialize(BlockDiagram $diagram): string
     {
-        $lines = ['block'];
-
-        if (null !== $diagram->title) {
-            $this->assertSerializableText($diagram->title->text, 'block title');
-            $lines[] = '    title '.$diagram->title->text;
-        }
+        $lines = [...MermaidSerializable::frontmatter($diagram->title, 'block diagram'), 'block-beta'];
 
         $groups = $this->groupsById($diagram);
+        // The model checks that every group lists known blocks.
+        $nodes = [];
+        foreach ($diagram->nodes as $node) {
+            $nodes[$node->id] = $node;
+        }
         $renderedGroups = [];
         foreach ($diagram->nodes as $node) {
-            if (null !== $node->groupId) {
-                if (!isset($renderedGroups[$node->groupId])) {
-                    $group = $groups[$node->groupId];
-                    $this->assertSerializableId($group->id, 'block group id');
-                    $this->assertSerializableText($group->label, 'block group label');
-                    $lines[] = '    group '.$group->id.' ['.$group->label.']';
-                    foreach ($group->nodeIds as $nodeId) {
-                        $groupNode = $this->findNode($diagram, $nodeId);
-                        $this->assertSerializableId($groupNode->id, 'block id');
-                        $this->assertSerializableText($groupNode->label, 'block label');
-                        $lines[] = '        block '.$groupNode->id.' ['.$groupNode->label.']';
-                    }
-                    $lines[] = '    end';
-                    $renderedGroups[$node->groupId] = true;
-                }
+            if (null === $node->groupId) {
+                $lines[] = '    '.$this->blockToken($node->id, $node->label, 'block');
+                continue;
+            }
+            if (isset($renderedGroups[$node->groupId])) {
                 continue;
             }
 
-            $this->assertSerializableId($node->id, 'block id');
-            $this->assertSerializableText($node->label, 'block label');
-            $lines[] = '    block '.$node->id.' ['.$node->label.']';
+            $group = $groups[$node->groupId];
+            $lines[] = '    block:'.$this->blockToken($group->id, $group->label, 'block group');
+            foreach ($group->nodeIds as $nodeId) {
+                $groupNode = $nodes[$nodeId];
+                $lines[] = '        '.$this->blockToken($groupNode->id, $groupNode->label, 'block');
+            }
+            $lines[] = '    end';
+            $renderedGroups[$node->groupId] = true;
         }
 
         foreach ($diagram->relationships as $relationship) {
             $this->assertSerializableId($relationship->from, 'block relationship source');
             $this->assertSerializableId($relationship->to, 'block relationship target');
-            $line = '    '.$relationship->from.' -> '.$relationship->to;
+            $link = '-->';
             if (null !== $relationship->label) {
                 $this->assertSerializableText($relationship->label->text, 'block relationship label');
-                $line .= ' : '.$relationship->label->text;
+                $link = '-- "'.$relationship->label->text.'" -->';
             }
-            $lines[] = $line;
+            $lines[] = '    '.$relationship->from.' '.$link.' '.$relationship->to;
         }
 
         return implode("\n", $lines)."\n";
     }
 
-    private function findNode(BlockDiagram $diagram, string $id): \Atelier\Diagram\Block\BlockNode
+    private function blockToken(string $id, string $label, string $what): string
     {
-        foreach ($diagram->nodes as $node) {
-            if ($node->id === $id) {
-                return $node;
-            }
-        }
+        $this->assertSerializableId($id, $what.' id');
+        $this->assertSerializableText($label, $what.' label');
 
-        throw new InvalidArgumentException(\sprintf('Cannot render block diagram to Mermaid: unknown block "%s".', $id));
+        return $id.'["'.$label.'"]';
     }
 
     /**
@@ -84,11 +80,15 @@ final class BlockDiagramSerializer
 
     private function assertSerializableText(string $text, string $what): void
     {
-        MermaidSerializable::text($text, 'block diagram', $what, '/[\r\n\]]/', 'contains unsupported control characters');
+        MermaidSerializable::text($text, 'block diagram', $what, '/[\r\n"]/', 'contains a line break or a double quote');
     }
 
     private function assertSerializableId(string $id, string $what): void
     {
         MermaidSerializable::strictId($id, 'block diagram', $what);
+        // Mermaid reads these words as keywords wherever a block id stands.
+        if (\in_array($id, ['block', 'class', 'classDef', 'default', 'end', 'interpolate', 'linkStyle', 'space', 'style'], true)) {
+            throw new InvalidArgumentException(\sprintf('Cannot render block diagram to Mermaid: %s "%s" is a Mermaid keyword.', $what, $id));
+        }
     }
 }

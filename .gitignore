@@ -6,3 +6,5 @@
 /phpstan.neon
 /phpunit.xml
 /examples/output/
+/tools/mermaid/node_modules
+/tools/mermaid/package-lock.json

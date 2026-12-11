@@ -10,6 +10,7 @@ use Atelier\Diagram\Architecture\ArchitectureGroup;
 use Atelier\Diagram\Architecture\ArchitectureNode;
 use Atelier\Diagram\Architecture\ArchitectureNodeKind;
 use Atelier\Diagram\Architecture\ArchitectureRelationship;
+use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Parser\ArchitectureDiagramParser;
 use Atelier\Diagram\Parser\Support\HeaderParser;
@@ -106,7 +107,7 @@ final class ArchitectureDiagramParserTest extends TestCase
             (new ArchitectureDiagramParser())->parse("block\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Expected "architecture" header at line 1: "block"', $exception->getMessage());
+            $this->assertSame('Expected "architecture" or "architecture-beta" header at line 1: "block"', $exception->getMessage());
             $this->assertSame('parser.expected_header', $exception->getDiagnostic()->code);
             $this->assertSame('block', $exception->getDiagnostic()->source?->content);
             $this->assertSame(1, $exception->getDiagnostic()->span->startLine);
@@ -237,5 +238,135 @@ final class ArchitectureDiagramParserTest extends TestCase
             $this->assertSame(4, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(4, $exception->getDiagnostic()->span->endLine);
         }
+    }
+
+    public function testWritesTheMermaidArchitectureGrammar(): void
+    {
+        $diagram = (new ArchitectureDiagramBuilder())
+            ->title('Checkout: v2')
+            ->person('buyer', 'Buyer')
+            ->group('api', 'API tier')
+            ->container('app', 'App', 'api')
+            ->database('db', 'Orders DB (pg)', 'api')
+            ->queue('jobs', 'Jobs')
+            ->external('stripe', 'Stripe')
+            ->system('erp', 'ERP')
+            ->component('cart', 'Cart')
+            ->relationship('buyer', 'app')
+            ->relationship('app', 'db', 'reads, writes')
+            ->build();
+
+        $mermaid = (new ArchitectureDiagramSerializer())->serialize($diagram);
+
+        $this->assertSame(<<<'MERMAID'
+            architecture-beta
+                title Checkout: v2
+                service buyer(user)[Buyer]
+                service jobs(queue)[Jobs]
+                service stripe(internet)[Stripe]
+                service erp(cloud)[ERP]
+                service cart[Cart]
+                group api[API tier]
+                service app(server)[App] in api
+                service db(database)["Orders DB (pg)"] in api
+                buyer:R --> L:app
+                app:R -["reads, writes"]-> L:db
+
+            MERMAID, $mermaid);
+
+        // Every kind survives the trip through its icon.
+        $kinds = static fn (ArchitectureDiagram $diagram): array => array_map(static fn (ArchitectureNode $node): array => [$node->id, $node->kind, $node->label->text, $node->groupId], $diagram->nodes);
+        $parsed = (new ArchitectureDiagramParser())->parse($mermaid);
+        $this->assertEqualsCanonicalizing($kinds($diagram), $kinds($parsed));
+        $this->assertSame($mermaid, (new ArchitectureDiagramSerializer())->serialize($parsed));
+    }
+
+    public function testTheAtelierDialectIsStillRead(): void
+    {
+        $diagram = (new ArchitectureDiagramParser())->parse("architecture\n    group Web [Web tier]\n        component App [Frontend app]\n        database Orders [Orders DB]\n    App -> Orders : writes\n");
+
+        $this->assertSame(
+            "architecture-beta\n    group Web[Web tier]\n    service App[Frontend app] in Web\n    service Orders(database)[Orders DB] in Web\n    App:R -[writes]-> L:Orders\n",
+            (new ArchitectureDiagramSerializer())->serialize($diagram),
+        );
+    }
+
+    public function testIdsMermaidCannotReadAreEscaped(): void
+    {
+        $diagram = (new ArchitectureDiagramBuilder())
+            ->group('Back', 'Back office')
+            ->person('Buyer', 'Buyer')
+            ->component('title_bar', 'Title bar', 'Back')
+            ->component('in', 'Inbox', 'Back')
+            ->relationship('Buyer', 'in')
+            ->build();
+
+        $mermaid = (new ArchitectureDiagramSerializer())->serialize($diagram);
+
+        $this->assertSame("architecture-beta\n    service _Buyer(user)[Buyer]\n    group _Back[Back office]\n    service _title_bar[Title bar] in _Back\n    service _in[Inbox] in _Back\n    _Buyer:R --> L:_in\n", $mermaid);
+        $this->assertSame($mermaid, (new ArchitectureDiagramSerializer())->serialize((new ArchitectureDiagramParser())->parse($mermaid)));
+    }
+
+    public function testRejectsIdsThatMeetOnceEscaped(): void
+    {
+        $diagram = (new ArchitectureDiagramBuilder())->component('Buyer')->component('_Buyer')->build();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('ids "Buyer" and "_Buyer" are both written "_Buyer"');
+
+        (new ArchitectureDiagramSerializer())->serialize($diagram);
+    }
+
+    public function testTheAtelierDialectRejectsAStatementItDoesNotKnow(): void
+    {
+        try {
+            (new ArchitectureDiagramParser())->parse("architecture\n    component App [App]\n    port App\n");
+            $this->fail('Expected a ParseException.');
+        } catch (ParseException $exception) {
+            $this->assertSame(3, $exception->getLineNumber());
+            $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
+        }
+    }
+
+    public function testIdsMermaidReadsAsKeywordsKeepTheirNameThroughARoundTrip(): void
+    {
+        $diagram = (new ArchitectureDiagramBuilder())
+            ->group('row', 'Row')
+            ->node(ArchitectureNodeKind::Container, 'column', 'Column', 'row')
+            ->node(ArchitectureNodeKind::Container, 'Backend', 'Backend')
+            ->relationship('column', 'Backend')
+            ->build();
+
+        $mermaid = (new ArchitectureDiagramSerializer())->serialize($diagram);
+        $this->assertStringContainsString('service _column(server)[Column] in _row', $mermaid);
+        $this->assertStringContainsString('_column:R --> L:_Backend', $mermaid);
+
+        $back = (new ArchitectureDiagramParser())->parse($mermaid);
+        $this->assertSame(['row'], array_map(static fn (ArchitectureGroup $group): string => $group->id, $back->groups));
+        $this->assertSame([['Backend', null], ['column', 'row']], array_map(static fn (ArchitectureNode $node): array => [$node->id, $node->groupId], $back->nodes));
+        $this->assertSame(['column', 'Backend'], [$back->relationships[0]->from, $back->relationships[0]->to]);
+        $this->assertSame('_plain', (new ArchitectureDiagramParser())->parse("architecture-beta\n    service _plain(server)[P]\n")->nodes[0]->id);
+    }
+
+    public function testAQuotedLabelKeepsItsQuotesAndBrackets(): void
+    {
+        $diagram = (new ArchitectureDiagramBuilder())
+            ->node(ArchitectureNodeKind::Container, 'pipe', '6" pipe [main]')
+            ->node(ArchitectureNodeKind::Container, 'b', 'B')
+            ->relationship('pipe', 'b', 'say "hi"')
+            ->build();
+
+        $mermaid = (new ArchitectureDiagramSerializer())->serialize($diagram);
+        $this->assertStringContainsString('service pipe(server)["6\" pipe [main]"]', $mermaid);
+        $back = (new ArchitectureDiagramParser())->parse($mermaid);
+        $this->assertSame('6" pipe [main]', $back->nodes[0]->label->text);
+        $this->assertSame('say "hi"', $back->relationships[0]->label?->text);
+    }
+
+    public function testOnlyMatchingQuotesAreTakenOffALabel(): void
+    {
+        $diagram = (new ArchitectureDiagramParser())->parse("architecture-beta\n    service a(server)['Tis the season]\n    service b(server)['it\\'s']\n");
+
+        $this->assertSame(["'Tis the season", "it's"], array_map(static fn (ArchitectureNode $node): string => $node->label->text, $diagram->nodes));
     }
 }

@@ -27,17 +27,49 @@ Reach for it to sketch software structure: system overviews, service boundaries,
 
 ## Format
 
+`toMermaid()` writes Mermaid's own `architecture-beta` grammar, so the output renders in Mermaid and anything written for Mermaid renders here:
+
+```mermaid
+architecture-beta
+    title Checkout platform
+    service Customer(user)[Customer]
+    group Web[Web tier]
+    service App(server)[Frontend app] in Web
+    service Api(server)[Checkout API] in Web
+    group Data[Data tier]
+    service Orders(database)[Orders DB] in Data
+    Customer:R --> L:App
+    App:R -[calls]-> L:Api
+    Api:R -[writes]-> L:Orders
+```
+
+A `service` is a node, and its icon carries the node kind:
+
+| Kind | Icon written | Icons read |
+|---|---|---|
+| `person` | `user` | `user`, `person` |
+| `system` | `cloud` | `cloud`, `system` |
+| `container` | `server` | `server`, `container` |
+| `database` | `database` | `database`, `disk` |
+| `queue` | `queue` | `queue` |
+| `external` | `internet` | `internet`, `external` |
+| `component` | none | any other icon, or none |
+
+Mermaid ships the `cloud`, `database`, `disk`, `internet` and `server` icons; it draws its placeholder for `user` and `queue` until an icon pack provides them. Node and group ids match `[A-Za-z_][A-Za-z0-9_]*`. Mermaid cannot read an id that opens with one of its side letters (`L`, `R`, `T`, `B`) or with `title`, nor a keyword (`service`, `group`, `in`, `junction`), so such an id is written with a leading underscore: `Buyer` becomes `_Buyer`. A label holding more than words is written in quotes (`["Orders DB (pg)"]`). Mermaid wants a side on both ends of an edge and the model keeps none, so edges are written `from:R --> L:to`; on the way in, sides (`L`, `R`, `T`, `B`) are read and left to the layout, `<--` points back at the first service, and an edge without arrowhead keeps the order written. Nested groups and junctions are rejected, never skipped.
+
+The same grammar is read under the bare `architecture` header as soon as the source declares a `service`. Without one, that header is the Atelier dialect of earlier releases, which still parses:
+
+<!-- mermaid-check: skip -->
 ```mermaid
 architecture
-    title Checkout platform
     group Web [Web tier]
         component App [Frontend app]
     group Data [Data tier]
         database Orders [Orders DB]
-    App -> Api : calls
+    App -> Orders : writes
 ```
 
-Node ids match `[A-Za-z_][A-Za-z0-9_]*`. Node kinds are `person`, `system`, `container`, `component`, `database`, `queue`, and `external`. A `group` opens a lane; nodes declared after it belong to it until the next `group`. There is no `end` statement and no indentation-derived nesting; indentation is cosmetic. Full grammar: [Mermaid support](../mermaid.md#architecture-subset).
+Full grammar: [Mermaid support](../mermaid.md#architecture-subset).
 
 ## Builder API
 
@@ -103,6 +135,9 @@ Diagram::of($diagram)->saveSvg('architecture.svg');
   | `$to` | `string` | Existing target node identifier. |
   | `$label` | `?string` | Optional relationship label. |
 
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+
 `build()`
 : Assembles the immutable `ArchitectureDiagram` in declaration order. Validation is eager, so invalid identifiers, duplicate ids, unknown groups, and unknown endpoints throw when declared.
 
@@ -130,14 +165,14 @@ All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutr
 
 ## Parse
 
-Header keyword: `architecture`.
+Header keyword: `architecture-beta` (Mermaid grammar) or `architecture` (Mermaid grammar, or the earlier Atelier dialect).
 
 ```php
 $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
 ```
 
-`toMermaid()` / `toMarkdown()` serialize a built model back to the canonical form. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#architecture-subset).
+`toMermaid()` / `toMarkdown()` serialize a built model back to the canonical form, `architecture-beta`. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#architecture-subset).
 
 ## Debug
 

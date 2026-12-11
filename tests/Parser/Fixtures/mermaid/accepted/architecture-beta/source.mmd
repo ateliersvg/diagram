@@ -1,0 +1,13 @@
+architecture-beta
+    title Checkout: v2
+    group api(cloud)[API tier]
+    service db(database)[Orders DB (pg)] in api
+    service app(server)[App] in api
+    service u(user)[Buyer]
+    service q(queue)[Jobs]
+    service ext(internet)[Stripe]
+    service c[Cart]
+    u:R --> L:app
+    app:B -[reads, writes]-> T:db
+    app:R -- L:q
+    ext:L <-- R:app

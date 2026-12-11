@@ -1,6 +1,6 @@
-architecture
+architecture-beta
     title Checkout platform
-    group Web [Web tier]
-        component App [Frontend app]
-        database Orders [Orders DB]
-    App -> Orders : writes
+    group Web[Web tier]
+    service App[Frontend app] in Web
+    service Orders(database)[Orders DB] in Web
+    App:R -[writes]-> L:Orders

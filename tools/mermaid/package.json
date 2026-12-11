@@ -1,0 +1,14 @@
+{
+    "name": "atelier-diagram-mermaid-check",
+    "description": "Checks that the Mermaid written by atelier/diagram is Mermaid that Mermaid reads.",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "check": "node validate.mjs ../../tests/Parser/Fixtures/mermaid/accepted ../../docs ../../README.md"
+    },
+    "dependencies": {
+        "dompurify": "^3.5.1",
+        "jsdom": "^31.1.0",
+        "mermaid": "^12.4.1"
+    }
+}

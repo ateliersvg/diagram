@@ -1,7 +1,9 @@
-block
-    title Layout kernel
-    group Core [Core]
-        block Solver [Solver]
+---
+title: Layout kernel
+---
+block-beta
+    block:Core["Core"]
+        Solver["Solver"]
     end
-    block Grid [Grid]
-    Solver -> Grid : solves
+    Grid["Grid"]
+    Solver -- "solves" --> Grid
