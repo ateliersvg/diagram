@@ -73,6 +73,7 @@
     "scripts": {
         "cs": "vendor/bin/php-cs-fixer fix --dry-run --diff --sequential",
         "cs:fix": "vendor/bin/php-cs-fixer fix",
+        "mermaid": "npm run check --prefix tools/mermaid",
         "qa": [
             "@cs",
             "@sa",

@@ -1,0 +1,10 @@
+flowchart LR
+    accTitle: Deploy pipeline
+    accDescr: A build is tested, then shipped or rolled back
+    Build([Build]) --> Test{Tests pass?}
+    Test -->|yes| Ship[[Ship]]:::good
+    Test -. no .-> Rollback[(Rollback)]
+    classDef good fill:#dcfce7,stroke:#16a34a
+    style Rollback fill:#fee2e2
+    click Ship "https://example.com/deploys"
+    linkStyle 0 stroke-width:2px

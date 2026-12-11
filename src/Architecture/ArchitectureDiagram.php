@@ -11,6 +11,12 @@ use Atelier\Diagram\Model\Title;
 final readonly class ArchitectureDiagram implements DiagramModel
 {
     /**
+     * Ids the Mermaid lexer reads as a keyword or a side. `toMermaid()`
+     * writes them behind an underscore, which the parser takes off again.
+     */
+    public const string MERMAID_KEYWORD_ID = '/^(?:[LRTB]|title|(?:service|group|in|junction|align|row|column|accTitle|accDescr)$)/';
+
+    /**
      * @param list<ArchitectureGroup>        $groups
      * @param list<ArchitectureNode>         $nodes
      * @param list<ArchitectureRelationship> $relationships

@@ -39,6 +39,9 @@ final class BlockDiagramBuilder
 
     public function block(string $id, ?string $label = null): self
     {
+        if (isset($this->nodes[$id])) {
+            throw new InvalidArgumentException(\sprintf('Duplicate block id "%s".', $id));
+        }
         $this->nodes[$id] = new BlockNode($id, $label ?? $id, $this->currentGroupId);
 
         if (null !== $this->currentGroupId) {

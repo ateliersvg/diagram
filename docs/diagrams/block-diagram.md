@@ -27,23 +27,40 @@ Reach for it for generic composition sketches: architecture notes, package maps,
 
 ## Format
 
-Block diagrams round-trip through a `block` subset:
+`toMermaid()` writes Mermaid's own `block-beta` grammar, so the output renders in Mermaid and anything written for Mermaid within this subset renders here:
 
+```mermaid
+---
+title: Layout kernel
+---
+block-beta
+    Solver["LayoutSolver"]
+    Grid["Grid"]
+    Text["TextBlock"]
+    block:Primitives["Primitives"]
+        Rect["Rect"]
+        Insets["Insets"]
+    end
+    Solver --> Grid
+    Solver -- "measures" --> Text
+```
+
+Ids match `[A-Za-z_][A-Za-z0-9_]*`. A block is `id`, `id["Label"]` or `id[Label]`, and several may share a line. `block:id ... end` frames a group, one level deep: nested groups are rejected, never skipped. `columns`, `space` and the `:2` width of a block shape the Mermaid grid; they are read and left to the layout. The title travels in the frontmatter. Relationship endpoints are declared on first use.
+
+The same grammar is read under the bare `block` header. With `block Solver [Solver]` and `group Core [Core]` lines, that header is the Atelier dialect of earlier releases, which still parses:
+
+<!-- mermaid-check: skip -->
 ```mermaid
 block
     title Layout kernel
     block Solver [LayoutSolver]
-    block Grid [Grid]
-    block Text [TextBlock]
     group Primitives [Primitives]
         block Rect [Rect]
-        block Insets [Insets]
     end
-    Solver -> Grid
-    Solver -> Text : measures
+    Solver -> Rect : places
 ```
 
-Ids match `[A-Za-z_][A-Za-z0-9_]*`. Labels are plain bracket text. Groups are one level only: nested groups are rejected, never skipped. Relationship endpoints are auto-declared when no `block` line exists. Full grammar: [Mermaid support](../mermaid.md#block-diagram-subset).
+Full grammar: [Mermaid support](../mermaid.md#block-diagram-subset).
 
 ## Builder API
 
@@ -69,7 +86,7 @@ Diagram::of($diagram)->saveSvg('layout-kernel.svg');
 ```
 
 `title()`
-: Sets a title. It is dropped during serialization because the Mermaid grammar has no place for it.
+: Sets a title, written to Mermaid as a frontmatter block.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -129,14 +146,14 @@ All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutr
 
 ## Parse
 
-Header keyword: `block`.
+Header keyword: `block-beta` (Mermaid grammar) or `block` (Mermaid grammar, or the earlier Atelier dialect).
 
 ```php
 $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
 ```
 
-`toMermaid()` / `toMarkdown()` serialize a built model back; titles are dropped because the grammar has no place for them, and labels containing `]` or line breaks are rejected. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#block-diagram-subset).
+`toMermaid()` / `toMarkdown()` serialize a built model back as `block-beta`, with the title in the frontmatter; labels are written in double quotes, so a label holding a double quote or a line break is rejected. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#block-diagram-subset).
 
 ## Debug
 

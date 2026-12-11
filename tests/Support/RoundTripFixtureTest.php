@@ -54,5 +54,6 @@ final class RoundTripFixtureTest extends TestCase
         yield 'er keys and tokens' => ["erDiagram\n    ORDER {\n        int id PK\n        int customer_id FK \"the buyer\"\n    }\n    CUSTOMER ||--o{ ORDER : places\n    ORDER }|..|{ LINE-ITEM : \"is made of\"\n"];
         yield 'timeline without sections' => ["timeline\n    title History\n    2002 : LinkedIn\n    2004 : Facebook : Google\n         : Flickr\n"];
         yield 'kanban metadata' => ["kanban\n  Todo\n    [Create Documentation]\n    id3[Update Database Function]@{ ticket: MC-2037, assigned: 'knsv', priority: 'High' }\n"];
+        yield 'architecture-beta' => ["architecture-beta\n    group api(cloud)[API]\n    service db(database)[Database] in api\n    service gateway(internet)[Gateway]\n    gateway:R --> L:db\n"];
     }
 }

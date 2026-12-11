@@ -88,8 +88,8 @@ final readonly class MermaidGrammarRegistry
             new MermaidGrammar('mindmap', ['mindmap'], new MindmapDiagramParser()),
             new MermaidGrammar('requirement', ['requirementDiagram'], new RequirementDiagramParser()),
             new MermaidGrammar('kanban', ['kanban'], new KanbanDiagramParser()),
-            new MermaidGrammar('block', ['block'], new BlockDiagramParser()),
-            new MermaidGrammar('architecture', ['architecture'], new ArchitectureDiagramParser()),
+            new MermaidGrammar('block', ['block', 'block-beta'], new BlockDiagramParser()),
+            new MermaidGrammar('architecture', ['architecture', 'architecture-beta'], new ArchitectureDiagramParser()),
             new MermaidGrammar('c4', ['C4Context', 'C4Container', 'C4Component'], new C4DiagramParser()),
         ]);
     }

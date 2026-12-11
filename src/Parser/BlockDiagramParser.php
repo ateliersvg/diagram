@@ -20,6 +20,26 @@ use Atelier\Diagram\Parser\Support\StatementRule;
 use Atelier\Diagram\Parser\Support\StatementRules;
 
 /**
+ * Parses two spellings of a block diagram.
+ *
+ * `block-beta` is the Mermaid grammar and the form toMermaid() writes, also
+ * read under the bare `block` header:
+ *
+ *     block-beta
+ *         columns 2
+ *         block:Core["Core"]
+ *             Solver["Solver"] Grid["Grid"]
+ *         end
+ *         Cache
+ *         Solver -- "fills" --> Cache
+ *
+ * `columns`, `space` and the `:2` width of a block are read and left to the
+ * layout. Shapes other than the rectangle and nested blocks are rejected.
+ *
+ * `block` with `block Solver [Solver]`, `group Core [Core]` and
+ * `A -> B : label` lines is the Atelier dialect of earlier releases, still
+ * read.
+ *
  * @implements MermaidDiagramParserInterface<BlockDiagram>
  */
 final class BlockDiagramParser implements MermaidDiagramParserInterface
@@ -28,6 +48,9 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
     private const string BLOCK = 'block.block';
     private const string GROUP = 'block.group';
     private const string RELATIONSHIP = 'block.relationship';
+    private const string BETA_GROUP = 'block.beta_group';
+    private const string BETA_EDGE = 'block.beta_edge';
+    private const string BETA_HINT = 'block.beta_hint';
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): BlockDiagram
     {
@@ -37,13 +60,19 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
             $builder->title($header->title);
         }
         $groups = new BlockScanner();
-        $runner = LineParserRunner::exact(['block'], '"block"');
+        $runner = LineParserRunner::exact(['block', 'block-beta'], '"block" or "block-beta"', '"block"');
+
+        // Only the Atelier dialect declares `block Solver` and `group Core`
+        // with a space, a `title` line or a `->` arrow; everything else is
+        // the Mermaid grammar.
+        $beta = 'block-beta' === $header?->line->content
+            || 1 !== preg_match('/^[ \t]*(?:(?:block|group)[ \t]+[A-Za-z_]|title[ \t]|[A-Za-z_]\w*[ \t]*->)/m', $source);
 
         return $runner->parseWithHeader(
             $source,
             $builder,
-            function (BlockDiagramBuilder $builder, Line $line) use ($groups): void {
-                $this->parseLine($builder, $line, $groups);
+            function (BlockDiagramBuilder $builder, Line $line) use ($groups, $beta): void {
+                $beta ? $this->parseBetaLine($builder, $line, $groups) : $this->parseLine($builder, $line, $groups);
             },
             static fn (BlockDiagramBuilder $builder): BlockDiagram => $builder->build(),
             $header,
@@ -55,6 +84,76 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
             },
             $limits,
         );
+    }
+
+    private function parseBetaLine(BlockDiagramBuilder $builder, Line $line, BlockScanner $groups): void
+    {
+        $groups->observe($line);
+        $matcher = new StatementMatcher($line);
+        $id = IdentifierPattern::STRICT;
+        $label = '(?:\["([^"]*)"\]|\[([^\]"]*)\])?';
+
+        // Grid hints shape the Mermaid layout and have no part in the model.
+        if (null !== $matcher->matchRule(self::rule(self::BETA_HINT, '/^columns\s+(?:\d+|auto)$/'))) {
+            return;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_GROUP, '/^block(?::('.$id.'))?(?::\d+)?'.$label.'$/'))) {
+            if (null !== $groups->current()) {
+                throw ParseErrors::syntax($line, 'Nested block groups are not supported yet', ParserDiagnosticCode::NestedBlock);
+            }
+            $groupId = $match->optional(1);
+            if (null === $groupId || '' === $groupId) {
+                throw ParseErrors::syntax($line, 'A block group needs an id, written "block:id"', ParserDiagnosticCode::UnsupportedSyntax);
+            }
+            $text = self::firstFilled($match->optional(2), $match->optional(3));
+            $builder->beginGroup($groupId, $text);
+            $groups->begin('group', $groupId, $text ?? $groupId, $line);
+
+            return;
+        }
+
+        if ('end' === $line->content) {
+            $frame = $groups->current();
+            null !== $frame ? $groups->endExpected($line, 'block diagram', 'group') : $groups->end($line, 'block diagram');
+            $builder->endGroup();
+
+            return;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_EDGE, '/^('.$id.')\s*(?:--\s*"([^"]*)"\s*)?--[->]\s*('.$id.')$/'))) {
+            $builder->relationship($match->get(1), $match->get(3), self::firstFilled($match->optional(2)));
+
+            return;
+        }
+
+        // What is left is a row of blocks: `Solver["Solver"] space Grid:2`.
+        $offset = 0;
+        $length = \strlen($line->content);
+        while ($offset < $length) {
+            if (1 !== preg_match('/\G('.$id.')'.$label.'(?::\d+)?(?:\s+|$)/', $line->content, $block, 0, $offset)) {
+                throw ParseErrors::unsupported($line, 'block diagram');
+            }
+            $offset += \strlen($block[0]);
+            if ('space' === $block[1] && '' === ($block[2] ?? '') && '' === ($block[3] ?? '')) {
+                continue;
+            }
+            $builder->block($block[1], self::firstFilled($block[2] ?? null, $block[3] ?? null));
+        }
+    }
+
+    /**
+     * The label that was written, as an empty one falls back to the id.
+     */
+    private static function firstFilled(?string ...$values): ?string
+    {
+        foreach ($values as $value) {
+            if (null !== $value && '' !== trim($value)) {
+                return trim($value);
+            }
+        }
+
+        return null;
     }
 
     private function parseLine(BlockDiagramBuilder $builder, Line $line, BlockScanner $groups): void

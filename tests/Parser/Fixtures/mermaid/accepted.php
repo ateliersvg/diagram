@@ -33,4 +33,6 @@ return [
     'kanban-metadata' => Atelier\Diagram\Kanban\KanbanDiagram::class,
     'git-types' => Atelier\Diagram\Git\GitGraph::class,
     'mindmap-shapes' => Atelier\Diagram\Mindmap\MindmapDiagram::class,
+    'architecture-beta' => Atelier\Diagram\Architecture\ArchitectureDiagram::class,
+    'block-beta' => Atelier\Diagram\Block\BlockDiagram::class,
 ];
