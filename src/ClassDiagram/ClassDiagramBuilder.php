@@ -7,6 +7,7 @@ namespace Atelier\Diagram\ClassDiagram;
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Model\Label;
+use Atelier\Diagram\Model\Title;
 
 final class ClassDiagramBuilder
 {
@@ -25,9 +26,32 @@ final class ClassDiagramBuilder
      */
     private array $relations = [];
 
-    public function class(string $id): self
+    /**
+     * @var array<string, string>
+     */
+    private array $stereotypes = [];
+
+    private ?Title $title = null;
+
+    public function title(string $title): self
+    {
+        $this->title = new Title($title);
+
+        return $this;
+    }
+
+    /**
+     * @param string|null $stereotype annotation shown above the name, e.g. `interface` or `abstract`
+     */
+    public function class(string $id, ?string $stereotype = null): self
     {
         $this->ensureClass($id);
+        if (null !== $stereotype) {
+            if ('' === trim($stereotype)) {
+                throw new InvalidArgumentException(\sprintf('Stereotype of class "%s" must be non-empty.', $id));
+            }
+            $this->stereotypes[$id] = $stereotype;
+        }
 
         return $this;
     }
@@ -40,23 +64,37 @@ final class ClassDiagramBuilder
         return $this;
     }
 
-    public function relation(string $from, string $to, ?string $label = null): self
+    /**
+     * @param string|null $fromCardinality multiplicity at the source end, e.g. `1`
+     * @param string|null $toCardinality   multiplicity at the target end, e.g. `0..*`
+     */
+    public function relation(string $from, string $to, ?string $label = null, ClassRelationKind $kind = ClassRelationKind::Association, ?string $fromCardinality = null, ?string $toCardinality = null): self
     {
         $this->ensureClass($from);
         $this->ensureClass($to);
-        $this->relations[] = new ClassRelation($from, $to, null !== $label ? new Label($label) : null);
+        $this->relations[] = new ClassRelation($from, $to, null !== $label ? new Label($label) : null, $kind, $fromCardinality, $toCardinality);
 
         return $this;
+    }
+
+    public function extends(string $child, string $parent): self
+    {
+        return $this->relation($child, $parent, kind: ClassRelationKind::Inheritance);
+    }
+
+    public function implements(string $class, string $interface): self
+    {
+        return $this->relation($class, $interface, kind: ClassRelationKind::Realization);
     }
 
     public function build(): ClassDiagram
     {
         $classes = [];
         foreach ($this->order as $id) {
-            $classes[] = new ClassBox($id, $this->members[$id] ?? []);
+            $classes[] = new ClassBox($id, $this->members[$id] ?? [], $this->stereotypes[$id] ?? null);
         }
 
-        return new ClassDiagram($classes, $this->relations);
+        return new ClassDiagram($classes, $this->relations, $this->title);
     }
 
     /**

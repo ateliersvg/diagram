@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Parser;
 
-use Atelier\Diagram\Er\ErCardinality;
 use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Er\ErDiagramBuilder;
 use Atelier\Diagram\Parser\Support\BlockScanner;
@@ -27,29 +26,36 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
     private const string ATTRIBUTE = 'er.attribute';
     private const string ENTITY = 'er.entity';
     private const string RELATIONSHIP = 'er.relationship';
+    private const string BARE_ENTITY = 'er.bare_entity';
+
+    /**
+     * Entity names may carry hyphens, as in `LINE-ITEM`.
+     */
+    private const string ENTITY_ID = '[A-Za-z_][A-Za-z0-9_-]*';
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): ErDiagram
     {
-        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
         $blocks = new BlockScanner();
         $runner = LineParserRunner::exact(['erDiagram'], '"erDiagram"');
+        [$source, $header] = HeaderParser::resolve($source, $limits, $header);
 
-        return $runner->parseWithHeader(
-            $source,
-            new ErDiagramBuilder(),
-            function (ErDiagramBuilder $builder, Line $line) use ($blocks): void {
-                $this->parseLine($builder, $line, $blocks);
-            },
-            static fn (ErDiagramBuilder $builder): ErDiagram => $builder->build(),
-            $header,
-            static function (ErDiagramBuilder $_builder, Line $_header) use ($blocks): void {
-                $frame = $blocks->current();
-                if (null !== $frame) {
-                    throw ParseErrors::unclosedBlock($frame->startLine, \sprintf('ER entity "%s"', $frame->id), $blocks->lastLine());
-                }
-            },
-            $limits,
-        );
+        $builder = new ErDiagramBuilder();
+        if (null !== $header?->title) {
+            $builder->title($header->title);
+        }
+
+        $statement = function (ErDiagramBuilder $builder, Line $line) use ($blocks): void {
+            $this->parseLine($builder, $line, $blocks);
+        };
+        $build = static fn (ErDiagramBuilder $builder): ErDiagram => $builder->build();
+        $finalize = static function (ErDiagramBuilder $_builder, Line $_header) use ($blocks): void {
+            $frame = $blocks->current();
+            if (null !== $frame) {
+                throw ParseErrors::unclosedBlock($frame->startLine, \sprintf('ER entity "%s"', $frame->id), $blocks->lastLine());
+            }
+        };
+
+        return $runner->parseWithHeader($source, $builder, $statement, $build, $header, $finalize, $limits);
     }
 
     private function parseLine(ErDiagramBuilder $builder, Line $line, BlockScanner $blocks): void
@@ -57,8 +63,7 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
         $blocks->observe($line);
 
         $matcher = new StatementMatcher($line);
-        $id = IdentifierPattern::STRICT;
-        $cardinality = preg_quote(ErCardinality::ZeroOrOne->value, '/').'|'.preg_quote(ErCardinality::ExactlyOne->value, '/').'|'.preg_quote(ErCardinality::ZeroOrMore->value, '/').'|'.preg_quote(ErCardinality::OneOrMore->value, '/');
+        $id = self::ENTITY_ID;
         $currentEntity = $blocks->current();
 
         if (null !== $currentEntity) {
@@ -68,8 +73,16 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
                 return;
             }
 
-            if (null !== $match = $matcher->matchRule(self::rule(self::ATTRIBUTE, '/^(\S+)\s+('.$id.')$/'))) {
-                $builder->attribute($currentEntity->id, $match->get(1), $match->get(2));
+            if (null !== $match = $matcher->matchRule(self::rule(self::ATTRIBUTE, '/^(\S+)\s+('.IdentifierPattern::STRICT.')(?:\s+((?:PK|FK|UK)(?:\s*,\s*(?:PK|FK|UK))*))?(?:\s+"([^"]*)")?$/'))) {
+                $keys = $match->optional(3);
+                $comment = $match->optional(4);
+                $builder->attribute(
+                    $currentEntity->id,
+                    $match->get(1),
+                    $match->get(2),
+                    null === $keys || '' === $keys ? [] : ParserValues::commaSeparated($line, $keys, 'ER attribute keys'),
+                    null === $comment ? null : ParserValues::nonEmpty($line, $comment, 'ER attribute comment'),
+                );
 
                 return;
             }
@@ -84,9 +97,30 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
             return;
         }
 
-        if (null !== $match = $matcher->matchRule(self::rule(self::RELATIONSHIP, '/^('.$id.')\s+('.$cardinality.')--('.$cardinality.')\s+('.$id.')(?:\s*:\s*(.+))?$/'))) {
-            $label = ParserValues::optionalNonEmptyLabel($line, $match->optional(5), 'ER relationship');
-            $builder->relationship($match->get(1), $match->get(2), $match->get(4), $match->get(3), $label);
+        if (null !== $match = $matcher->matchRule(self::rule(self::BARE_ENTITY, '/^('.$id.')$/'))) {
+            $builder->entity($match->get(1));
+
+            return;
+        }
+
+        // Each side takes its own tokens (`}o` left, `o{` right); the mirrored
+        // spelling this parser accepted before still reads.
+        $end = '\|o|o\||\|\||\}o|o\{|\}\||\|\{';
+        if (null !== $match = $matcher->matchRule(self::rule(self::RELATIONSHIP, '/^('.$id.')\s+('.$end.')(--|\.\.)('.$end.')\s+('.$id.')(?:\s*:\s*(.+))?$/'))) {
+            $label = $match->optional(6);
+            if (null !== $label && 1 === preg_match('/^"([^"]*)"$/', trim($label), $quoted)) {
+                $label = $quoted[1];
+            } elseif (null !== $label && str_contains($label, '"')) {
+                throw ParseErrors::syntax($line, 'An ER relationship label is one quoted string or plain text without quotes');
+            }
+            $builder->relationship(
+                $match->get(1),
+                $match->get(2),
+                $match->get(5),
+                $match->get(4),
+                ParserValues::optionalNonEmptyLabel($line, $label, 'ER relationship'),
+                '--' === $match->get(3),
+            );
 
             return;
         }

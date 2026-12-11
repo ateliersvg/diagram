@@ -7,6 +7,8 @@ namespace Atelier\Diagram\Tests\Parser;
 use Atelier\Diagram\Parser\ArchitectureDiagramParser;
 use Atelier\Diagram\Parser\BlockDiagramParser;
 use Atelier\Diagram\Parser\C4DiagramParser;
+use Atelier\Diagram\Parser\ClassDiagramParser;
+use Atelier\Diagram\Parser\ErDiagramParser;
 use Atelier\Diagram\Parser\FlowchartParser;
 use Atelier\Diagram\Parser\GitGraphParser;
 use Atelier\Diagram\Parser\JourneyDiagramParser;
@@ -20,6 +22,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(C4DiagramParser::class)]
+#[CoversClass(ErDiagramParser::class)]
+#[CoversClass(ClassDiagramParser::class)]
 #[CoversClass(TimelineDiagramParser::class)]
 #[CoversClass(StateDiagramParser::class)]
 #[CoversClass(SequenceDiagramParser::class)]
@@ -53,6 +57,8 @@ final class FrontmatterTitleTest extends TestCase
         yield 'sequence' => ["sequenceDiagram\n    A->>B: hi"];
         yield 'state' => ["stateDiagram-v2\n    A --> B"];
         yield 'timeline' => ["timeline\n    section S\n        Event : 2026"];
+        yield 'class' => ["classDiagram\n    class A"];
+        yield 'er' => ["erDiagram\n    A ||--o{ B : has"];
         yield 'journey' => ["journey\n    section Browse\n        Open page: 5: Me"];
         yield 'c4' => ["C4Context\n    Person(a, \"A\")"];
     }

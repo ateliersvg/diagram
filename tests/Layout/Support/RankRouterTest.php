@@ -264,4 +264,118 @@ final class RankRouterTest extends TestCase
         $this->assertFalse($this->crosses($connection, $frames['above']));
         $this->assertFalse($this->crosses($connection, $frames['m']));
     }
+
+    public function testSpreadGivesEachConnectionOfASideItsOwnPort(): void
+    {
+        // Two children hang under one parent: both edges arrive on its bottom side.
+        $frames = [
+            'parent' => new Rect(100.0, 0.0, 120.0, 40.0),
+            'left' => new Rect(0.0, 120.0, 100.0, 40.0),
+            'right' => new Rect(220.0, 120.0, 100.0, 40.0),
+        ];
+        $router = new RankRouter();
+        $lanes = 0;
+        $connections = [
+            $router->connect('right', 'parent', $frames, 8.0, Direction::BottomToTop, $lanes),
+            $router->connect('left', 'parent', $frames, 8.0, Direction::BottomToTop, $lanes),
+        ];
+        $this->assertSame($connections[0]->endPoint()->x, $connections[1]->endPoint()->x);
+
+        $spread = $router->spread($connections, [['right', 'parent'], ['left', 'parent']], $frames);
+
+        // Ports sit at one and two thirds of the side, ordered like the children.
+        $this->assertSame(180.0, $spread[0]->endPoint()->x);
+        $this->assertSame(140.0, $spread[1]->endPoint()->x);
+        $this->assertSame(40.0, $spread[0]->endPoint()->y);
+        foreach ($spread as $connection) {
+            foreach ($connection->segments as $segment) {
+                $this->assertTrue($segment->start->x === $segment->end->x || $segment->start->y === $segment->end->y);
+            }
+        }
+    }
+
+    public function testSpreadLeavesALoneConnectionWhereItIs(): void
+    {
+        $frames = [
+            'a' => new Rect(0.0, 0.0, 100.0, 40.0),
+            'b' => new Rect(0.0, 100.0, 100.0, 40.0),
+        ];
+        $router = new RankRouter();
+        $lanes = 0;
+        $connection = $router->connect('a', 'b', $frames, 8.0, Direction::TopToBottom, $lanes);
+
+        $this->assertSame([$connection], $router->spread([$connection], [['a', 'b']], $frames));
+    }
+
+    public function testSpreadMovesOnlyTheEndLegsOfADetour(): void
+    {
+        $frames = [
+            'a' => new Rect(0.0, 0.0, 100.0, 40.0),
+            'c' => new Rect(0.0, 100.0, 300.0, 40.0),
+            'b' => new Rect(200.0, 200.0, 100.0, 40.0),
+            'd' => new Rect(200.0, 300.0, 100.0, 40.0),
+        ];
+        $router = new RankRouter();
+        $lanes = 0;
+        $detour = $router->connect('a', 'b', $frames, 8.0, Direction::TopToBottom, $lanes);
+        $direct = $router->connect('a', 'd', $frames, 8.0, Direction::TopToBottom, $lanes);
+        $this->assertCount(6, $detour->points);
+
+        $spread = $router->spread([$detour, $direct], [['a', 'b'], ['a', 'd']], $frames);
+
+        $this->assertCount(6, $spread[0]->points);
+        $this->assertSame($detour->points[2], $spread[0]->points[2]);
+        $this->assertNotSame($detour->startPoint()->x, $spread[0]->startPoint()->x);
+        $this->assertSame($spread[0]->startPoint()->x, $spread[0]->points[1]->x);
+    }
+
+    public function testSpreadSkipsSelfLoopsAndEdgesItIsNotGiven(): void
+    {
+        $frames = ['a' => new Rect(0.0, 0.0, 100.0, 40.0), 'b' => new Rect(0.0, 100.0, 100.0, 40.0)];
+        $router = new RankRouter();
+        $lanes = 0;
+        $connection = $router->connect('a', 'b', $frames, 8.0, Direction::TopToBottom, $lanes);
+
+        $this->assertSame([$connection, $connection], $router->spread([$connection, $connection], [['a', 'a']], $frames));
+    }
+
+    public function testSpreadAlongAVerticalSide(): void
+    {
+        // Left to right: two parents feed one child, both edges arrive on its left side.
+        $frames = [
+            'top' => new Rect(0.0, 0.0, 100.0, 40.0),
+            'bottom' => new Rect(0.0, 120.0, 100.0, 40.0),
+            'child' => new Rect(200.0, 60.0, 100.0, 60.0),
+        ];
+        $router = new RankRouter();
+        $lanes = 0;
+        $connections = [
+            $router->connect('bottom', 'child', $frames, 8.0, Direction::LeftToRight, $lanes),
+            $router->connect('top', 'child', $frames, 8.0, Direction::LeftToRight, $lanes),
+        ];
+
+        $spread = $router->spread($connections, [['bottom', 'child'], ['top', 'child']], $frames);
+
+        $this->assertSame([200.0, 100.0], [$spread[0]->endPoint()->x, $spread[0]->endPoint()->y]);
+        $this->assertSame([200.0, 80.0], [$spread[1]->endPoint()->x, $spread[1]->endPoint()->y]);
+    }
+
+    public function testSpreadingKeepsADetourAroundTheNodeInItsWay(): void
+    {
+        // a above c above b in one column, plus d beside a: a to b must go around c.
+        $frames = [
+            'a' => new Rect(0.0, 0.0, 100.0, 40.0),
+            'c' => new Rect(0.0, 100.0, 100.0, 40.0),
+            'b' => new Rect(0.0, 200.0, 100.0, 40.0),
+            'd' => new Rect(-150.0, 100.0, 100.0, 40.0),
+        ];
+        $router = new RankRouter();
+        $lanes = 0;
+        $detour = $router->connect('a', 'b', $frames, 8.0, Direction::TopToBottom, $lanes);
+        $other = $router->connect('a', 'd', $frames, 8.0, Direction::TopToBottom, $lanes);
+
+        foreach ($router->spread([$detour, $other], [['a', 'b'], ['a', 'd']], $frames) as $connection) {
+            $this->assertFalse($this->crosses($connection, $frames['c']));
+        }
+    }
 }

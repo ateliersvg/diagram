@@ -73,12 +73,12 @@ final class StateDiagramParserTest extends TestCase
     public function testUnsupportedDirectionThrowsAtSourceLine(): void
     {
         try {
-            (new StateDiagramParser())->parse("stateDiagram-v2\ndirection RL\n");
+            (new StateDiagramParser())->parse("stateDiagram-v2\ndirection XX\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Unsupported direction "RL", expected TB or LR at line 2: "direction RL"', $exception->getMessage());
+            $this->assertSame('Unsupported direction "XX", expected TB, BT, LR or RL at line 2: "direction XX"', $exception->getMessage());
             $this->assertSame('parser.invalid_enum', $exception->getDiagnostic()->code);
-            $this->assertSame('direction RL', $exception->getDiagnostic()->source?->content);
+            $this->assertSame('direction XX', $exception->getDiagnostic()->source?->content);
             $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(2, $exception->getDiagnostic()->span->endLine);
         }
@@ -108,12 +108,12 @@ final class StateDiagramParserTest extends TestCase
     public function testUnsupportedSyntaxThrowsAtSourceLine(): void
     {
         try {
-            (new StateDiagramParser())->parse("stateDiagram-v2\nA --> B\nstate foo <<choice>>\n");
+            (new StateDiagramParser())->parse("stateDiagram-v2\nA --> B\nstate foo <<history>>\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Unsupported state diagram syntax at line 3: "state foo <<choice>>"', $exception->getMessage());
+            $this->assertSame('Unsupported state diagram syntax at line 3: "state foo <<history>>"', $exception->getMessage());
             $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
-            $this->assertSame('state foo <<choice>>', $exception->getDiagnostic()->source?->content);
+            $this->assertSame('state foo <<history>>', $exception->getDiagnostic()->source?->content);
             $this->assertSame(3, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(3, $exception->getDiagnostic()->span->endLine);
         }

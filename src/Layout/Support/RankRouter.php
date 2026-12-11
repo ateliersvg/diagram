@@ -101,6 +101,91 @@ final readonly class RankRouter
     }
 
     /**
+     * Gives each connection its own port where several meet one side of a
+     * node. Ports are spread evenly along the side, in the order of the
+     * nodes at the far ends, so the connections fan out without crossing.
+     *
+     * @param list<OrthogonalConnection>        $connections one per edge, as returned by connect()
+     * @param list<array{0: string, 1: string}> $edges       [from id, to id] of each connection
+     * @param array<string, Rect>               $frames      placed nodes by id
+     *
+     * @return list<OrthogonalConnection>
+     */
+    public function spread(array $connections, array $edges, array $frames): array
+    {
+        /** @var array<string, list<array{0: int, 1: bool, 2: float}>> $sides node id and side => [connection, is start, far coordinate] */
+        $sides = [];
+        foreach ($connections as $index => $connection) {
+            if (!isset($edges[$index]) || $edges[$index][0] === $edges[$index][1]) {
+                continue;
+            }
+            foreach ([[true, $connection->start, $connection->endPoint()], [false, $connection->end, $connection->startPoint()]] as [$isStart, $port, $far]) {
+                $key = $edges[$index][$isStart ? 0 : 1].'|'.$port->side->name;
+                $sides[$key][] = [$index, $isStart, $port->side->isHorizontal() ? $far->y : $far->x];
+            }
+        }
+
+        /** @var array<int, array{start?: Point, end?: Point}> $moved */
+        $moved = [];
+        foreach ($sides as $key => $members) {
+            $count = \count($members);
+            if ($count < 2) {
+                continue;
+            }
+
+            usort($members, static fn (array $a, array $b): int => [$a[2], $a[0]] <=> [$b[2], $b[0]]);
+            $frame = $frames[substr($key, 0, (int) strrpos($key, '|'))];
+            foreach ($members as $position => [$index, $isStart]) {
+                $port = $isStart ? $connections[$index]->start : $connections[$index]->end;
+                $fraction = ($position + 1) / ($count + 1);
+                $moved[$index][$isStart ? 'start' : 'end'] = $port->side->isHorizontal()
+                    ? new Point($port->point->x, $frame->y + $fraction * $frame->height)
+                    : new Point($frame->x + $fraction * $frame->width, $port->point->y);
+            }
+        }
+
+        $spread = [];
+        foreach ($connections as $index => $connection) {
+            $spread[] = isset($moved[$index])
+                ? $this->reported($connection, $moved[$index]['start'] ?? null, $moved[$index]['end'] ?? null)
+                : $connection;
+        }
+
+        return $spread;
+    }
+
+    /**
+     * Same connection with one or both ends moved along their side. A plain
+     * line or elbow is drawn again between the new ports; a detour keeps
+     * its lane and only its first and last legs follow.
+     */
+    private function reported(OrthogonalConnection $connection, ?Point $start, ?Point $end): OrthogonalConnection
+    {
+        $startPort = new Port($start ?? $connection->start->point, $connection->start->side);
+        $endPort = new Port($end ?? $connection->end->point, $connection->end->side);
+        $points = $connection->points;
+        $count = \count($points);
+
+        if ($count < 4 || (4 === $count && $startPort->side !== $endPort->side)) {
+            return $this->connector->connectPorts($startPort, $endPort);
+        }
+
+        // The leg at each end runs straight out of its side, so its far
+        // point follows the port.
+        $second = $points[1];
+        $beforeLast = $points[$count - 2];
+        $points = [
+            $startPort->point,
+            $startPort->side->isHorizontal() ? new Point($second->x, $startPort->point->y) : new Point($startPort->point->x, $second->y),
+            ...\array_slice($points, 2, -2),
+            $endPort->side->isHorizontal() ? new Point($beforeLast->x, $endPort->point->y) : new Point($endPort->point->x, $beforeLast->y),
+            $endPort->point,
+        ];
+
+        return new OrthogonalConnection($startPort, $endPort, $points, OrthogonalConnection::segmentsForPoints($points), $connection->labelPoint, $connection->tipTangent);
+    }
+
+    /**
      * Two nodes of one rank with others between them: the edge dips into
      * the gap after the rank and comes back up at its target.
      *

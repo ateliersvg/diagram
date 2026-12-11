@@ -6,6 +6,7 @@ namespace Atelier\Diagram\ClassDiagram;
 
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Model\DiagramModel;
+use Atelier\Diagram\Model\Title;
 
 final readonly class ClassDiagram implements DiagramModel
 {
@@ -16,6 +17,7 @@ final readonly class ClassDiagram implements DiagramModel
     public function __construct(
         public array $classes,
         public array $relations = [],
+        public ?Title $title = null,
     ) {
         if ([] === $classes) {
             throw new InvalidArgumentException('Class diagram must contain at least one class.');

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Layout\State;
 
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
+use Atelier\Diagram\Layout\Support\LayeredGraph;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\TitleArtist;
-use Atelier\Diagram\Model\Direction;
+use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Scene\CircleNode;
+use Atelier\Diagram\Scene\GroupNode;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\OrientedTextNode;
@@ -19,7 +21,10 @@ use Atelier\Diagram\Scene\Style\ShapeStyle;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\State\State;
 use Atelier\Diagram\State\StateDiagram;
+use Atelier\Diagram\State\StateKind;
+use Atelier\Diagram\State\StateNote;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Alignment;
 use Atelier\Layout\Element\TextBlock;
@@ -46,8 +51,6 @@ use Atelier\Layout\Text\TextMeasurerInterface;
  */
 final class StateLayoutEngine
 {
-    private const int ORDERING_SWEEPS = 3;
-
     private readonly TitleArtist $titles;
     private readonly ArrowHeadFactory $arrowHeads;
 
@@ -60,7 +63,21 @@ final class StateLayoutEngine
 
     public function layout(StateDiagram $diagram, Theme $theme): Scene
     {
-        $tb = Direction::TopToBottom === $diagram->direction;
+        [$nodes, $width, $height] = $this->arrange($diagram, $theme, 4.0 * $theme->spacingUnit);
+
+        return new Scene($width, $height, $theme->backgroundColor, $nodes, title: $diagram->title?->text);
+    }
+
+    /**
+     * Lays out one scope: the root diagram, or the inside of a composite
+     * state, which is arranged on its own and then placed as a single box.
+     *
+     * @return array{0: list<NodeInterface>, 1: float, 2: float} nodes, width, height
+     */
+    private function arrange(StateDiagram $diagram, Theme $theme, float $margin): array
+    {
+        $tb = !$diagram->direction->isHorizontal();
+        $reversed = $diagram->direction->isReversed();
         $su = $theme->spacingUnit;
 
         // 1. Vertices: initial pseudo-state, states in declaration order, final pseudo-state.
@@ -75,11 +92,14 @@ final class StateLayoutEngine
         $ids = [];
         /** @var array<int, string> $labels vertex index => state label */
         $labels = [];
+        /** @var array<int, State> $states vertex index => declared state */
+        $states = [];
         if ($usesInitial) {
             $ids[] = StateDiagram::INITIAL;
         }
         foreach ($diagram->states as $state) {
             $labels[\count($ids)] = $state->label;
+            $states[\count($ids)] = $state;
             $ids[] = $state->id;
         }
         if ($usesFinal) {
@@ -105,17 +125,60 @@ final class StateLayoutEngine
         }
 
         // 3. Rank.
-        $back = $this->findBackEdges($count, $edges);
-        $rank = $this->assignRanks($count, $edges, $back);
+        $graph = LayeredGraph::of($count, $edges);
+        $back = $graph->backEdges;
+        $rank = $graph->rank;
 
         // 4. Order within ranks.
-        $layers = $this->orderLayers($count, $edges, $rank);
+        $layers = $graph->layers;
+
+        // Notes join the rank of their state, right beside it.
+        /** @var array<int, StateNote> $notes vertex index => note */
+        $notes = [];
+        foreach ($diagram->notes as $note) {
+            $owner = $index[$note->state] ?? null;
+            if (null === $owner) {
+                continue;
+            }
+            $vertex = $count + \count($notes);
+            $notes[$vertex] = $note;
+            $rank[$vertex] = $rank[$owner];
+            $layer = $layers[$rank[$owner]];
+            $at = (int) array_search($owner, $layer, true);
+            array_splice($layer, $note->left ? $at : $at + 1, 0, [$vertex]);
+            $layers[$rank[$owner]] = $layer;
+        }
 
         // 5. Size vertices (flow space: main = flow axis, cross = perpendicular).
         $mainExtent = [];
         $crossExtent = [];
-        for ($i = 0; $i < $count; ++$i) {
-            if (isset($labels[$i])) {
+        /** @var array<int, array{0: list<NodeInterface>, 1: float, 2: float, 3: float}> $composites inner nodes, inner width, inner height, header height */
+        $composites = [];
+        $noteFontSize = 0.85 * $theme->fontSize;
+        for ($i = 0; $i < $count + \count($notes); ++$i) {
+            $state = $states[$i] ?? null;
+            if (isset($notes[$i])) {
+                $w = 0.0;
+                $h = 1.4 * $su;
+                foreach (explode("\n", $notes[$i]->text) as $row) {
+                    $metrics = $this->measurer->measureLine($row, $noteFontSize);
+                    $w = max($w, $metrics->width + 2.0 * $su);
+                    $h += $metrics->height;
+                }
+            } elseif (null !== $state && null !== $state->composite) {
+                [$innerNodes, $innerWidth, $innerHeight] = $this->arrange($state->composite, $theme, 2.0 * $su);
+                $metrics = $this->measurer->measureLine($state->label, $theme->fontSize, FontWeight::Bold);
+                $header = $metrics->height + 1.6 * $su;
+                $composites[$i] = [$innerNodes, $innerWidth, $innerHeight, $header];
+                $w = max($innerWidth, $metrics->width + 4.0 * $su);
+                $h = $innerHeight + $header;
+            } elseif (null !== $state && StateKind::Choice === $state->kind) {
+                $w = $h = 3.0 * $su;
+            } elseif (null !== $state && StateKind::State !== $state->kind) {
+                // Fork and join: a bar across the flow.
+                $w = $tb ? 10.0 * $su : 0.8 * $su;
+                $h = $tb ? 0.8 * $su : 10.0 * $su;
+            } elseif (isset($labels[$i])) {
                 $metrics = $this->measurer->measureLine($labels[$i], $theme->fontSize);
                 $w = $metrics->width + 5.0 * $su;
                 $h = $metrics->height + 3.0 * $su;
@@ -149,11 +212,23 @@ final class StateLayoutEngine
 
         $rankGap = max(7.0 * $su, $labelMainReserve + 4.0 * $su);
         $nodeGap = 4.0 * $su;
+        // A self-loop bulges on the cross+ side: the next vertex of the rank
+        // keeps clear of it, label included.
+        /** @var array<int, float> $gapAfter */
+        $gapAfter = [];
+        foreach ($selfLoops as [$u, $label]) {
+            $reserve = 5.0 * $su;
+            if (null !== $label) {
+                $layout = $this->edgeLabelLayout('state.self.reserve', $label, $labelFontSize, $theme, $labelContext);
+                $reserve += ($tb ? $layout->contentWidth : $layout->contentHeight) + 2.0 * $su;
+            }
+            $gapAfter[$u] = max($gapAfter[$u] ?? $nodeGap, $reserve);
+        }
         $rankCrossWidth = [];
         foreach ($layers as $r => $layer) {
-            $width = (\count($layer) - 1) * $nodeGap;
-            foreach ($layer as $i) {
-                $width += $crossExtent[$i];
+            $width = 0.0;
+            foreach ($layer as $k => $i) {
+                $width += $crossExtent[$i] + ($k > 0 ? $gapAfter[$layer[$k - 1]] ?? $nodeGap : 0.0);
             }
             $rankCrossWidth[$r] = $width;
         }
@@ -161,6 +236,8 @@ final class StateLayoutEngine
 
         $mainCenter = [];
         $crossCenter = [];
+        /** @var array<int, float> $rankEnd where each rank ends on the main axis */
+        $rankEnd = [];
         $mainCursor = 0.0;
         foreach ($layers as $r => $layer) {
             $rankMain = 0.0;
@@ -171,19 +248,22 @@ final class StateLayoutEngine
             foreach ($layer as $i) {
                 $mainCenter[$i] = $mainCursor + $rankMain / 2.0;
                 $crossCenter[$i] = $crossCursor + $crossExtent[$i] / 2.0;
-                $crossCursor += $crossExtent[$i] + $nodeGap;
+                $crossCursor += $crossExtent[$i] + ($gapAfter[$i] ?? $nodeGap);
             }
+            $rankEnd[$r] = $mainCursor + $rankMain;
             $mainCursor += $rankMain + $rankGap;
         }
         $contentMain = $mainCursor - $rankGap;
 
-        // 7. Emit scene nodes.
-        $margin = 4.0 * $su;
+        // 7. Emit scene nodes. A reversed flow is the same arrangement with
+        // the main axis mirrored.
         $originX = $margin;
         $originY = $margin + $this->titles->blockHeight($diagram->title, $theme);
-        $point = static fn (float $main, float $cross): array => $tb
-            ? [$originX + $cross, $originY + $main]
-            : [$originX + $main, $originY + $cross];
+        $point = static function (float $main, float $cross) use ($tb, $reversed, $contentMain, $originX, $originY): array {
+            $main = $reversed ? $contentMain - $main : $main;
+
+            return $tb ? [$originX + $cross, $originY + $main] : [$originX + $main, $originY + $cross];
+        };
 
         $edgeStyle = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
         $arrowLength = 1.25 * $su;
@@ -213,6 +293,10 @@ final class StateLayoutEngine
                 $edgeNodes[] = $this->arrowHeads->arrow($tx, $ty, $tx - $sx, $ty - $sy, $arrowLength, $arrowHalfWidth, $theme->nodeStrokeColor);
                 if (null !== $label) {
                     $angle = $tb ? null : rad2deg(atan2($ty - $sy, $tx - $sx));
+                    if (null !== $angle && abs($angle) > 90.0) {
+                        // Keep the label upright on a right-to-left edge.
+                        $angle += $angle > 0.0 ? -180.0 : 180.0;
+                    }
                     $labelNodes = [...$labelNodes, ...$this->edgeLabel($label, ($sx + $tx) / 2.0, ($sy + $ty) / 2.0, $theme, $angle)];
                 }
                 continue;
@@ -284,10 +368,30 @@ final class StateLayoutEngine
             [$c1x, $c1y] = $point($s[0], $bow);
             [$c2x, $c2y] = $point($t[0], $bow);
             [$tx, $ty] = $point($t[0], $t[1]);
-            $edgeNodes[] = new PathNode(PathData::cubic($sx, $sy, $c1x, $c1y, $c2x, $c2y, $tx, $ty), $edgeStyle);
+            if ($this->bowCrossesVertex($s, $t, $bow, [$u, $v], $mainCenter, $crossCenter, $mainExtent, $crossExtent)) {
+                // The arch would cut through a vertex on its way (a note, a
+                // neighbour, a tall composite): leave and enter through the
+                // gap after each end's rank, where no vertex stands, and run
+                // the lane beyond all content between them.
+                $sm = $rankEnd[$rank[$u]] + 1.5 * $su;
+                $tm = $rankEnd[$rank[$v]] + 1.5 * $su;
+                $s = [$mainCenter[$u] + $mainExtent[$u] / 2.0, $crossCenter[$u] + $crossExtent[$u] / 4.0];
+                $t = [$mainCenter[$v] + $mainExtent[$v] / 2.0, $crossCenter[$v] + $crossExtent[$v] / 4.0];
+                $points = array_map(static fn (array $flow): array => $point($flow[0], $flow[1]), [$s, [$sm, $s[1]], [$sm, $apex], [$tm, $apex], [$tm, $t[1]], $t]);
+                $edgeNodes[] = new PathNode(self::roundedPolyline($points, 0.75 * $su), $edgeStyle);
+                [$sx, $sy] = $points[0];
+                [$c2x, $c2y] = $points[4];
+                [$tx, $ty] = $points[5];
+                $labelMain = ($sm + $tm) / 2.0;
+                $labelCross = $apex;
+            } else {
+                $edgeNodes[] = new PathNode(PathData::cubic($sx, $sy, $c1x, $c1y, $c2x, $c2y, $tx, $ty), $edgeStyle);
+                $labelMain = ($s[0] + $t[0]) / 2.0;
+                $labelCross = $apex;
+            }
             $edgeNodes[] = $this->arrowHeads->arrow($tx, $ty, $tx - $c2x, $ty - $c2y, $arrowLength, $arrowHalfWidth, $theme->nodeStrokeColor);
             if (null !== $label) {
-                [$lx, $ly] = $point(($s[0] + $t[0]) / 2.0, $apex);
+                [$lx, $ly] = $point($labelMain, $labelCross);
                 $labelNodes = [...$labelNodes, ...$this->edgeLabel($label, $lx, $ly, $theme)];
             }
         }
@@ -299,8 +403,26 @@ final class StateLayoutEngine
         $shapeNodes = [];
         /** @var list<NodeInterface> $textNodes */
         $textNodes = [];
-        for ($i = 0; $i < $count; ++$i) {
+        $noteStyle = new ShapeStyle(fill: $theme->nodeFillColor, stroke: $theme->mutedTextColor, strokeWidth: max(1.0, 0.75 * $theme->strokeWidth));
+        $noteTextStyle = new TextStyle($theme->fontFamily, $noteFontSize, anchor: TextAnchor::Middle, fill: $theme->textColor);
+        $noteLinkStyle = new ShapeStyle(stroke: $theme->mutedTextColor, strokeWidth: max(1.0, 0.75 * $theme->strokeWidth), lineStyle: LineStyle::Dashed);
+        for ($i = 0; $i < $count + \count($notes); ++$i) {
             [$cx, $cy] = $point($mainCenter[$i], $crossCenter[$i]);
+            $w = $tb ? $crossExtent[$i] : $mainExtent[$i];
+            $h = $tb ? $mainExtent[$i] : $crossExtent[$i];
+
+            if (isset($notes[$i])) {
+                [$ox, $oy] = $point($mainCenter[$index[$notes[$i]->state]], $crossCenter[$index[$notes[$i]->state]]);
+                $edgeNodes[] = new LineNode($ox, $oy, $cx, $cy, $noteLinkStyle);
+                $shapeNodes[] = new RectNode($cx - $w / 2.0, $cy - $h / 2.0, $w, $h, $noteStyle, 2.0);
+                $rowTop = $cy - $h / 2.0 + 0.7 * $su;
+                foreach (explode("\n", $notes[$i]->text) as $row) {
+                    $metrics = $this->measurer->measureLine($row, $noteFontSize);
+                    $textNodes[] = new TextNode($cx, $rowTop + $metrics->ascent, $row, $noteTextStyle);
+                    $rowTop += $metrics->height;
+                }
+                continue;
+            }
             if (StateDiagram::INITIAL === $ids[$i]) {
                 $shapeNodes[] = new CircleNode($cx, $cy, 0.75 * $su, ShapeStyle::filled($theme->nodeStrokeColor));
                 continue;
@@ -310,8 +432,32 @@ final class StateLayoutEngine
                 $shapeNodes[] = new CircleNode($cx, $cy, 0.5 * $su, ShapeStyle::filled($theme->nodeStrokeColor));
                 continue;
             }
-            $w = $tb ? $crossExtent[$i] : $mainExtent[$i];
-            $h = $tb ? $mainExtent[$i] : $crossExtent[$i];
+            $kind = $states[$i]->kind;
+            if (StateKind::Choice === $kind) {
+                $shapeNodes[] = new PathNode(\sprintf(
+                    'M %s %s L %s %s L %s %s L %s %s Z',
+                    PathData::number($cx), PathData::number($cy - $h / 2.0),
+                    PathData::number($cx + $w / 2.0), PathData::number($cy),
+                    PathData::number($cx), PathData::number($cy + $h / 2.0),
+                    PathData::number($cx - $w / 2.0), PathData::number($cy),
+                ), $boxStyle);
+                continue;
+            }
+            if (StateKind::State !== $kind) {
+                $shapeNodes[] = new RectNode($cx - $w / 2.0, $cy - $h / 2.0, $w, $h, ShapeStyle::filled($theme->nodeStrokeColor), 0.3 * $su);
+                continue;
+            }
+            if (isset($composites[$i])) {
+                [$innerNodes, $innerWidth, , $header] = $composites[$i];
+                $left = $cx - $w / 2.0;
+                $top = $cy - $h / 2.0;
+                $shapeNodes[] = new RectNode($left, $top, $w, $h, new ShapeStyle(fill: $theme->backgroundColor, stroke: $theme->nodeStrokeColor, strokeWidth: $theme->strokeWidth), 0.75 * $su);
+                $shapeNodes[] = new LineNode($left, $top + $header, $left + $w, $top + $header, ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth));
+                $metrics = $this->measurer->measureLine($labels[$i], $theme->fontSize, FontWeight::Bold);
+                $shapeNodes[] = new TextNode($cx, $top + ($header - $metrics->height) / 2.0 + $metrics->ascent, $labels[$i], new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor));
+                $shapeNodes[] = new GroupNode($innerNodes, translateX: $left + ($w - $innerWidth) / 2.0, translateY: $top + $header);
+                continue;
+            }
             $shapeNodes[] = new RectNode($cx - $w / 2.0, $cy - $h / 2.0, $w, $h, $boxStyle, 0.75 * $su);
             $metrics = $this->measurer->measureLine($labels[$i], $theme->fontSize);
             $textNodes[] = new TextNode($cx, $cy - $metrics->height / 2.0 + $metrics->ascent, $labels[$i], $textStyle);
@@ -329,156 +475,72 @@ final class StateLayoutEngine
             $titleNodes[] = $this->titles->node($diagram->title, $theme, $width / 2.0, $margin);
         }
 
-        return new Scene($width, $height, $theme->backgroundColor, [
+        return [[
             ...$titleNodes,
             ...$edgeNodes,
             ...$shapeNodes,
             ...$textNodes,
             ...$labelNodes,
-        ], title: $diagram->title?->text);
+        ], $width, $height];
     }
 
     /**
-     * Finds back edges via DFS: initial/source vertices are visited first,
-     * remaining unvisited vertices (pure cycles) in declaration order.
+     * Joins the points with straight segments, rounding each corner; no two
+     * points in a row are equal.
      *
-     * @param list<array{0: int, 1: int, 2: string|null}> $edges
-     *
-     * @return array<int, true> set of back edge indexes
+     * @param list<array{0: float, 1: float}> $points
      */
-    private function findBackEdges(int $count, array $edges): array
+    private static function roundedPolyline(array $points, float $radius): string
     {
-        $out = array_fill(0, $count, []);
-        $inDegree = array_fill(0, $count, 0);
-        foreach ($edges as $e => [$u, $v]) {
-            $out[$u][] = $e;
-            ++$inDegree[$v];
+        $data = \sprintf('M %s %s', PathData::number($points[0][0]), PathData::number($points[0][1]));
+        $last = \count($points) - 1;
+        for ($k = 1; $k < $last; ++$k) {
+            [$px, $py] = $points[$k - 1];
+            [$cx, $cy] = $points[$k];
+            [$nx, $ny] = $points[$k + 1];
+            $in = hypot($cx - $px, $cy - $py);
+            $out = hypot($nx - $cx, $ny - $cy);
+            $r = min($radius, $in / 2.0, $out / 2.0);
+            $data .= \sprintf(
+                ' L %s %s Q %s %s %s %s',
+                PathData::number($cx - ($cx - $px) / $in * $r), PathData::number($cy - ($cy - $py) / $in * $r),
+                PathData::number($cx), PathData::number($cy),
+                PathData::number($cx + ($nx - $cx) / $out * $r), PathData::number($cy + ($ny - $cy) / $out * $r),
+            );
         }
 
-        $color = array_fill(0, $count, 0);
-        $back = [];
-        $visit = function (int $u) use (&$visit, &$color, &$back, $out, $edges): void {
-            $color[$u] = 1;
-            foreach ($out[$u] as $e) {
-                $v = $edges[$e][1];
-                if (1 === $color[$v]) {
-                    $back[$e] = true;
-                } elseif (0 === $color[$v]) {
-                    $visit($v);
+        return $data.\sprintf(' L %s %s', PathData::number($points[$last][0]), PathData::number($points[$last][1]));
+    }
+
+    /**
+     * Samples the back-edge arch in flow space against every other vertex.
+     *
+     * @param array{0: float, 1: float} $s
+     * @param array{0: float, 1: float} $t
+     * @param list<int>                 $ends        the two vertices the edge joins
+     * @param array<int, float>         $mainCenter
+     * @param array<int, float>         $crossCenter
+     * @param array<int, float>         $mainExtent
+     * @param array<int, float>         $crossExtent
+     */
+    private function bowCrossesVertex(array $s, array $t, float $bow, array $ends, array $mainCenter, array $crossCenter, array $mainExtent, array $crossExtent): bool
+    {
+        for ($step = 1; $step < 20; ++$step) {
+            $p = $step / 20.0;
+            $q = 1.0 - $p;
+            $main = ($q ** 3 + 3.0 * $q * $q * $p) * $s[0] + (3.0 * $q * $p * $p + $p ** 3) * $t[0];
+            $cross = $q ** 3 * $s[1] + 3.0 * $q * $p * ($q + $p) * $bow + $p ** 3 * $t[1];
+            foreach ($mainCenter as $vertex => $center) {
+                if (\in_array($vertex, $ends, true)) {
+                    continue;
                 }
-            }
-            $color[$u] = 2;
-        };
-
-        for ($i = 0; $i < $count; ++$i) {
-            if (0 === $inDegree[$i] && 0 === $color[$i]) {
-                $visit($i);
-            }
-        }
-        for ($i = 0; $i < $count; ++$i) {
-            if (0 === $color[$i]) {
-                $visit($i);
-            }
-        }
-
-        return $back;
-    }
-
-    /**
-     * Longest-path layering over the forward (non-back) edges.
-     *
-     * @param list<array{0: int, 1: int, 2: string|null}> $edges
-     * @param array<int, true>                            $back
-     *
-     * @return array<int, int> vertex index => rank
-     */
-    private function assignRanks(int $count, array $edges, array $back): array
-    {
-        $out = array_fill(0, $count, []);
-        $inDegree = array_fill(0, $count, 0);
-        foreach ($edges as $e => [$u, $v]) {
-            if (isset($back[$e])) {
-                continue;
-            }
-            $out[$u][] = $v;
-            ++$inDegree[$v];
-        }
-
-        $rank = array_fill(0, $count, 0);
-        $ready = [];
-        for ($i = 0; $i < $count; ++$i) {
-            if (0 === $inDegree[$i]) {
-                $ready[] = $i;
-            }
-        }
-        while ([] !== $ready) {
-            $u = array_shift($ready);
-            foreach ($out[$u] as $v) {
-                $rank[$v] = max($rank[$v], $rank[$u] + 1);
-                if (0 === --$inDegree[$v]) {
-                    $ready[] = $v;
+                if (abs($main - $center) < $mainExtent[$vertex] / 2.0 && abs($cross - $crossCenter[$vertex]) < $crossExtent[$vertex] / 2.0) {
+                    return true;
                 }
             }
         }
 
-        return $rank;
-    }
-
-    /**
-     * Groups vertices per rank and runs a few barycenter sweeps to reduce
-     * crossings. Initial order and all ties follow declaration order.
-     *
-     * @param list<array{0: int, 1: int, 2: string|null}> $edges
-     * @param array<int, int>                             $rank
-     *
-     * @return array<int, list<int>> rank => ordered vertex indexes
-     */
-    private function orderLayers(int $count, array $edges, array $rank): array
-    {
-        $layers = [];
-        for ($i = 0; $i < $count; ++$i) {
-            $layers[$rank[$i]][] = $i;
-        }
-        ksort($layers);
-
-        $neighbors = array_fill(0, $count, []);
-        foreach ($edges as [$u, $v]) {
-            $neighbors[$u][] = $v;
-            $neighbors[$v][] = $u;
-        }
-
-        $rankKeys = array_keys($layers);
-        for ($sweep = 0; $sweep < self::ORDERING_SWEEPS; ++$sweep) {
-            foreach ([1, -1] as $step) {
-                $ranks = 1 === $step ? $rankKeys : array_reverse($rankKeys);
-                foreach ($ranks as $r) {
-                    $adjacent = $r - $step;
-                    if (!isset($layers[$adjacent])) {
-                        continue;
-                    }
-                    $position = array_flip($layers[$adjacent]);
-                    $current = array_flip($layers[$r]);
-                    usort($layers[$r], static function (int $a, int $b) use ($neighbors, $position, $current): int {
-                        $bary = static function (int $vertex) use ($neighbors, $position, $current): float {
-                            $sum = 0.0;
-                            $n = 0;
-                            foreach ($neighbors[$vertex] as $other) {
-                                if (isset($position[$other])) {
-                                    $sum += (float) $position[$other];
-                                    ++$n;
-                                }
-                            }
-
-                            return $n > 0 ? $sum / $n : (float) $current[$vertex];
-                        };
-
-                        return $bary($a) <=> $bary($b);
-                    });
-                }
-            }
-        }
-
-        return $layers;
+        return false;
     }
 
     /**

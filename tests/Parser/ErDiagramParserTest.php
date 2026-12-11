@@ -73,14 +73,25 @@ final class ErDiagramParserTest extends TestCase
     public function testUnsupportedSyntaxThrowsAtSourceLine(): void
     {
         try {
-            (new ErDiagramParser())->parse("erDiagram\nCUSTOMER }o--|| ORDER\n");
+            (new ErDiagramParser())->parse("erDiagram\nCUSTOMER >>--|| ORDER\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Unsupported ER diagram syntax at line 2: "CUSTOMER }o--|| ORDER"', $exception->getMessage());
+            $this->assertSame('Unsupported ER diagram syntax at line 2: "CUSTOMER >>--|| ORDER"', $exception->getMessage());
             $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
-            $this->assertSame('CUSTOMER }o--|| ORDER', $exception->getDiagnostic()->source?->content);
+            $this->assertSame('CUSTOMER >>--|| ORDER', $exception->getDiagnostic()->source?->content);
             $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(2, $exception->getDiagnostic()->span->endLine);
+        }
+    }
+
+    public function testALabelWithStrayQuotesThrowsAtSourceLine(): void
+    {
+        try {
+            (new ErDiagramParser())->parse("erDiagram\nA ||--o{ B : \"x\" or \"y\"\n");
+            $this->fail('Expected a ParseException.');
+        } catch (ParseException $exception) {
+            $this->assertSame(2, $exception->getLineNumber());
+            $this->assertStringContainsString('one quoted string', $exception->getMessage());
         }
     }
 

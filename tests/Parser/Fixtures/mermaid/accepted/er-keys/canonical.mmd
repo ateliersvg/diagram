@@ -1,0 +1,18 @@
+---
+title: Orders schema
+---
+erDiagram
+    CUSTOMER {
+    }
+    ORDER {
+        int id PK
+        int customer_id FK "the buyer"
+        string reference UK
+    }
+    LINE-ITEM {
+    }
+    DELIVERY-ADDRESS {
+    }
+    CUSTOMER ||--o{ ORDER : places
+    ORDER ||--|{ LINE-ITEM : contains
+    CUSTOMER }|..|{ DELIVERY-ADDRESS : uses

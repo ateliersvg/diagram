@@ -48,5 +48,8 @@ final class RoundTripFixtureTest extends TestCase
         yield 'architecture' => ["architecture\n    component App [Frontend app]\n    component Api [Checkout API]\n    App -> Api : calls\n"];
         yield 'c4' => ["C4Container\n    Person(buyer, \"Buyer\")\n    Container(api, \"API\", \"PHP\")\n    Rel(buyer, api, \"uses\")\n"];
         yield 'flowchart shapes and links' => ["---\ntitle: Order flow\n---\ngraph RL;\n    A([Start]) --> B{In stock?} -->|yes| C[[Charge]]\n    B -. no .-> D[(Backlog)] & E((Stop))\n    C ==> F{{Ship}}\n    F --x A\n    subgraph pay [Payment]\n        C\n    end\n"];
+        yield 'state composites' => ["stateDiagram-v2\n    direction RL\n    [*] --> Idle\n    state \"Checking out\" as Checkout {\n        direction TB\n        [*] --> Cart\n        Cart --> [*]\n    }\n    Idle --> Checkout\n    state ready <<choice>>\n    Checkout --> ready\n    ready --> Idle : declined\n    note right of Idle: Waits\n"];
+        yield 'class relations' => ["classDiagram\n    class Shape {\n        <<interface>>\n        +area() float\n    }\n    Shape <|.. Circle\n    Order \"1\" *-- \"1..*\" OrderLine : contains\n    Canvas o-- Shape\n    Canvas ..> Renderer\n"];
+        yield 'er keys and tokens' => ["erDiagram\n    ORDER {\n        int id PK\n        int customer_id FK \"the buyer\"\n    }\n    CUSTOMER ||--o{ ORDER : places\n    ORDER }|..|{ LINE-ITEM : \"is made of\"\n"];
     }
 }

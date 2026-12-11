@@ -34,17 +34,93 @@ final class StateDiagramBuilder
     private array $transitions = [];
 
     /**
-     * Declares a state, or overrides the label of an existing one.
+     * @var list<StateNote>
+     */
+    private array $notes = [];
+
+    /**
+     * Declares a state. Declaring an existing id again only replaces its
+     * label, and only when one is given; a choice, fork or join has none.
      */
     public function state(string $id, ?string $label = null): self
     {
-        if (StateDiagram::INITIAL === $id || StateDiagram::FINAL === $id) {
-            throw new InvalidDiagramException(\sprintf('"%s" is a reserved pseudo-state id and cannot be declared as a state.', $id));
+        $this->assertNotReserved($id);
+        $current = $this->states[$id] ?? null;
+        if (null === $current) {
+            $this->states[$id] = new State($id, $label);
+        } elseif (null !== $label) {
+            if (StateKind::State !== $current->kind) {
+                throw new InvalidDiagramException(\sprintf('State "%s" is a %s and cannot take a label.', $id, $current->kind->value));
+            }
+            $this->states[$id] = new State($id, $label, $current->kind, $current->composite);
         }
 
-        if (!isset($this->states[$id]) || null !== $label) {
-            $this->states[$id] = new State($id, $label);
+        return $this;
+    }
+
+    /**
+     * Declares a composite state holding a diagram of its own. A choice,
+     * fork or join cannot become one.
+     *
+     * Transitions stay inside the composite or join composites as a whole;
+     * a state id is unique across the whole diagram.
+     *
+     * @param (\Closure(self): mixed)|StateDiagram $content the nested diagram, or a closure building it
+     */
+    public function composite(string $id, \Closure|StateDiagram $content, ?string $label = null): self
+    {
+        $this->assertNotReserved($id);
+        if ($content instanceof \Closure) {
+            $inner = (new self())->direction($this->direction);
+            $content($inner);
+            $content = $inner->build();
         }
+
+        $current = $this->states[$id] ?? null;
+        if (null !== $current && StateKind::State !== $current->kind) {
+            throw new InvalidDiagramException(\sprintf('State "%s" is a %s and cannot become a composite.', $id, $current->kind->value));
+        }
+        $this->states[$id] = new State($id, $label ?? $current?->label, StateKind::State, $content);
+
+        return $this;
+    }
+
+    /**
+     * Declares a decision point: one transition in, guarded transitions out.
+     */
+    public function choice(string $id): self
+    {
+        return $this->pseudoState($id, StateKind::Choice);
+    }
+
+    /**
+     * Declares a bar that splits one transition into concurrent ones.
+     */
+    public function fork(string $id): self
+    {
+        return $this->pseudoState($id, StateKind::Fork);
+    }
+
+    /**
+     * Declares a bar that merges concurrent transitions back into one.
+     */
+    public function join(string $id): self
+    {
+        return $this->pseudoState($id, StateKind::Join);
+    }
+
+    public function noteRightOf(string $state, string $text): self
+    {
+        $this->state($state);
+        $this->notes[] = new StateNote($state, $text);
+
+        return $this;
+    }
+
+    public function noteLeftOf(string $state, string $text): self
+    {
+        $this->state($state);
+        $this->notes[] = new StateNote($state, $text, true);
 
         return $this;
     }
@@ -93,10 +169,6 @@ final class StateDiagramBuilder
 
     public function direction(Direction $direction): self
     {
-        if ($direction->isReversed()) {
-            throw new InvalidDiagramException('State diagrams flow top to bottom or left to right.');
-        }
-
         $this->direction = $direction;
 
         return $this;
@@ -115,7 +187,10 @@ final class StateDiagramBuilder
             throw new InvalidDiagramException('A state diagram must declare at least one state.');
         }
 
-        return new StateDiagram($this->direction, array_values($this->states), $this->transitions, $this->title);
+        $diagram = new StateDiagram($this->direction, array_values($this->states), $this->transitions, $this->title, $this->notes);
+        self::collectIds($diagram, []);
+
+        return $diagram;
     }
 
     /**
@@ -124,5 +199,55 @@ final class StateDiagramBuilder
     public function diagram(): Diagram
     {
         return Diagram::of($this->build());
+    }
+
+    private function pseudoState(string $id, StateKind $kind): self
+    {
+        $this->assertNotReserved($id);
+        $current = $this->states[$id] ?? null;
+        if (null !== $current?->composite) {
+            throw new InvalidDiagramException(\sprintf('State "%s" is a composite and cannot become a %s.', $id, $kind->value));
+        }
+        if (null !== $current && StateKind::State !== $current->kind && $kind !== $current->kind) {
+            throw new InvalidDiagramException(\sprintf('State "%s" is a %s and cannot become a %s.', $id, $current->kind->value, $kind->value));
+        }
+        if (null !== $current && $current->label !== $id) {
+            throw new InvalidDiagramException(\sprintf('State "%s" has a label and cannot become a %s, which has none.', $id, $kind->value));
+        }
+
+        $this->states[$id] = new State($id, null, $kind);
+
+        return $this;
+    }
+
+    private function assertNotReserved(string $id): void
+    {
+        if (StateDiagram::INITIAL === $id || StateDiagram::FINAL === $id) {
+            throw new InvalidDiagramException(\sprintf('"%s" is a reserved pseudo-state id and cannot be declared as a state.', $id));
+        }
+    }
+
+    /**
+     * A state id names one state in the whole tree: a transition that
+     * reaches into another composite would otherwise declare a second,
+     * unrelated state under the same id.
+     *
+     * @param array<string, true> $seen
+     *
+     * @return array<string, true>
+     */
+    private static function collectIds(StateDiagram $diagram, array $seen): array
+    {
+        foreach ($diagram->states as $state) {
+            if (isset($seen[$state->id])) {
+                throw new InvalidDiagramException(\sprintf('State "%s" is declared in two scopes; transitions cannot cross a composite state boundary.', $state->id));
+            }
+            $seen[$state->id] = true;
+            if (null !== $state->composite) {
+                $seen = self::collectIds($state->composite, $seen);
+            }
+        }
+
+        return $seen;
     }
 }

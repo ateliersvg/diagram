@@ -21,7 +21,7 @@ An entity-relationship diagram is a set of entities with typed attribute rows an
 
 ## Overview
 
-The model lives in `Atelier\Diagram\Er\`: `ErDiagram`, `ErEntity` (`id`, list of attributes), `ErAttribute` (`type`, `name`), `ErRelationship` (`from`, `fromCardinality`, `to`, `toCardinality`, optional label), and the `ErCardinality` enum. All model classes are immutable.
+The model lives in `Atelier\Diagram\Er\`: `ErDiagram`, `ErEntity` (`id`, list of attributes), `ErAttribute` (`type`, `name`, key markers, optional comment), `ErRelationship` (`from`, `fromCardinality`, `to`, `toCardinality`, optional label, `identifying`), and the `ErCardinality` enum. All model classes are immutable.
 
 Reach for it to model a data schema: tables and their columns, and how records relate (one customer places many orders). Use a [class diagram](class-diagram.md) instead when you are modeling object types with methods and inheritance rather than data entities and their cardinalities.
 
@@ -30,13 +30,26 @@ Reach for it to model a data schema: tables and their columns, and how records r
 ```mermaid
 erDiagram
     ORDER {
-        int id
+        int id PK
+        int customer_id FK "the buyer"
         string status
     }
     CUSTOMER ||--o{ ORDER : places
+    ORDER }|..|{ LINE-ITEM : "is made of"
 ```
 
-Entity and attribute names match `[A-Za-z_][A-Za-z0-9_]*`; attribute types are single non-space tokens. Cardinality tokens are `|o` (zero or one), `||` (exactly one), `o{` (zero or more), and `|{` (one or more). Entities referenced by a relationship are auto-declared in first-use order. Full grammar: [Mermaid support](../mermaid.md#er-diagram-subset).
+Entity names match `[A-Za-z_][A-Za-z0-9_-]*`, so `LINE-ITEM` is one name; attribute names match `[A-Za-z_][A-Za-z0-9_]*` and attribute types are single non-space tokens. An attribute row may end with key markers (`PK`, `FK`, `UK`, comma separated) and a quoted comment.
+
+Each end of a relationship has its own token, as in Mermaid:
+
+| Cardinality | Left | Right | `ErCardinality` |
+|---|---|---|---|
+| Zero or one | `\|o` | `o\|` | `ZeroOrOne` |
+| Exactly one | `\|\|` | `\|\|` | `ExactlyOne` |
+| Zero or more | `}o` | `o{` | `ZeroOrMore` |
+| One or more | `}\|` | `\|{` | `OneOrMore` |
+
+`--` is an identifying relationship, `..` a non-identifying one, drawn dashed. A label of several words is quoted. Entities referenced by a relationship are auto-declared in first-use order. Full grammar: [Mermaid support](../mermaid.md#er-diagram-subset).
 
 ## Builder API
 
@@ -48,9 +61,10 @@ use Atelier\Diagram\Diagram;
 $diagram = Diagram::er()
     ->attribute('CUSTOMER', 'string', 'name')
     ->attribute('CUSTOMER', 'string', 'email')
-    ->attribute('ORDER', 'int', 'id')
-    ->attribute('ORDER', 'string', 'status')
+    ->attribute('ORDER', 'int', 'id', ['PK'])
+    ->attribute('ORDER', 'int', 'customer_id', ['FK'], 'the buyer')
     ->relationship('CUSTOMER', '||', 'ORDER', 'o{', 'places')
+    ->relationship('ORDER', '}|', 'LINE-ITEM', '|{', 'is made of', identifying: false)
     ->build();
 
 Diagram::of($diagram)->saveSvg('schema.svg');
@@ -71,6 +85,8 @@ Diagram::of($diagram)->saveSvg('schema.svg');
   | `$entityId` | `string` | Owning entity identifier. |
   | `$type` | `string` | Attribute type. |
   | `$name` | `string` | Attribute name. |
+  | `$keys` | `list<string>` | Key markers among `PK`, `FK` and `UK`. |
+  | `$comment` | `?string` | Free text kept with the attribute. |
 
 `relationship()`
 : Adds a relationship and auto-declares both endpoints. Unknown cardinality tokens throw.
@@ -82,6 +98,13 @@ Diagram::of($diagram)->saveSvg('schema.svg');
   | `$to` | `string` | Target entity identifier. |
   | `$toCardinality` | `string\|ErCardinality` | Target cardinality token or enum case. |
   | `$label` | `?string` | Optional relationship label. |
+  | `$identifying` | `bool` | `true` by default; `false` draws the dashed line of a non-identifying relationship. |
+
+`title()`
+: Sets a title, serialized as a frontmatter block in Mermaid output.
+
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
 : Assembles the immutable `ErDiagram` in entity declaration order.
@@ -96,7 +119,7 @@ Diagram::of($diagram)->saveSvg('schema.svg');
 - **Relationship labels**: a label widens the routing corridor so the text over its background halo does not collide with the connectors.
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Er\ErLayoutEngine` places entity boxes in a compact grid, then routes relationships through `atelier/layout` orthogonal routing. Cardinality tokens render as short bold text near each endpoint over a light background rather than crow-foot glyphs.
+`Layout\Er\ErLayoutEngine` places entity boxes in a compact grid, then routes relationships through `atelier/layout` orthogonal routing. Cardinality tokens render as short bold text near each endpoint over a light background, in place of crow-foot glyphs. Key markers follow the attribute name in a smaller, muted face; comments stay in the model and the Mermaid output.
 
 ## Themes
 
@@ -117,7 +140,7 @@ $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
 ```
 
-Canonical output writes explicit entity blocks even for auto-declared entities. Identifying-relation variants beyond `--`, quoted attribute names, keys, comments, composite attributes, aliases, and styling are rejected, never skipped. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#er-diagram-subset).
+Canonical output writes explicit entity blocks even for auto-declared entities, and the Mermaid token for each end of a relationship. The mirrored spelling earlier versions wrote (`o{` on the left, `|o` on the right) still parses. Quoted attribute names, composite attributes and aliases are rejected, never skipped. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#er-diagram-subset).
 
 ## Debug
 

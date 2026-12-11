@@ -21,24 +21,37 @@ A class diagram is a set of named class boxes, each holding member rows, plus th
 
 ## Overview
 
-The model lives in `Atelier\Diagram\ClassDiagram\`: `ClassDiagram` (the class boxes and relations), `ClassBox` (`id` plus its member rows), `ClassMember` (a single `text` row), and `ClassRelation` (`from`, `to`, optional label). All model classes are immutable.
+The model lives in `Atelier\Diagram\ClassDiagram\`: `ClassDiagram` (the class boxes, the relations, an optional title), `ClassBox` (`id`, its member rows, an optional stereotype), `ClassMember` (a single `text` row), and `ClassRelation` (`from`, `to`, optional label, `kind`, a multiplicity at each end). `ClassRelationKind` is the enum of UML relations. All model classes are immutable.
 
 Reach for it to show the shape of a type model: the classes in a domain, the fields and operations on each, and how they reference one another. Use an [ER diagram](er-diagram.md) instead when you are modeling database entities and their keyed relationships rather than code-level types.
 
 ## Format
 
-Class diagrams round-trip through a `classDiagram` subset:
+Class diagrams round-trip through the Mermaid `classDiagram` grammar:
 
 ```mermaid
 classDiagram
-    class User
-    User : +id int
-    class Order
-    User --> Order
-    User --> Order : places
+    class Shape {
+        <<interface>>
+        +area() float
+    }
+    class Circle
+    Circle : -float radius
+    Circle ..|> Shape
+    Order "1" *-- "1..*" OrderLine : contains
 ```
 
-Class ids match `[A-Za-z_][A-Za-z0-9_]*`. Classes referenced by members or relations are auto-declared in first-use order. Inheritance arrows, class blocks, annotations, namespaces, generics, structured method parsing, and styling are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#class-diagram-subset).
+| Relation | Syntax | `ClassRelationKind` |
+|---|---|---|
+| Association | `A --> B` | `Association` |
+| Inheritance | `A --\|> B` | `Inheritance` |
+| Realization | `A ..\|> B` | `Realization` |
+| Composition | `A --* B` | `Composition` |
+| Aggregation | `A --o B` | `Aggregation` |
+| Dependency | `A ..> B` | `Dependency` |
+| Link | `A -- B`, `A .. B` | `Link`, `DashedLink` |
+
+The marker may sit on either side: `Animal <\|-- Dog` and `Dog --\|> Animal` are the same relation, and the canonical output writes the marker on the target. Members come as `Class : member` rows or inside a `class X { }` block. A stereotype is `<<interface>> X`, or a `<<interface>>` line inside the block. Multiplicities are quoted beside each class. Class ids match `[A-Za-z_][A-Za-z0-9_]*`, and classes referenced by members or relations are auto-declared in first-use order. Namespaces, generics and notes are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#class-diagram-subset).
 
 ## Builder API
 
@@ -47,23 +60,27 @@ Class ids match `[A-Za-z_][A-Za-z0-9_]*`. Classes referenced by members or relat
 ```php
 use Atelier\Diagram\Diagram;
 
-$diagram = Diagram::classDiagram()
-    ->class('User')                             // declare a class
-    ->member('User', '+id int')                 // add a member row
-    ->member('User', '+email string')
-    ->member('Order', '+total Money')           // auto-declares Order
-    ->relation('User', 'Order', 'places')       // labeled directed relation
-    ->build();
+use Atelier\Diagram\ClassDiagram\ClassRelationKind;
 
-Diagram::of($diagram)->saveSvg('classes.svg');
+Diagram::classDiagram()
+    ->title('Shapes')
+    ->class('Shape', 'interface')               // declare a class with a stereotype
+    ->member('Shape', '+area() float')          // add a member row
+    ->member('Circle', '-float radius')         // auto-declares Circle
+    ->implements('Circle', 'Shape')
+    ->extends('Circle', 'Ellipse')
+    ->relation('Order', 'OrderLine', 'contains', ClassRelationKind::Association, '1', '1..*')
+    ->diagram()
+    ->saveSvg('classes.svg');
 ```
 
 `class()`
-: Declares a class. Repeating an id is a no-op; an empty id throws.
+: Declares a class. Repeating an id keeps the class and its members; an empty id throws.
 
   | Argument | Type | Description |
   |---|---|---|
   | `$id` | `string` | Class identifier. |
+  | `$stereotype` | `?string` | Annotation shown above the name, e.g. `interface` or `abstract`. |
 
 `member()`
 : Appends a member row and auto-declares the class if unseen. Declaration order is the layout tie-breaker.
@@ -74,13 +91,30 @@ Diagram::of($diagram)->saveSvg('classes.svg');
   | `$text` | `string` | Member row text. |
 
 `relation()`
-: Adds a directed relation and auto-declares unknown endpoints.
+: Adds a relation and auto-declares unknown endpoints. The marker of the kind is drawn at the target.
 
   | Argument | Type | Description |
   |---|---|---|
   | `$from` | `string` | Source class identifier. |
   | `$to` | `string` | Target class identifier. |
   | `$label` | `?string` | Optional relation label. |
+  | `$kind` | `ClassRelationKind` | `Association` by default. |
+  | `$fromCardinality` | `?string` | Multiplicity at the source end, e.g. `1`. |
+  | `$toCardinality` | `?string` | Multiplicity at the target end, e.g. `0..*`. |
+
+`extends()` / `implements()`
+: Shorthand for an `Inheritance` or `Realization` relation from the child to its parent.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$child` / `$class` | `string` | The class that extends or implements. |
+  | `$parent` / `$interface` | `string` | The class or interface it points at. |
+
+`title()`
+: Sets a title, serialized as a frontmatter block in Mermaid output.
+
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
 : Assembles the immutable `ClassDiagram` in declaration order.
@@ -94,7 +128,7 @@ Diagram::of($diagram)->saveSvg('classes.svg');
 
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\ClassDiagram\ClassDiagramLayoutEngine` places class boxes in a source-order grid and routes relations with `atelier/layout` orthogonal ports. Class names and member rows are bounded and wrapped, so long labels do not force unusable boxes. Relation labels are centered on the route, wrapped when needed, and drawn over a background halo so the edge stays readable.
+`Layout\ClassDiagram\ClassDiagramLayoutEngine` stacks class boxes in rows: a parent sits above its children and a whole above its parts, while classes joined by plain associations only share one row in source order. `Layout\Support\RankRouter` routes relations as orthogonal paths, around any box in the way. Inheritance and realization end in a hollow triangle, composition in a filled diamond, aggregation in a hollow one, dependency in an open arrowhead; realization, dependency and dashed links use a dashed line. Class names and member rows are bounded and wrapped, so long labels do not force unusable boxes. Relation labels are centered on the route, wrapped when needed, and drawn over a background halo so the edge stays readable.
 
 ## Themes
 

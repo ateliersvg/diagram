@@ -154,6 +154,9 @@ final class SvgRenderer implements RendererInterface
             if (null !== $node->opacity) {
                 $builder->attr('opacity', $this->format($node->opacity));
             }
+            if (0.0 !== $node->translateX || 0.0 !== $node->translateY) {
+                $builder->attr('transform', \sprintf('translate(%s %s)', $this->format($node->translateX), $this->format($node->translateY)));
+            }
             foreach ($node->children as $child) {
                 $this->renderNode($builder, $child);
             }

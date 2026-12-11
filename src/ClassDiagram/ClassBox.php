@@ -14,6 +14,7 @@ final readonly class ClassBox
     public function __construct(
         public string $id,
         public array $members = [],
+        public ?string $stereotype = null,
     ) {
         if ('' === trim($id)) {
             throw new InvalidArgumentException('Class id must be non-empty.');

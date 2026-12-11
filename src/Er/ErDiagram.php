@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Er;
 
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Model\DiagramModel;
+use Atelier\Diagram\Model\Title;
 
 final readonly class ErDiagram implements DiagramModel
 {
@@ -16,6 +17,7 @@ final readonly class ErDiagram implements DiagramModel
     public function __construct(
         public array $entities,
         public array $relationships = [],
+        public ?Title $title = null,
     ) {
         if ([] === $entities) {
             throw new InvalidArgumentException('ER diagram must contain at least one entity.');

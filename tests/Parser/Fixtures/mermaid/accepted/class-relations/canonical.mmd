@@ -1,0 +1,22 @@
+---
+title: Shapes
+---
+classDiagram
+    class Shape
+    <<interface>> Shape
+    Shape : +area() float
+    Shape : +perimeter() float
+    class Circle
+    Circle : -float radius
+    class Square
+    Square : -float side
+    class Canvas
+    class Layer
+    class Renderer
+    class Ellipse
+    Circle ..|> Shape
+    Square ..|> Shape
+    Shape "0..*" --o "1" Canvas : draws
+    Layer --* Canvas
+    Canvas ..> Renderer : uses
+    Circle --|> Ellipse

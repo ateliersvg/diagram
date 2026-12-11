@@ -15,6 +15,7 @@ final readonly class ErRelationship
         public string $to,
         public ErCardinality $toCardinality,
         public ?Label $label = null,
+        public bool $identifying = true,
     ) {
         if ('' === trim($from) || '' === trim($to)) {
             throw new InvalidArgumentException('ER relationship endpoints must be non-empty.');
@@ -23,6 +24,6 @@ final readonly class ErRelationship
 
     public function edgeToken(): string
     {
-        return $this->fromCardinality->value.'--'.$this->toCardinality->value;
+        return $this->fromCardinality->left().($this->identifying ? '--' : '..').$this->toCardinality->right();
     }
 }

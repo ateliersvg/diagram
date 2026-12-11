@@ -1,11 +1,11 @@
 # state-unsupported-syntax
-Unsupported state diagram syntax [parser.unsupported_syntax] at line 2
-2 | note right of A: no
-  | ^^^^^^^^^^^^^^^^^^^
+Unsupported state diagram syntax [parser.unsupported_syntax] at line 3
+3 | --
+  | ^^
 
 # state-invalid-direction
-Unsupported direction "RL", expected TB or LR [parser.invalid_enum] at line 2
-2 | direction RL
+Unsupported direction "XX", expected TB, BT, LR or RL [parser.invalid_enum] at line 2
+2 | direction XX
   | ^^^^^^^^^^^^
 
 # state-source-too-large
@@ -155,7 +155,7 @@ Flow edge label must not be empty [parser.empty_label] at line 2
 
 # class-unsupported-syntax
 Unsupported class diagram syntax [parser.unsupported_syntax] at line 2
-2 | User <|-- Admin
+2 | note for User x
   | ^^^^^^^^^^^^^^^
 
 # class-empty-diagram
@@ -175,7 +175,7 @@ Class relation label must not be empty [parser.empty_label] at line 3
 
 # er-unsupported-syntax
 Unsupported ER diagram syntax [parser.unsupported_syntax] at line 2
-2 | CUSTOMER ||..|| ORDER : places
+2 | CUSTOMER ||==|| ORDER : places
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 # er-empty-diagram

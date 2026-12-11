@@ -64,12 +64,12 @@ final class ClassDiagramParserTest extends TestCase
     public function testUnsupportedSyntaxThrowsAtSourceLine(): void
     {
         try {
-            (new ClassDiagramParser())->parse("classDiagram\nUser <|-- Admin\n");
+            (new ClassDiagramParser())->parse("classDiagram\nnote for User x\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Unsupported class diagram syntax at line 2: "User <|-- Admin"', $exception->getMessage());
+            $this->assertSame('Unsupported class diagram syntax at line 2: "note for User x"', $exception->getMessage());
             $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
-            $this->assertSame('User <|-- Admin', $exception->getDiagnostic()->source?->content);
+            $this->assertSame('note for User x', $exception->getDiagnostic()->source?->content);
             $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(2, $exception->getDiagnostic()->span->endLine);
         }
