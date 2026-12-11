@@ -66,6 +66,7 @@ Each type has the same documentation sections: overview, format, builder API, op
 | [ER](diagrams/er-diagram.md) | `Diagram::er()` | `erDiagram` |
 | [Timeline](diagrams/timeline-diagram.md) | `Diagram::timeline()` | `timeline` |
 | [Pie](diagrams/pie-chart.md) | `Diagram::pie()` | `pie` |
+| [Gantt](diagrams/gantt-chart.md) | `Diagram::gantt()` | `gantt` |
 | [Journey](diagrams/journey-diagram.md) | `Diagram::journey()` | `journey` |
 | [Mindmap](diagrams/mindmap-diagram.md) | `Diagram::mindmap()` | `mindmap` |
 | [Requirement](diagrams/requirement-diagram.md) | `Diagram::requirement()` | `requirementDiagram` |

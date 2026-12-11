@@ -69,11 +69,11 @@ final class MermaidGrammarRegistryTest extends TestCase
     public function testUnknownHeaderKeepsLineContext(): void
     {
         try {
-            MermaidGrammarRegistry::default()->detect("gantt\nA : 10");
+            MermaidGrammarRegistry::default()->detect("quadrantChart\nA : 10");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
             $this->assertSame(1, $exception->getLineNumber());
-            $this->assertSame('gantt', $exception->getSourceLine());
+            $this->assertSame('quadrantChart', $exception->getSourceLine());
         }
     }
 

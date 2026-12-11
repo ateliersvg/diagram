@@ -11,6 +11,7 @@ use Atelier\Diagram\ClassDiagram\ClassDiagram as ClassDiagramModel;
 use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Flow\Flowchart;
+use Atelier\Diagram\Gantt\GanttChart;
 use Atelier\Diagram\Git\GitGraph;
 use Atelier\Diagram\Journey\JourneyDiagram;
 use Atelier\Diagram\Kanban\KanbanDiagram;
@@ -74,6 +75,7 @@ final readonly class LayoutRegistry
             new LayoutHandler(ClassDiagramModel::class, static fn (ClassDiagramModel $diagram, Theme $theme): Scene => (new ClassDiagram\ClassDiagramLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($diagram, $theme)),
             new LayoutHandler(ErDiagram::class, static fn (ErDiagram $diagram, Theme $theme): Scene => (new Er\ErLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($diagram, $theme)),
             new LayoutHandler(PieChart::class, static fn (PieChart $chart, Theme $theme): Scene => (new Pie\PieLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($chart, $theme)),
+            new LayoutHandler(GanttChart::class, static fn (GanttChart $chart, Theme $theme): Scene => (new Gantt\GanttLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($chart, $theme)),
             new LayoutHandler(TimelineDiagram::class, static fn (TimelineDiagram $diagram, Theme $theme): Scene => (new Timeline\TimelineLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($diagram, $theme)),
             new LayoutHandler(JourneyDiagram::class, static fn (JourneyDiagram $diagram, Theme $theme): Scene => (new Journey\JourneyLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($diagram, $theme)),
             new LayoutHandler(MindmapDiagram::class, static fn (MindmapDiagram $diagram, Theme $theme): Scene => (new Mindmap\MindmapLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($diagram, $theme)),

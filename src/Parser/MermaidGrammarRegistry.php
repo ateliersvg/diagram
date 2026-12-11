@@ -85,6 +85,7 @@ final readonly class MermaidGrammarRegistry
             new MermaidGrammar('er', ['erDiagram'], new ErDiagramParser()),
             new MermaidGrammar('timeline', ['timeline'], new TimelineDiagramParser()),
             new MermaidGrammar('pie', ['pie'], new PieChartParser()),
+            new MermaidGrammar('gantt', ['gantt'], new GanttChartParser()),
             new MermaidGrammar('journey', ['journey'], new JourneyDiagramParser()),
             new MermaidGrammar('mindmap', ['mindmap'], new MindmapDiagramParser()),
             new MermaidGrammar('requirement', ['requirementDiagram'], new RequirementDiagramParser()),

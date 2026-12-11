@@ -13,6 +13,7 @@ use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Exception\RuntimeException;
 use Atelier\Diagram\Flow\FlowchartBuilder;
+use Atelier\Diagram\Gantt\GanttChartBuilder;
 use Atelier\Diagram\Git\GitGraphBuilder;
 use Atelier\Diagram\Journey\JourneyDiagramBuilder;
 use Atelier\Diagram\Kanban\KanbanDiagramBuilder;
@@ -131,6 +132,14 @@ final class Diagram
     public static function timeline(): TimelineDiagramBuilder
     {
         return new TimelineDiagramBuilder();
+    }
+
+    /**
+     * Starts a gantt chart: tasks on a time axis, in sections.
+     */
+    public static function gantt(): GanttChartBuilder
+    {
+        return new GanttChartBuilder();
     }
 
     /**

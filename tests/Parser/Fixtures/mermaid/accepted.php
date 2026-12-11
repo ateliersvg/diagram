@@ -17,6 +17,7 @@ return [
     'er' => Atelier\Diagram\Er\ErDiagram::class,
     'timeline' => Atelier\Diagram\Timeline\TimelineDiagram::class,
     'pie' => Atelier\Diagram\Pie\PieChart::class,
+    'gantt' => Atelier\Diagram\Gantt\GanttChart::class,
     'journey' => Atelier\Diagram\Journey\JourneyDiagram::class,
     'mindmap' => Atelier\Diagram\Mindmap\MindmapDiagram::class,
     'requirement' => Atelier\Diagram\Requirement\RequirementDiagram::class,

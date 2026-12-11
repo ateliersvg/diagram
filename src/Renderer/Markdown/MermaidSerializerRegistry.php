@@ -11,6 +11,7 @@ use Atelier\Diagram\ClassDiagram\ClassDiagram;
 use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Flow\Flowchart;
+use Atelier\Diagram\Gantt\GanttChart;
 use Atelier\Diagram\Git\GitGraph;
 use Atelier\Diagram\Journey\JourneyDiagram;
 use Atelier\Diagram\Kanban\KanbanDiagram;
@@ -68,6 +69,7 @@ final readonly class MermaidSerializerRegistry
             new MermaidSerializer(ClassDiagram::class, static fn (ClassDiagram $diagram): string => (new ClassDiagramSerializer())->serialize($diagram)),
             new MermaidSerializer(ErDiagram::class, static fn (ErDiagram $diagram): string => (new ErDiagramSerializer())->serialize($diagram)),
             new MermaidSerializer(PieChart::class, static fn (PieChart $chart): string => (new PieChartSerializer())->serialize($chart)),
+            new MermaidSerializer(GanttChart::class, static fn (GanttChart $chart): string => (new GanttChartSerializer())->serialize($chart)),
             new MermaidSerializer(TimelineDiagram::class, static fn (TimelineDiagram $diagram): string => (new TimelineDiagramSerializer())->serialize($diagram)),
             new MermaidSerializer(JourneyDiagram::class, static fn (JourneyDiagram $diagram): string => (new JourneyDiagramSerializer())->serialize($diagram)),
             new MermaidSerializer(MindmapDiagram::class, static fn (MindmapDiagram $diagram): string => (new MindmapDiagramSerializer())->serialize($diagram)),

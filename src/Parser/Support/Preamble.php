@@ -33,6 +33,7 @@ final readonly class Preamble
         'block' => '/^(?:classDef\s|class\s+\S+\s+\S|style\s)/',
         'block-beta' => '/^(?:classDef\s|class\s+\S+\s+\S|style\s)/',
         'sequenceDiagram' => '/^(?:links?\s|properties\s)/',
+        'gantt' => '/^(?:(?i:click)\s|(?i:todayMarker)\s(?!off$)|(?i:topAxis)$)/',
         'C4Context' => '/^Update[A-Za-z]+\(.*\)$/',
         'C4Container' => '/^Update[A-Za-z]+\(.*\)$/',
         'C4Component' => '/^Update[A-Za-z]+\(.*\)$/',
