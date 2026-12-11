@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Tests\Parser;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Parser\SequenceDiagramParser;
 use Atelier\Diagram\Sequence\MessageArrow;
+use Atelier\Diagram\Sequence\SequenceBlockKind;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -67,18 +68,15 @@ final class SequenceDiagramParserTest extends TestCase
         $this->assertSame(['A', 'B'], array_map(static fn ($participant): string => $participant->id, $diagram->participants));
     }
 
-    public function testNestedBlockThrowsAtSourceLine(): void
+    public function testParsesNestedBlocksInnermostFirst(): void
     {
-        try {
-            (new SequenceDiagramParser())->parse("sequenceDiagram\nloop retry\nalt fallback\nA->>B: Ping\nend\nend\n");
-            $this->fail('Expected a ParseException.');
-        } catch (ParseException $exception) {
-            $this->assertSame('Nested sequence blocks are not supported at line 3: "alt fallback"', $exception->getMessage());
-            $this->assertSame('parser.nested_block', $exception->getDiagnostic()->code);
-            $this->assertSame('alt fallback', $exception->getDiagnostic()->source?->content);
-            $this->assertSame(3, $exception->getDiagnostic()->span->startLine);
-            $this->assertSame(3, $exception->getDiagnostic()->span->endLine);
-        }
+        $diagram = (new SequenceDiagramParser())->parse("sequenceDiagram\nloop retry\nA->>B: Ping\nalt fallback\nB-->>A: Pong\nend\nend\n");
+
+        $this->assertCount(2, $diagram->blocks);
+        $this->assertSame(SequenceBlockKind::Alt, $diagram->blocks[0]->kind);
+        $this->assertSame([1, 1], [$diagram->blocks[0]->firstMessageIndex, $diagram->blocks[0]->lastMessageIndex]);
+        $this->assertSame(SequenceBlockKind::Loop, $diagram->blocks[1]->kind);
+        $this->assertSame([0, 1], [$diagram->blocks[1]->firstMessageIndex, $diagram->blocks[1]->lastMessageIndex]);
     }
 
     public function testEmptyDiagramWithoutParticipantsThrowsAtHeaderLine(): void
@@ -140,12 +138,12 @@ final class SequenceDiagramParserTest extends TestCase
     public function testUnsupportedSyntaxThrowsAtSourceLine(): void
     {
         try {
-            (new SequenceDiagramParser())->parse("sequenceDiagram\nnote right of A: todo\n");
+            (new SequenceDiagramParser())->parse("sequenceDiagram\ncreate participant A\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Unsupported sequence diagram syntax at line 2: "note right of A: todo"', $exception->getMessage());
+            $this->assertSame('Unsupported sequence diagram syntax at line 2: "create participant A"', $exception->getMessage());
             $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
-            $this->assertSame('note right of A: todo', $exception->getDiagnostic()->source?->content);
+            $this->assertSame('create participant A', $exception->getDiagnostic()->source?->content);
             $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(2, $exception->getDiagnostic()->span->endLine);
         }

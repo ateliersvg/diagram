@@ -391,7 +391,7 @@ final class DiagramTest extends TestCase
 
     public function testFromMermaidParsesTimelineDiagrams(): void
     {
-        $diagram = Diagram::fromMermaid("timeline\n    section Discovery\n        Research complete : 2026-01\n");
+        $diagram = Diagram::fromMermaid("timeline\n    section Discovery\n        2026-01 : Research complete\n");
 
         $this->assertInstanceOf(TimelineDiagram::class, $diagram->getModel());
     }

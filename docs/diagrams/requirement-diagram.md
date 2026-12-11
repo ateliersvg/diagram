@@ -32,7 +32,7 @@ Requirement diagrams round-trip through a `requirementDiagram` subset:
 ```mermaid
 requirementDiagram
     requirement checkout {
-        id: REQ-1
+        id: "REQ-1"
         text: Customer can checkout
         risk: medium
         verifymethod: test
@@ -43,7 +43,7 @@ requirementDiagram
     cart - satisfies -> checkout
 ```
 
-A `requirement id { ... }` or `element id { ... }` block declares a node; `key: value` lines inside it are fields kept in declaration order. A `source - kind -> target` line declares a typed relationship. Relationship kinds are `contains`, `copies`, `derives`, `satisfies`, `verifies`, `refines`, and `traces`. Node ids match `[A-Za-z_][A-Za-z0-9_]*`, field names match `[A-Za-z][A-Za-z0-9_]*`, and field values are plain single-line text. Full grammar: [Mermaid support](../mermaid.md#requirement-diagram-subset).
+A `requirement id { ... }` or `element id { ... }` block declares a node; `key: value` lines inside it are fields kept in declaration order. A `source - kind -> target` line declares a typed relationship. Relationship kinds are `contains`, `copies`, `derives`, `satisfies`, `verifies`, `refines`, and `traces`. Node ids match `[A-Za-z_][A-Za-z0-9_]*`, field names match `[A-Za-z][A-Za-z0-9_]*`, and a field value is single-line text, bare (`text: Customer can checkout`) or in double quotes when it holds more than letters, digits, spaces, `_` and `.` (`id: "REQ-1"`). Mermaid itself knows the fields `id`, `text`, `risk` and `verifymethod` on a requirement, `type` and `docref` on an element. Full grammar: [Mermaid support](../mermaid.md#requirement-diagram-subset).
 
 ## Builder API
 

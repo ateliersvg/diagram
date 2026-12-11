@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Parser;
 
 use Atelier\Diagram\Exception\InvalidDiagramException;
+use Atelier\Diagram\Git\CommitType;
 use Atelier\Diagram\Git\GitGraph;
 use Atelier\Diagram\Git\GitGraphBuilder;
 use Atelier\Diagram\Model\Direction;
@@ -40,10 +41,15 @@ final class GitGraphParser implements MermaidDiagramParserInterface
     private const string HEADER = 'git.header';
     private const string COMMIT = 'git.commit';
     private const string OPERATION = 'git.operation';
+    private const string MERGE = 'git.merge';
+    private const string CHERRY_PICK = 'git.cherry_pick';
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): GitGraph
     {
         $builder = new GitGraphBuilder();
+        if (null !== $header?->title) {
+            $builder->title($header->title);
+        }
 
         [$source, $header] = HeaderParser::resolve($source, $limits, $header);
         if (null === $header) {
@@ -88,12 +94,34 @@ final class GitGraphParser implements MermaidDiagramParserInterface
             return;
         }
 
-        if (null !== $match = $matcher->matchRule(self::rule(self::OPERATION, '/^(branch|checkout|switch|merge)\s+(\S+)$/'))) {
+        if (null !== $match = $matcher->matchRule(self::rule(self::OPERATION, '/^(branch|checkout|switch)\s+(\S+)$/'))) {
             match ($match->get(1)) {
                 'branch' => $builder->branch($match->get(2)),
-                'checkout', 'switch' => $builder->checkout($match->get(2)),
-                default => $builder->merge($match->get(2)),
+                default => $builder->checkout($match->get(2)),
             };
+
+            return;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::MERGE, '/^merge\s+(\S+)(\s+\S.*)?$/'))) {
+            [$parsed, $type] = $this->attributes($line, trim($match->optional(2) ?? ''), 'merge');
+            $builder->merge($match->get(1), $parsed['id'] ?? null, $parsed['tag'] ?? null, $type);
+
+            return;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::CHERRY_PICK, '/^cherry-pick(\s+\S.*)?$/'))) {
+            $parsed = QuotedAttributeList::parse(
+                $line,
+                trim($match->optional(1) ?? ''),
+                ['id', 'tag'],
+                'Invalid cherry-pick attribute, expected id: "..." or tag: "..."',
+                'Duplicate cherry-pick attribute',
+            );
+            if (!isset($parsed['id'])) {
+                throw ParseErrors::syntax($line, 'A cherry-pick names the commit it copies with id: "..."');
+            }
+            $builder->cherryPick($parsed['id'], $parsed['tag'] ?? null);
 
             return;
         }
@@ -101,21 +129,42 @@ final class GitGraphParser implements MermaidDiagramParserInterface
         throw ParseErrors::unsupported($line, 'gitGraph');
     }
 
-    /**
-     * Parses the attribute list of a commit statement: zero or more of
-     * `id: "..."` and `tag: "..."`, each at most once, in either order.
-     */
     private function parseCommit(Line $line, string $attributes, GitGraphBuilder $builder): void
     {
+        [$parsed, $type] = $this->attributes($line, $attributes, 'commit');
+        $builder->commit($parsed['id'] ?? null, $parsed['tag'] ?? null, $type);
+    }
+
+    /**
+     * Parses the attribute list of a commit or merge statement: zero or more
+     * of `id: "..."`, `tag: "..."` and `type: NORMAL|REVERSE|HIGHLIGHT`, each
+     * at most once, in any order.
+     *
+     * @return array{0: array<string, string>, 1: CommitType}
+     */
+    private function attributes(Line $line, string $attributes, string $statement): array
+    {
+        // The type is a bare keyword; it is lifted out before the quoted
+        // attributes are read, and left alone inside a quoted value.
+        $type = CommitType::Normal;
+        $types = preg_match_all('/"[^"]*"(*SKIP)(*F)|(?<!\S)type:\s*(NORMAL|REVERSE|HIGHLIGHT)(?!\S)/', $attributes, $matches);
+        if ($types > 1) {
+            throw ParseErrors::syntax($line, \sprintf('Duplicate %s attribute "type"', $statement));
+        }
+        if (1 === $types) {
+            $type = CommitType::from($matches[1][0]);
+            $attributes = trim((string) preg_replace('/"[^"]*"(*SKIP)(*F)|(?<!\S)type:\s*(?:NORMAL|REVERSE|HIGHLIGHT)(?!\S)/', '', $attributes));
+        }
+
         $parsed = QuotedAttributeList::parse(
             $line,
             $attributes,
             ['id', 'tag'],
-            'Invalid commit attribute, expected id: "..." or tag: "..."',
-            'Duplicate commit attribute',
+            \sprintf('Invalid %s attribute, expected id: "...", tag: "..." or type: NORMAL, REVERSE or HIGHLIGHT', $statement),
+            \sprintf('Duplicate %s attribute', $statement),
         );
 
-        $builder->commit($parsed['id'] ?? null, $parsed['tag'] ?? null);
+        return [$parsed, $type];
     }
 
     private static function rule(string $name, string $pattern): StatementRule

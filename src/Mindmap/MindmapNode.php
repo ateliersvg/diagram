@@ -15,6 +15,7 @@ final readonly class MindmapNode
         public string $id,
         public string $label,
         public array $children = [],
+        public MindmapShape $shape = MindmapShape::Default,
     ) {
         if ('' === trim($id)) {
             throw new InvalidArgumentException('Mindmap node id must be non-empty.');

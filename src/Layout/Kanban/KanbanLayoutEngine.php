@@ -52,11 +52,12 @@ final class KanbanLayoutEngine
         foreach ($diagram->columns as $column) {
             $columnCardsHeight = 0.0;
             foreach ($column->cards as $card) {
-                $idMetrics = $this->measurer->measureLine($card->id, 0.78 * $theme->fontSize, FontWeight::Bold);
+                $idMetrics = $this->measurer->measureLine($card->ticket ?? $card->id, 0.78 * $theme->fontSize, FontWeight::Bold);
                 $labelLayout = $this->labelLayout($card->id, $card->label, $labelWidth, $theme->fontSize, $lineHeight, $context);
+                $detailsRow = $this->detailsOnTheirOwnRow($card, $labelWidth, 0.78 * $theme->fontSize) ? $idMetrics->height + 0.25 * $cardPadding : 0.0;
                 $cardHeight = max(
                     8.5 * $su,
-                    2.4 * $cardPadding + $idMetrics->height + 0.65 * $cardPadding + $labelLayout->contentHeight,
+                    2.4 * $cardPadding + $idMetrics->height + $detailsRow + 0.65 * $cardPadding + $labelLayout->contentHeight,
                 );
                 $cardHeights[$card->id] = $cardHeight;
                 $columnCardsHeight += $cardHeight;
@@ -125,16 +126,44 @@ final class KanbanLayoutEngine
             new RectNode($x, $y, $width, $height, $cardStyle, 6.0),
         ];
 
-        $idMetrics = $this->measurer->measureLine($card->id, $idStyle->fontSize, FontWeight::Bold);
-        $nodes[] = new TextNode($x + $padding, $y + $padding + $idMetrics->ascent, $card->id, $idStyle);
+        // The ticket is the reference people know the card by; without one, the id.
+        $reference = $card->ticket ?? $card->id;
+        $idMetrics = $this->measurer->measureLine($reference, $idStyle->fontSize, FontWeight::Bold);
+        $nodes[] = new TextNode($x + $padding, $y + $padding + $idMetrics->ascent, $reference, $idStyle);
+        $details = self::details($card);
+        $detailsRow = 0.0;
+        if ('' !== $details) {
+            // Beside the reference when both fit, on a row of their own otherwise.
+            if ($this->detailsOnTheirOwnRow($card, $width - 2.0 * $padding, $idStyle->fontSize)) {
+                $detailsRow = $idMetrics->height + 0.25 * $padding;
+            }
+            $nodes[] = new TextNode($x + $width - $padding, $y + $padding + $detailsRow + $idMetrics->ascent, $details, new TextStyle($idStyle->fontFamily, $idStyle->fontSize, FontWeight::Normal, TextAnchor::End, $idStyle->fill));
+        }
 
-        $labelY = $y + $padding + $idMetrics->height + 0.5 * $padding;
+        $labelY = $y + $padding + $idMetrics->height + $detailsRow + 0.5 * $padding;
         $labelLayout = $this->labelLayout($card->id, $card->label, $width - 2.0 * $padding, $labelStyle->fontSize, $lineHeight, $context, $x + $padding, $labelY);
         foreach ($labelLayout->lines as $line) {
             $nodes[] = new TextNode($line->frame->x, $line->baseline, $line->text, $labelStyle);
         }
 
         return $nodes;
+    }
+
+    private static function details(KanbanCard $card): string
+    {
+        return implode(' · ', array_filter([$card->assigned, $card->priority], static fn (?string $value): bool => null !== $value));
+    }
+
+    private function detailsOnTheirOwnRow(KanbanCard $card, float $innerWidth, float $fontSize): bool
+    {
+        $details = self::details($card);
+        if ('' === $details) {
+            return false;
+        }
+
+        $reference = $this->measurer->measureLine($card->ticket ?? $card->id, $fontSize, FontWeight::Bold)->width;
+
+        return $reference + $fontSize + $this->measurer->measureLine($details, $fontSize)->width > $innerWidth;
     }
 
     private function labelLayout(string $id, string $text, float $width, float $fontSize, float $lineHeight, LayoutContext $context, float $x = 0.0, float $y = 0.0): TextLayout

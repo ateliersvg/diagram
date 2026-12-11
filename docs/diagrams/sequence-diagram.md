@@ -21,41 +21,40 @@ A sequence diagram is a set of participants and the ordered messages exchanged b
 
 ## Overview
 
-The model lives in `Atelier\Diagram\Sequence\`: `SequenceDiagram`, `Participant` (`id`, `label` defaulting to the id), `Message` (`from`, `to`, `label`, `arrow`), `SequenceBlock` (a `SequenceBlockKind` grouping a range of messages, with optional `SequenceBlockBranch` branches), and `SequenceActivation` (an activation bar spanning a message range). Arrows are the `MessageArrow` enum, block kinds the `SequenceBlockKind` enum. All model classes are immutable.
+The model lives in `Atelier\Diagram\Sequence\`: `SequenceDiagram`, `Participant` (`id`, `label` defaulting to the id, `actor`), `Message` (`from`, `to`, `label`, `arrow`), `SequenceBlock` (a `SequenceBlockKind` grouping a range of messages, with optional `SequenceBlockBranch` branches), `SequenceActivation` (an activation bar spanning a message range), and `SequenceNote` (text beside or across lifelines). Arrows are the `MessageArrow` enum, block kinds the `SequenceBlockKind` enum, note positions the `NotePlacement` enum. All model classes are immutable.
 
 Reach for it to show a conversation ordered in time: a client and a server exchanging requests and replies, a checkout flow across services, a handshake. Use a [flowchart](flowchart.md) instead when the order is branching logic rather than messages, or a [state diagram](state-diagram.md) when you track one subject through its states.
 
 ## Format
 
-Sequence diagrams round-trip through a `sequenceDiagram` subset:
+Sequence diagrams round-trip through the Mermaid `sequenceDiagram` grammar:
 
 ```mermaid
 sequenceDiagram
-    title Checkout
-    participant User as Customer
+    autonumber
+    actor User as Customer
     participant Api as API
-    loop retry
-    User->>Api: Pay
-    Api-->>User: Receipt
+    Note over User,Api: Checkout starts
+    User->>+Api: Pay
+    loop Retry up to 3 times
+        alt Saved
+            Api-->>User: Receipt
+        else Conflict
+            Api--xUser: Duplicate order
+            Note right of Api: Unique index on cart id
+        end
     end
-    alt fallback
-    activate Api
-    Api->>Api: Validate
-    deactivate Api
-    else manual
-    User->>Api: Manual review
-    end
-    opt notify
-    Api-->>User: Email
-    end
-    par audit
-    Api->>Api: Store audit
-    and metrics
-    Api->>Api: Store metrics
-    end
+    Api-->>-User: Done
 ```
 
-`->>` is a solid message, `-->>` a dashed reply. `loop` / `alt` / `opt` / `par` blocks close with `end`; `else` and `and` separate branches inside `alt` and `par`. `activate` / `deactivate` draw an activation bar. Messages auto-declare unknown participants. Nested blocks, actors, notes, autonumber, and destruction markers are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#sequence-diagram-subset).
+| Arrow | Meaning | `MessageArrow` |
+|---|---|---|
+| `->>` / `-->>` | message / dashed reply, arrowhead | `Solid` / `Dashed` |
+| `->` / `-->` | line without arrowhead | `SolidLine` / `DashedLine` |
+| `-x` / `--x` | lost message, cross at the end | `SolidCross` / `DashedCross` |
+| `-)` / `--)` | asynchronous message, open arrowhead | `SolidAsync` / `DashedAsync` |
+
+`participant` draws a box, `actor` a person. `loop`, `alt`, `opt`, `par`, `critical` and `break` blocks close with `end` and nest to any depth; `else`, `and` and `option` separate the branches of `alt`, `par` and `critical`. `rect rgb(191, 223, 255)` shades the background behind a run of messages. `activate` / `deactivate` draw an activation bar, and so do the `+` and `-` shorthands on an arrow. `Note over A`, `Note over A,B`, `Note left of A` and `Note right of A` attach a note after the message above. `autonumber` numbers the messages. Messages auto-declare unknown participants. Full grammar: [Mermaid support](../mermaid.md#sequence-diagram-subset).
 
 ## Builder API
 
@@ -64,17 +63,25 @@ sequenceDiagram
 ```php
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Sequence\MessageArrow;
+use Atelier\Diagram\Sequence\SequenceDiagramBuilder;
 
-$diagram = Diagram::sequence()
+Diagram::sequence()
     ->title('Checkout')
-    ->participant('User', 'Customer')           // id + display label
+    ->autonumber()
+    ->actor('User', 'Customer')                 // id + display label
     ->participant('Api', 'API')
-    ->message('User', 'Api', 'Pay')             // solid arrow
-    ->message('Api', 'User', 'Receipt', MessageArrow::Dashed)
-    ->message('Api', 'Api', 'Validate')         // self-message
-    ->build();
-
-Diagram::of($diagram)->saveSvg('checkout.svg');
+    ->noteOver('User', 'Checkout starts', 'Api')
+    ->message('User', 'Api', 'Pay')
+    ->loop('Retry up to 3 times', fn (SequenceDiagramBuilder $retry) => $retry
+        ->alt([
+            'Saved' => fn (SequenceDiagramBuilder $saved) => $saved
+                ->message('Api', 'User', 'Receipt', MessageArrow::Dashed),
+            'Conflict' => fn (SequenceDiagramBuilder $conflict) => $conflict
+                ->message('Api', 'User', 'Duplicate order', MessageArrow::DashedCross)
+                ->noteRightOf('Api', 'Unique index on cart id'),
+        ]))
+    ->diagram()
+    ->saveSvg('checkout.svg');
 ```
 
 `title()`
@@ -84,8 +91,8 @@ Diagram::of($diagram)->saveSvg('checkout.svg');
   |---|---|---|
   | `$text` | `string` | Non-empty title. |
 
-`participant()`
-: Declares a participant. Re-declaring an id throws.
+`participant()` / `actor()`
+: Declares a participant drawn as a box, or as a person. Re-declaring an id throws.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -100,10 +107,52 @@ Diagram::of($diagram)->saveSvg('checkout.svg');
   | `$from` | `string` | Source participant identifier. |
   | `$to` | `string` | Target participant identifier. |
   | `$label` | `string` | Message label. |
-  | `$arrow` | `MessageArrow` | `Solid` by default, or `Dashed`. |
+  | `$arrow` | `MessageArrow` | `Solid` by default; see the arrow table above. |
+
+`loop()` / `opt()` / `break()`
+: Frames the messages added inside the closure. Fragments nest: call another fragment method inside the closure.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$label` | `string` | Fragment label. |
+  | `$content` | `\Closure` | Receives the builder; must add at least one message. |
+
+`alt()` / `par()` / `critical()`
+: Frames several branches, one closure each. The first entry is the main branch; the others become `else`, `and` or `option`.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$branches` | `array<string, \Closure>` | Branch label => content. |
+
+`highlight()`
+: Shades the background behind the messages added inside the closure (Mermaid `rect`).
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$color` | `string` | CSS colour, e.g. `rgb(191, 223, 255)`. |
+  | `$content` | `\Closure` | Receives the builder. |
+
+`noteOver()` / `noteLeftOf()` / `noteRightOf()`
+: Attaches a note after the last message. `noteOver()` takes an optional second participant to span.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$participant` | `string` | Participant identifier; auto-declared when unknown. |
+  | `$text` | `string` | Note text. |
+  | `$through` | `?string` | `noteOver()` only: second participant the note spans to. |
+
+`autonumber()`
+: Numbers each message in order.
+
+`activate()` / `deactivate()`
+: Opens or closes an activation bar. Invalid activation state throws; bars left open at `build()` close at the last message.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$participant` | `string` | Participant identifier. |
 
 `block()`
-: Groups a message range as `Loop`, `Alt`, `Opt`, or `Par`, with optional branches.
+: Low-level form of the fragment methods, taking message indexes. The closures compute them for you.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -113,15 +162,11 @@ Diagram::of($diagram)->saveSvg('checkout.svg');
   | `$lastMessageIndex` | `int` | Last included message index. |
   | `$branches` | `list<SequenceBlockBranch>` | Optional branch definitions. |
 
-`activate()` / `deactivate()`
-: Opens or closes an activation bar. Invalid activation state throws; bars left open at `build()` close at the last message.
-
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$participant` | `string` | Participant identifier. |
-
 `messageCount()`
-: Returns the current message count for computing block index ranges.
+: Returns the current message count, for `block()` index ranges.
+
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
 : Assembles the immutable `SequenceDiagram`. A diagram without participants throws.
@@ -131,12 +176,15 @@ Diagram::of($diagram)->saveSvg('checkout.svg');
 | Setting | Default | Effect |
 |---|---|---|
 | `title(string)` | none | heading included in Mermaid serialization |
-| `block(kind, label, first, last, branches)` | none | frames a contiguous message range; branches split it |
+| `loop()`, `alt()`, `opt()`, `par()`, `critical()`, `break()` | none | frame a run of messages; branches split it; fragments nest |
+| `highlight(color, content)` | none | shades the background behind a run of messages |
+| `noteOver()`, `noteLeftOf()`, `noteRightOf()` | none | note after the last message |
+| `autonumber()` | off | numbers each message |
 | `activate()` / `deactivate()` | none | activation bars over a lifeline |
 
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Sequence\SequenceLayoutEngine` solves participant tracks with `atelier/layout`, then draws headers, dotted lifelines, block spans, message rows with labels and arrowheads, and self-message loops into the shared `Scene` IR. Dashed messages use a dashed line; self-messages draw a small loop back to the same lifeline.
+`Layout\Sequence\SequenceLayoutEngine` solves participant tracks with `atelier/layout`, then draws headers, dotted lifelines, block spans, message rows with labels and arrowheads, notes, and self-message loops into the shared `Scene` IR. Dashed messages use a dashed line; self-messages draw a small loop back to the same lifeline. A nested fragment opens below the fragments that contain it, closes above them, and is inset on both sides. A note lengthens the row of the message it follows.
 
 ## Themes
 

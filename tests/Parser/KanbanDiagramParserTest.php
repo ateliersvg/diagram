@@ -74,30 +74,33 @@ final class KanbanDiagramParserTest extends TestCase
         }
     }
 
-    public function testRejectsBadIndentationWithRawSourceLine(): void
+    public function testReadsStructureFromRelativeIndentation(): void
     {
-        try {
-            (new KanbanDiagramParser())->parse("kanban\n  todo [Todo]\n");
-            $this->fail('Expected a ParseException.');
-        } catch (ParseException $exception) {
-            $this->assertSame('Unsupported kanban diagram syntax at line 2: "  todo [Todo]"', $exception->getMessage());
-            $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
-            $this->assertSame('  todo [Todo]', $exception->getSourceLine());
-            $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
-            $this->assertSame(2, $exception->getDiagnostic()->span->endLine);
-        }
+        $diagram = (new KanbanDiagramParser())->parse("kanban\n  todo[Todo]\n    docs[Write the docs]\n  [In progress]\n    Review the parser\n");
+
+        $this->assertSame(['todo', 'column1'], array_map(static fn ($column): string => $column->id, $diagram->columns));
+        $this->assertSame('In progress', $diagram->columns[1]->label);
+        $this->assertSame('docs', $diagram->columns[0]->cards[0]->id);
+        $this->assertSame('card1', $diagram->columns[1]->cards[0]->id);
+        $this->assertSame('Review the parser', $diagram->columns[1]->cards[0]->label);
     }
 
-    public function testRejectsCardBeforeColumn(): void
+    public function testReadsCardMetadata(): void
+    {
+        $diagram = (new KanbanDiagramParser())->parse("kanban\n  todo[Todo]\n    id3[Update Database Function]@{ ticket: MC-2037, assigned: 'knsv', priority: 'High' }\n");
+        $card = $diagram->columns[0]->cards[0];
+
+        $this->assertSame(['MC-2037', 'knsv', 'High'], [$card->ticket, $card->assigned, $card->priority]);
+    }
+
+    public function testRejectsUnknownCardMetadata(): void
     {
         try {
-            (new KanbanDiagramParser())->parse("kanban\n        REQ-1 [Write parser]\n");
+            (new KanbanDiagramParser())->parse("kanban\n  todo[Todo]\n    id3[Update]@{ colour: red }\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Kanban card must belong to a column at line 2: "        REQ-1 [Write parser]"', $exception->getMessage());
-            $this->assertSame('parser.semantic_error', $exception->getDiagnostic()->code);
-            $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
-            $this->assertSame(2, $exception->getDiagnostic()->span->endLine);
+            $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
+            $this->assertSame(3, $exception->getDiagnostic()->span->startLine);
         }
     }
 
@@ -153,5 +156,18 @@ final class KanbanDiagramParserTest extends TestCase
             $this->assertSame(4, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(4, $exception->getDiagnostic()->span->endLine);
         }
+    }
+
+    public function testAnItemWithoutAnIdTakesAFreeOne(): void
+    {
+        $board = (new KanbanDiagramParser())->parse("kanban\n  todo[Todo]\n    Docs\n    [y]\n    card1[x]\n  done[Done]\n    Docs\n");
+
+        $ids = [];
+        foreach ($board->columns as $column) {
+            foreach ($column->cards as $card) {
+                $ids[] = $card->id.'='.$card->label;
+            }
+        }
+        $this->assertSame(['Docs=Docs', 'y=y', 'card1=x', 'card2=Docs'], $ids);
     }
 }

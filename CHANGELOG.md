@@ -22,9 +22,15 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - ER: key markers, attribute comments, non-identifying relationships, hyphenated entity names, `title()`
 - `RankRouter::spread()`, one port per relation where several meet the same side of a box
 - `GroupNode` translation
+- Sequence: `actor`, notes, `autonumber`, six more arrows, `+` / `-` activation shorthand, nested blocks, `critical`, `break`, `rect`
+- Sequence: `loop()`, `opt()`, `break()`, `alt()`, `par()`, `critical()`, `highlight()` taking closures; `noteOver()`, `noteLeftOf()`, `noteRightOf()`, `actor()`, `autonumber()`; a note keeps its place against the fragment boundaries around it (`SequenceNote::$boundaries`, `boundary()`)
+- Git graph: `CommitType` (`type: REVERSE`, `type: HIGHLIGHT`), `id`, `tag` and `type` on `merge`, `cherry-pick`; `cherryPick()`, and `merge()` taking an id, a tag and a type
+- Mindmap: `MindmapShape` (square, rounded, circle, hexagon), quoted labels, relative indentation
+- Kanban: card metadata (`ticket`, `assigned`, `priority`), items without an id
 
 ### Changed
 
+- **Timeline lines read `period : event`**, as Mermaid does, and one period can carry several events. Sources written as `Label : date` need their two sides swapped. Sections are optional. A period holds no colon; an event may hold one that no space follows (`Standup at 10:30`)
 - Every grammar with a title takes it from the frontmatter; mindmap and requirement diagrams have none
 - `LineParserRunner::parseWithHeader()` accepts a null header and reports it as missing
 - Flowchart titles are written as a frontmatter block, the form Mermaid reads; a `title` line in the body still parses
@@ -32,7 +38,13 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `GitGraphBuilder::direction()` refuses `BottomToTop` and `RightToLeft`, which a git graph cannot draw
 - Flowchart ranks are ordered to reduce crossings
 - `A[(DB)]` is a cylinder, where it used to be a rectangle labelled `(DB)`
-- State, class and ER titles are written as a frontmatter block; state titles used to be dropped
+- State, class, ER, kanban and git graph titles are written as a frontmatter block; state and git graph titles used to be dropped, and a `title` line in a kanban body still parses
+- Kanban is written as `id[Label]` and read by relative indentation; the 4 and 8 space form still parses. An item without an id takes its text as id when that is free, and a generated one otherwise
+- A mindmap line shaped like `f(x)` or `[WIP]` is a shaped node, as Mermaid reads it; `toMermaid()` rejects a plain label of that form
+- A mindmap root built without a shape is written as a plain label; `root((Text))` is a circle, drawn as one
+- Requirement field values holding more than words are written in double quotes (`id: "REQ-1"`), the form Mermaid reads; a value holding a double quote is rejected by `toMermaid()`
+- Sequence fragments leave more room before the message that follows them
+- Git commits with neighbouring tags move apart until both badges fit
 - A class diagram stacks a parent above its children
 - An ER relationship label holding a double quote, other than one quoted string, is rejected instead of kept with stray quotes
 - A choice, fork or join takes no label: giving one to such a state, or turning a labelled state into one, is rejected
@@ -45,6 +57,8 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - ER relationships serialized with a left-hand token Mermaid rejects: `A o{--|| B` is now `A }o--|| B`; the mirrored spelling still parses
 - A state diagram read back from Mermaid kept its states in another order when a transition reached a labelled state declared after it
 - A class relation detouring inside one row could run above the drawing, and a widened class diagram left its title off-centre
+- Requirement diagrams with an id such as `REQ-1` serialized to Mermaid that Mermaid rejects
+- A mindmap `::icon()` line read as a node
 
 ## 0.8.0 - 2026-09-19
 

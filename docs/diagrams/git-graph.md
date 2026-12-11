@@ -33,14 +33,15 @@ Git graphs round-trip through a `gitGraph` subset:
 gitGraph
     commit id: "a1b2c3d"
     branch feature
-    commit
+    commit id: "fix"
     commit tag: "beta"
     checkout main
-    merge feature
-    commit tag: "v1.0"
+    cherry-pick id: "fix"
+    merge feature tag: "v1.0" type: HIGHLIGHT
+    commit type: REVERSE
 ```
 
-History starts on `main`. `branch` creates a branch at the current tip and checks it out; `checkout` switches branches; `merge` records a merge commit with two parents. Full grammar: [Mermaid support](../mermaid.md#git-graph-subset).
+History starts on `main`. `branch` creates a branch at the current tip and checks it out; `checkout` switches branches; `merge` records a merge commit with two parents, and takes the same `id`, `tag` and `type` attributes as a commit. `type` is `NORMAL`, `REVERSE` (a crossed dot) or `HIGHLIGHT` (a square). `cherry-pick id: "x"` copies a commit of another branch onto the current one. A title is read from, and written to, a frontmatter block. Full grammar: [Mermaid support](../mermaid.md#git-graph-subset).
 
 ## Builder API
 
@@ -72,6 +73,15 @@ Diagram::of($diagram)->saveSvg('history.svg');
   |---|---|---|
   | `$id` | `?string` | Commit id; generated when omitted. |
   | `$tag` | `?string` | Optional tag. |
+  | `$type` | `CommitType` | `Normal` by default, `Reverse` or `Highlight`. |
+
+`cherryPick()`
+: Copies a commit of another branch onto the current branch. Unknown ids, merge commits, and commits already on the current branch throw.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$id` | `string` | Id of the commit to copy. |
+  | `$tag` | `?string` | Optional tag on the new commit. |
 
 `branch()`
 : Creates a branch at the current tip and checks it out. Existing names throw.
@@ -93,6 +103,9 @@ Diagram::of($diagram)->saveSvg('history.svg');
   | Argument | Type | Description |
   |---|---|---|
   | `$name` | `string` | Existing branch to merge. |
+  | `$id` | `?string` | Id of the merge commit; generated when omitted. |
+  | `$tag` | `?string` | Optional tag. |
+  | `$type` | `CommitType` | `Normal` by default, `Reverse` or `Highlight`. |
 
 `direction()`
 : Sets the commit axis direction.
@@ -102,7 +115,7 @@ Diagram::of($diagram)->saveSvg('history.svg');
   | `$direction` | `Direction` | `LeftToRight` by default, or `TopToBottom`. |
 
 `title()`
-: Sets a title. It is dropped during serialization because the Mermaid grammar has no place for it.
+: Sets a title, written to Mermaid as a frontmatter block.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -119,10 +132,11 @@ Diagram::of($diagram)->saveSvg('history.svg');
 | Setting | Default | Effect |
 |---|---|---|
 | `direction(Direction)` | `LeftToRight` | commit axis; branches become rows, or columns in `TopToBottom` |
-| `title(string)` | none | heading; render-only, dropped on serialization |
+| `title(string)` | none | heading above the graph |
 | `withoutLegend()` | legend shown | removes the branch-to-colour legend; not part of the grammar |
 
-- **Commit id and tag**: `commit($id, $tag)` renders the id as a muted caption under the dot and the tag as a labeled badge.
+- **Commit id and tag**: `commit($id, $tag)` renders the id as a muted caption under the dot and the tag as a labeled badge. Neighbouring badges push their commits apart until both fit.
+- **Commit type**: a `Highlight` commit is a square, a `Reverse` commit a crossed dot, and a cherry-pick a dot with a hollow core and a `cherry-pick: <id>` badge.
 
 `Layout\Git\GitLayoutEngine` lays out one lane per branch in creation order, with commits on the axis in operation order at uniform spacing. Edges are straight within a lane and smooth cubic curves across lanes (branch points and merges). Regular commits are filled dots in their branch accent color; merge commits are hollow dots.
 
@@ -145,7 +159,7 @@ $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
 ```
 
-`toMermaid()` / `toMarkdown()` serialize a built model back; titles and the legend flag are dropped because the grammar has no place for them. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#git-graph-subset).
+`toMermaid()` / `toMarkdown()` serialize a built model back, with the title in a frontmatter block; the legend flag is render-only and stays out of the Mermaid text. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#git-graph-subset).
 
 ## Debug
 

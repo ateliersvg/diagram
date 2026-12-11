@@ -29,10 +29,10 @@ final class TimelineDiagramParserTest extends TestCase
             timeline
                 title Product launch
                 section Discovery
-                    Research complete : 2026-01
-                    Prototype review : 2026-02
+                    2026-01 : Research complete
+                    2026-02 : Prototype review
                 section Build
-                    Private beta : 2026-04
+                    2026-04 : Private beta
             MERMAID);
 
         $this->assertSame('Product launch', $diagram->title?->text);
@@ -47,9 +47,9 @@ final class TimelineDiagramParserTest extends TestCase
             timeline
                 title Product launch
                 section Discovery
-                    Research complete : 2026-01
+                    2026-01 : Research complete
                 section Build
-                    Public launch : 2026-06
+                    2026-06 : Public launch
             MERMAID;
 
         $parser = new TimelineDiagramParser();
@@ -58,16 +58,26 @@ final class TimelineDiagramParserTest extends TestCase
         $this->assertSame($serializer->serialize($parser->parse($source)), $serializer->serialize($parser->parse($serializer->serialize($parser->parse($source)))));
     }
 
-    public function testEventBeforeSectionThrowsAtSourceLine(): void
+    public function testEventsBeforeAnySectionJoinAnUnnamedSection(): void
+    {
+        $diagram = (new TimelineDiagramParser())->parse("timeline\n2002 : LinkedIn\n2004 : Facebook : Google\n: Flickr\n");
+
+        $this->assertCount(1, $diagram->sections);
+        $this->assertSame('', $diagram->sections[0]->title);
+        $this->assertSame(
+            [['LinkedIn', '2002'], ['Facebook', '2004'], ['Google', '2004'], ['Flickr', '2004']],
+            array_map(static fn ($event): array => [$event->label, $event->date], $diagram->sections[0]->events),
+        );
+    }
+
+    public function testContinuationWithoutTimePeriodThrowsAtSourceLine(): void
     {
         try {
-            (new TimelineDiagramParser())->parse("timeline\nResearch complete : 2026-01\n");
+            (new TimelineDiagramParser())->parse("timeline\n: Flickr\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Timeline event must belong to a section at line 2: "Research complete : 2026-01"', $exception->getMessage());
-            $this->assertSame('parser.semantic_error', $exception->getDiagnostic()->code);
+            $this->assertSame('Timeline event must follow a time period at line 2: ": Flickr"', $exception->getMessage());
             $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
-            $this->assertSame(2, $exception->getDiagnostic()->span->endLine);
         }
     }
 
@@ -88,7 +98,7 @@ final class TimelineDiagramParserTest extends TestCase
     public function testPreviousEmptySectionThrowsWhenNextSectionStarts(): void
     {
         try {
-            (new TimelineDiagramParser())->parse("timeline\nsection Discovery\nsection Build\nBeta : 2026-04\n");
+            (new TimelineDiagramParser())->parse("timeline\nsection Discovery\nsection Build\n2026-04 : Beta\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
             $this->assertSame('Timeline section "Discovery" must contain at least one event at line 2: "section Discovery"', $exception->getMessage());
@@ -115,7 +125,7 @@ final class TimelineDiagramParserTest extends TestCase
 
     public function testParsesViaHeaderEntryPoint(): void
     {
-        $source = "timeline\ntitle Product launch\nsection Discovery\nResearch complete : 2026-01\nsection Build\nPublic launch : 2026-06\n";
+        $source = "timeline\ntitle Product launch\nsection Discovery\n2026-01 : Research complete\nsection Build\n2026-06 : Public launch\n";
         $header = HeaderParser::firstSignificantLine($source);
 
         $diagram = (new TimelineDiagramParser())->parse($source, null, $header);

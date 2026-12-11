@@ -7,6 +7,8 @@ namespace Atelier\Diagram\Layout\Mindmap;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Mindmap\MindmapDiagram;
 use Atelier\Diagram\Mindmap\MindmapNode;
+use Atelier\Diagram\Mindmap\MindmapShape;
+use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
@@ -45,8 +47,17 @@ final class MindmapLayoutEngine
             $maxDepth = max($maxDepth, $depth);
             $fontSize = 0 === $depth ? 1.12 * $theme->fontSize : $theme->fontSize;
             $weight = 0 === $depth ? FontWeight::Bold : FontWeight::Normal;
-            $width = max(10.0 * $su, $this->measurer->measureLine($node->label, $fontSize, $weight)->width + 2.0 * $paddingX);
-            $sizes[$node->id] = ['width' => $width, 'height' => $nodeHeight, 'depth' => $depth];
+            $textWidth = $this->measurer->measureLine($node->label, $fontSize, $weight)->width;
+            $width = max(10.0 * $su, $textWidth + 2.0 * $paddingX);
+            $height = $nodeHeight;
+            if (MindmapShape::Circle === $node->shape) {
+                // A circle holds its label across the diameter.
+                $width = $height = max($nodeHeight, $textWidth + 2.0 * $su);
+            } elseif (MindmapShape::Hexagon === $node->shape) {
+                // The pointed ends of a hexagon sit outside the label.
+                $width += $nodeHeight / 2.0;
+            }
+            $sizes[$node->id] = ['width' => $width, 'height' => $height, 'depth' => $depth];
             $depthWidths[$depth] = max($depthWidths[$depth] ?? 0.0, $width);
         }
 
@@ -94,7 +105,21 @@ final class MindmapLayoutEngine
             );
             $metrics = $this->measurer->measureLine($node->label, $textStyle->fontSize, $textStyle->fontWeight);
 
-            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $style, 1.5 * $theme->spacingUnit);
+            $nodes[] = match ($node->shape) {
+                MindmapShape::Circle => new CircleNode($frame->x + $frame->width / 2.0, $frame->y + $frame->height / 2.0, $frame->width / 2.0, $style),
+                MindmapShape::Hexagon => new PathNode(\sprintf(
+                    'M%s %sL%s %sL%s %sL%s %sL%s %sL%s %sZ',
+                    $frame->x + $frame->height / 4.0, $frame->y,
+                    $frame->x + $frame->width - $frame->height / 4.0, $frame->y,
+                    $frame->x + $frame->width, $frame->y + $frame->height / 2.0,
+                    $frame->x + $frame->width - $frame->height / 4.0, $frame->y + $frame->height,
+                    $frame->x + $frame->height / 4.0, $frame->y + $frame->height,
+                    $frame->x, $frame->y + $frame->height / 2.0,
+                ), $style),
+                MindmapShape::Square => new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $style),
+                MindmapShape::Rounded => new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $style, $frame->height / 2.0),
+                MindmapShape::Default => new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $style, 1.5 * $theme->spacingUnit),
+            };
             $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $frame->y + ($frame->height - $metrics->height) / 2.0 + $metrics->ascent, $node->label, $textStyle);
         }
 

@@ -19,24 +19,28 @@ use Atelier\Diagram\Parser\Support\StatementMatcher;
 use Atelier\Diagram\Parser\Support\StatementRule;
 use Atelier\Diagram\Parser\Support\StatementRules;
 use Atelier\Diagram\Sequence\MessageArrow;
+use Atelier\Diagram\Sequence\NotePlacement;
+use Atelier\Diagram\Sequence\SequenceBlock;
 use Atelier\Diagram\Sequence\SequenceBlockBranch;
 use Atelier\Diagram\Sequence\SequenceBlockKind;
 use Atelier\Diagram\Sequence\SequenceDiagram;
 use Atelier\Diagram\Sequence\SequenceDiagramBuilder;
 
 /**
- * Parses the first supported Mermaid sequence diagram subset:
+ * Parses Mermaid sequence diagrams:
  *
  *     sequenceDiagram
- *     title Checkout
- *     participant A
+ *     autonumber
+ *     actor U as User
  *     participant B as Backend
- *     A->>B: Request
- *     B-->>A: Response
+ *     U->>+B: Request
+ *     Note over U,B: Signed with the session key
+ *     B-->>-U: Response
  *
- * Unsupported Mermaid sequence features (actors, notes, nested blocks,
- * activation, opt/par blocks, autonumber) fail fast with a ParseException. The
- * implementation intentionally goes through the public builder API.
+ * Participants and actors, the eight message arrows, activations, notes,
+ * autonumber, and loop, alt, opt, par, critical, break and rect blocks at
+ * any nesting depth. Participant creation and destruction, boxes and
+ * numbered autonumber fail with a ParseException.
  *
  * @implements MermaidDiagramParserInterface<SequenceDiagram>
  */
@@ -49,6 +53,7 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
     private const string ACTIVATE = 'sequence.activate';
     private const string DEACTIVATE = 'sequence.deactivate';
     private const string MESSAGE = 'sequence.message';
+    private const string NOTE = 'sequence.note';
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): SequenceDiagram
     {
@@ -63,34 +68,36 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
         if (null === $header) {
             throw ParseErrors::cannotDetectDiagramType();
         }
+        $headerLine = $header->line;
+        HeaderParser::exact($headerLine, ['sequenceDiagram'], '"sequenceDiagram"');
         if (null !== $header->title) {
             $builder->title($header->title);
         }
-        $headerLine = $header->line;
-        HeaderParser::exact($headerLine, ['sequenceDiagram'], '"sequenceDiagram"');
 
         foreach (new LineStream($source, $limits, $header->nextOffset, $headerLine->number + 1) as $line) {
             $blocks->observe($line);
 
-            if (null !== $match = StatementMatcher::for($line)->matchRule(self::rule(self::BLOCK, '/^(loop|alt|opt|par)\s+(.+)$/'))) {
-                if (null !== $blocks->current()) {
-                    throw ParseErrors::syntax($line, 'Nested sequence blocks are not supported', ParserDiagnosticCode::NestedBlock);
-                }
+            if (null !== $match = StatementMatcher::for($line)->matchRule(self::rule(self::BLOCK, '/^(loop|alt|opt|par|critical|break|rect)\s+(.+)$/'))) {
                 $label = ParserValues::nonEmptyLabel($line, $match->get(2), 'Sequence block');
+                if (SequenceBlockKind::Rect->value === $match->get(1) && 1 !== preg_match(SequenceBlock::COLOR_PATTERN, $label)) {
+                    throw ParseErrors::syntax($line, 'Sequence rect expects a colour such as rgb(191, 223, 255)');
+                }
                 $frame = $blocks->begin($match->get(1), 'block'.(++$blockIndex), $label, $line, $builder->messageCount());
+                $builder->boundary();
                 $branchStarts[$frame->id] = [$builder->messageCount()];
                 $branchLabels[$frame->id] = [$label];
                 $branchLines[$frame->id] = [$line];
                 continue;
             }
 
-            if (null !== $match = StatementMatcher::for($line)->matchRule(self::rule(self::BRANCH, '/^(else|and)\s+(.+)$/'))) {
+            if (null !== $match = StatementMatcher::for($line)->matchRule(self::rule(self::BRANCH, '/^(else|and|option)\s+(.+)$/'))) {
                 $frame = $this->branchFrame($blocks, $line, $match->get(1));
                 $label = ParserValues::nonEmptyLabel($line, $match->get(2), 'Sequence branch');
                 $this->assertCurrentBranchHasMessages($frame->id, $branchStarts, $builder->messageCount(), $frame->startLine);
                 $branchStarts[$frame->id][] = $builder->messageCount();
                 $branchLabels[$frame->id][] = $label;
                 $branchLines[$frame->id][] = $line;
+                $builder->boundary();
                 continue;
             }
 
@@ -133,9 +140,30 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
             return;
         }
 
-        if (null !== $match = $matcher->matchRule(self::rule(self::PARTICIPANT, '/^participant\s+('.$id.')(?:\s+as\s+(.+))?$/'))) {
-            $label = ParserValues::optionalNonEmptyLabel($line, $match->optional(2), 'Participant');
-            $builder->participant($match->get(1), $label);
+        if (null !== $match = $matcher->matchRule(self::rule(self::PARTICIPANT, '/^(participant|actor)\s+('.$id.')(?:\s+as\s+(.+))?$/'))) {
+            $label = ParserValues::optionalNonEmptyLabel($line, $match->optional(3), 'Participant');
+            'actor' === $match->get(1) ? $builder->actor($match->get(2), $label) : $builder->participant($match->get(2), $label);
+
+            return;
+        }
+
+        if ('autonumber' === $line->content) {
+            $builder->autonumber();
+
+            return;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::NOTE, '/^[Nn]ote\s+(right of|left of|over)\s+('.$id.')(?:\s*,\s*('.$id.'))?\s*:\s*(.*)$/'))) {
+            $text = ParserValues::nonEmptyLabel($line, $match->get(4), 'Sequence note');
+            $through = $match->optional(3);
+            if ('' !== $through && 'over' !== $match->get(1)) {
+                throw ParseErrors::syntax($line, 'A sequence note beside a lifeline names one participant');
+            }
+            match (NotePlacement::from($match->get(1))) {
+                NotePlacement::Over => $builder->noteOver($match->get(2), $text, '' !== $through ? $through : null),
+                NotePlacement::LeftOf => $builder->noteLeftOf($match->get(2), $text),
+                NotePlacement::RightOf => $builder->noteRightOf($match->get(2), $text),
+            };
 
             return;
         }
@@ -152,9 +180,16 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
             return;
         }
 
-        if (null !== $match = $matcher->matchRule(self::rule(self::MESSAGE, '/^('.$id.')\s*(-->>|->>)\s*('.$id.')\s*:\s*(.*)$/'))) {
-            $label = ParserValues::nonEmptyLabel($line, $match->get(4), 'Sequence message');
-            $builder->message($match->get(1), $match->get(3), $label, MessageArrow::from($match->get(2)));
+        if (null !== $match = $matcher->matchRule(self::rule(self::MESSAGE, '/^('.$id.')\s*(-->>|->>|--x|-x|--\)|-\)|-->|->)\s*([+-]?)\s*('.$id.')\s*:\s*(.*)$/'))) {
+            $label = ParserValues::nonEmptyLabel($line, $match->get(5), 'Sequence message');
+            $builder->message($match->get(1), $match->get(4), $label, MessageArrow::from($match->get(2)));
+
+            // `+` opens an activation on the receiver, `-` closes the sender's.
+            match ($match->get(3)) {
+                '+' => $builder->activate($match->get(4)),
+                '-' => $builder->deactivate($match->get(1)),
+                default => null,
+            };
 
             return;
         }
@@ -167,6 +202,7 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
         $expected = match ($branch) {
             'else' => SequenceBlockKind::Alt->value,
             'and' => SequenceBlockKind::Par->value,
+            'option' => SequenceBlockKind::Critical->value,
             default => throw ParseErrors::syntax($line, \sprintf('Unsupported sequence branch "%s"', $branch), ParserDiagnosticCode::UnsupportedBranch),
         };
 

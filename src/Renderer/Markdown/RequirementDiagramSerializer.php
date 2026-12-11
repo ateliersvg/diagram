@@ -36,7 +36,9 @@ final class RequirementDiagramSerializer
         foreach ($node->fields as $name => $value) {
             $this->assertSerializableFieldName($name);
             $this->assertSerializableText($value, \sprintf('field "%s" of node "%s"', $name, $node->id));
-            $lines[] = '        '.$name.': '.$value;
+            // Mermaid reads a bare value as a single word or sentence, so
+            // anything richer is written as a quoted string.
+            $lines[] = '        '.$name.': '.(1 === preg_match('/^[A-Za-z0-9_. ]+$/', $value) ? $value : '"'.$value.'"');
         }
 
         $lines[] = '    }';
@@ -64,6 +66,6 @@ final class RequirementDiagramSerializer
 
     private function assertSerializableText(string $text, string $what): void
     {
-        MermaidSerializable::text($text, 'requirement diagram', $what, '/[\r\n]/', 'contains unsupported control characters');
+        MermaidSerializable::text($text, 'requirement diagram', $what, '/[\r\n"]/', 'contains a line break or a double quote');
     }
 }

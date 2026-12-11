@@ -35,10 +35,16 @@ final class TimelineDiagramBuilder
         return $this;
     }
 
+    /**
+     * Adds an event to the current section. Before any section() call the
+     * event joins an unnamed section, the form of a timeline without lanes.
+     *
+     * @param string $date the time period, free text: `2026-01`, `Q3`, `Bronze Age`
+     */
     public function event(string $label, string $date): self
     {
         if ([] === $this->sections) {
-            throw new InvalidArgumentException('Timeline event must belong to a section.');
+            $this->sections[] = ['title' => '', 'events' => []];
         }
 
         $index = \count($this->sections) - 1;
@@ -77,7 +83,7 @@ final class TimelineDiagramBuilder
     private function nonEmptyEvents(string $sectionTitle, array $events): array
     {
         if ([] === $events) {
-            throw new InvalidArgumentException(\sprintf('Timeline section "%s" must contain at least one event.', $sectionTitle));
+            throw new InvalidArgumentException('' === $sectionTitle ? 'Timeline must contain at least one event.' : \sprintf('Timeline section "%s" must contain at least one event.', $sectionTitle));
         }
 
         return $events;

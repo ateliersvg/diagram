@@ -21,29 +21,34 @@ final class MindmapDiagramBuilder
      */
     private array $children = [];
 
+    /**
+     * @var array<string, MindmapShape>
+     */
+    private array $shapes = [];
+
     private int $autoIdSequence = 0;
 
-    public function root(string $label, ?string $id = null): self
+    public function root(string $label, ?string $id = null, MindmapShape $shape = MindmapShape::Default): self
     {
         if (null !== $this->rootId) {
             throw new InvalidArgumentException('Mindmap diagram must contain exactly one root.');
         }
 
         $id ??= $this->nextId();
-        $this->addNode($id, $label);
+        $this->addNode($id, $label, $shape);
         $this->rootId = $id;
 
         return $this;
     }
 
-    public function child(string $parentId, string $label, ?string $id = null): self
+    public function child(string $parentId, string $label, ?string $id = null, MindmapShape $shape = MindmapShape::Default): self
     {
         if (!isset($this->labels[$parentId])) {
             throw new InvalidArgumentException(\sprintf('Mindmap child references unknown parent "%s".', $parentId));
         }
 
         $id ??= $this->nextId();
-        $this->addNode($id, $label);
+        $this->addNode($id, $label, $shape);
         $this->children[$parentId][] = $id;
 
         return $this;
@@ -66,7 +71,7 @@ final class MindmapDiagramBuilder
         return new MindmapDiagram($this->buildNode($this->rootId));
     }
 
-    private function addNode(string $id, string $label): void
+    private function addNode(string $id, string $label, MindmapShape $shape): void
     {
         $id = trim($id);
         $label = trim($label);
@@ -82,6 +87,7 @@ final class MindmapDiagramBuilder
         }
 
         $this->labels[$id] = $label;
+        $this->shapes[$id] = $shape;
         $this->children[$id] = [];
     }
 
@@ -91,6 +97,7 @@ final class MindmapDiagramBuilder
             $id,
             $this->labels[$id],
             array_map(fn (string $childId): MindmapNode => $this->buildNode($childId), $this->children[$id]),
+            $this->shapes[$id],
         );
     }
 

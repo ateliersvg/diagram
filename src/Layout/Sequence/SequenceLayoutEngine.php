@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Layout\Sequence;
 
+use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\TitleArtist;
+use Atelier\Diagram\Model\ArrowHead;
 use Atelier\Diagram\Model\LineStyle;
+use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\PathNode;
@@ -16,8 +19,10 @@ use Atelier\Diagram\Scene\Style\ShapeStyle;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
-use Atelier\Diagram\Sequence\MessageArrow;
+use Atelier\Diagram\Sequence\NotePlacement;
 use Atelier\Diagram\Sequence\Participant;
+use Atelier\Diagram\Sequence\SequenceBlock;
+use Atelier\Diagram\Sequence\SequenceBlockKind;
 use Atelier\Diagram\Sequence\SequenceDiagram;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Alignment;
@@ -47,10 +52,13 @@ final class SequenceLayoutEngine
 {
     private readonly TitleArtist $titles;
 
+    private readonly ArrowHeadFactory $arrowHeads;
+
     public function __construct(
         private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
     ) {
         $this->titles = new TitleArtist($this->measurer);
+        $this->arrowHeads = new ArrowHeadFactory();
     }
 
     public function layout(SequenceDiagram $diagram, Theme $theme): Scene
@@ -79,32 +87,112 @@ final class SequenceLayoutEngine
         // message in their range. Without that reserve, labels such as
         // "loop status polling" and "Show status" are painted on top of one
         // another even though their individual text metrics are correct.
+        // Nested fragments stack: each one opens below the fragments that
+        // contain it and closes above them.
         $messageRowHeaderReserves = array_fill(0, $rowCount, 0.0);
+        $messageRowFooterReserves = array_fill(0, $rowCount, 0.0);
+        $branchReserves = array_fill(0, $rowCount, 0.0);
+        /** @var array<int, array{depth: int, top: float, bottom: float}> $blockSlots */
+        $blockSlots = [];
         foreach ($diagram->blocks as $block) {
-            $messageRowHeaderReserves[$block->firstMessageIndex] = max(
-                $messageRowHeaderReserves[$block->firstMessageIndex] ?? 0.0,
-                2.75 * $su,
-            );
             foreach ($block->branches as $branch) {
-                if ($branch->firstMessageIndex === $block->firstMessageIndex) {
-                    continue;
+                if ($branch->firstMessageIndex !== $block->firstMessageIndex) {
+                    $branchReserves[$branch->firstMessageIndex] = 2.5 * $su;
                 }
-                $messageRowHeaderReserves[$branch->firstMessageIndex] = max(
-                    $messageRowHeaderReserves[$branch->firstMessageIndex] ?? 0.0,
-                    2.5 * $su,
-                );
             }
         }
-        foreach ($messageRowHeights as $index => $rowHeight) {
-            $messageRowHeights[$index] = $rowHeight + ($messageRowHeaderReserves[$index] ?? 0.0);
+        foreach ($diagram->blocks as $order => $block) {
+            $slot = ['depth' => 0, 'top' => 0.0, 'bottom' => 0.0];
+            foreach ($diagram->blocks as $otherOrder => $other) {
+                $contains = $otherOrder !== $order
+                    && $other->firstMessageIndex <= $block->firstMessageIndex
+                    && $other->lastMessageIndex >= $block->lastMessageIndex
+                    && ($otherOrder > $order || $other->firstMessageIndex !== $block->firstMessageIndex || $other->lastMessageIndex !== $block->lastMessageIndex);
+                if (!$contains) {
+                    continue;
+                }
+                ++$slot['depth'];
+                if ($other->firstMessageIndex === $block->firstMessageIndex) {
+                    $slot['top'] += $this->blockHeaderHeight($other, $su);
+                }
+                if ($other->lastMessageIndex === $block->lastMessageIndex) {
+                    $slot['bottom'] += 0.9 * $su;
+                }
+            }
+            $blockSlots[$order] = $slot;
+            $first = $block->firstMessageIndex;
+            $messageRowHeaderReserves[$first] = max($messageRowHeaderReserves[$first] ?? 0.0, $slot['top'] + $this->blockHeaderHeight($block, $su));
+            $messageRowFooterReserves[$block->lastMessageIndex] = max($messageRowFooterReserves[$block->lastMessageIndex] ?? 0.0, $slot['bottom'] + 2.2 * $su);
         }
-        $messageRowsHeight = [] === $messageRowHeights ? 4.4 * $su : array_sum($messageRowHeights);
+        foreach ($branchReserves as $index => $reserve) {
+            $messageRowHeaderReserves[$index] = ($messageRowHeaderReserves[$index] ?? 0.0) + $reserve;
+        }
+
+        // Notes sit below the message they follow and lengthen its row. A
+        // note written after fragment boundaries sits by the next message
+        // instead: above its row when only `end` lines come before it, so
+        // outside the frames they close, otherwise below the row's headers
+        // and separators, inside the fragment it opens.
+        $noteTextStyle = new TextStyle($theme->fontFamily, 0.82 * $fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
+        $endsAfter = [];
+        foreach ($diagram->blocks as $block) {
+            $endsAfter[$block->lastMessageIndex] = ($endsAfter[$block->lastMessageIndex] ?? 0) + 1;
+        }
+        /** @var array<int, array{w: float, h: float}> $noteBoxes */
+        $noteBoxes = [];
+        /** @var array<int, array{0: string, 1: int}> $noteSlots note index => slot (trail, pre, lead, post), row */
+        $noteSlots = [];
+        /** @var array<string, array<int, float>> $noteReserves slot => row => height */
+        $noteReserves = ['trail' => [], 'pre' => [], 'lead' => [], 'post' => []];
+        $lastRow = \count($diagram->messages) - 1;
+        foreach ($diagram->notes as $index => $note) {
+            $noteLayout = $this->wrappedTextLayout('sequence.note.'.$index, $note->text, 22.0 * $su, $noteTextStyle->fontSize, FontWeight::Normal, 1.2, $context);
+            $noteBoxes[$index] = ['w' => $noteLayout->contentWidth + 2.0 * $su, 'h' => $noteLayout->contentHeight + 1.4 * $su];
+            $row = $note->afterMessageIndex;
+            $slot = 'trail';
+            if ($note->boundaries > 0 && $row < $lastRow) {
+                $slot = $note->boundaries <= ($endsAfter[$row] ?? 0) ? 'pre' : 'lead';
+                ++$row;
+            } elseif ($note->boundaries > 0) {
+                // After the closing `end` lines of the last message.
+                $slot = 'post';
+            }
+            $noteSlots[$index] = [$slot, $row];
+            $noteReserves[$slot][$row] = ($noteReserves[$slot][$row] ?? 0.0) + $noteBoxes[$index]['h'] + $su;
+        }
+        $noteTrailers = $noteReserves['trail'];
+        $messageTopGap += $noteTrailers[-1] ?? 0.0;
+        $messageBottomGap += array_sum($noteReserves['post']);
+
+        $messageBandHeights = [];
+        for ($index = 0; $index < $rowCount; ++$index) {
+            $messageBandHeights[$index] = $messageRowHeights[$index] ?? 4.4 * $su;
+            $messageRowHeights[$index] = $messageBandHeights[$index]
+                + $messageRowHeaderReserves[$index]
+                + $messageRowFooterReserves[$index]
+                + ($noteTrailers[$index] ?? 0.0)
+                + ($noteReserves['pre'][$index] ?? 0.0)
+                + ($noteReserves['lead'][$index] ?? 0.0);
+        }
+        $messageRowsHeight = array_sum($messageRowHeights);
         $messageLabelReserve = $this->messageLabelReserve($diagram, $theme, $messageLabelWidth, $context);
+
+        // A note beside the first or the last lifeline needs room outside it.
+        $sideRoom = [0.0, 0.0];
+        $outer = [array_key_first($diagram->participants), array_key_last($diagram->participants)];
+        foreach ($diagram->notes as $index => $note) {
+            foreach ([[NotePlacement::LeftOf, 0], [NotePlacement::RightOf, 1]] as [$placement, $side]) {
+                if ($placement === $note->placement && $note->participants[0] === $diagram->participants[$outer[$side]]->id) {
+                    $sideRoom[$side] = max($sideRoom[$side], $noteBoxes[$index]['w'] + 1.5 * $su - $minTrackWidth / 2.0);
+                }
+            }
+        }
 
         $width = max(
             360.0,
-            $margin * 2.0 + $participantCount * $minTrackWidth + max(0, $participantCount - 1) * $gap,
+            $margin * 2.0 + $sideRoom[0] + $sideRoom[1] + $participantCount * $minTrackWidth + max(0, $participantCount - 1) * $gap,
             $margin * 2.0 + $messageLabelReserve,
+            $margin * 2.0 + ([] === $noteBoxes ? 0.0 : max(array_column($noteBoxes, 'w'))),
         );
         $height = $margin + $titleHeight + $headerHeight + $messageTopGap + $messageRowsHeight + $messageBottomGap + $margin;
 
@@ -118,7 +206,7 @@ final class SequenceLayoutEngine
 
         $layout = (new LayoutSolver(new LayoutContext(snapStep: 0.5)))->solve(
             $grid,
-            new Rect($margin, $contentTop, $width - $margin * 2.0, $headerHeight),
+            new Rect($margin + $sideRoom[0], $contentTop, $width - $margin * 2.0 - $sideRoom[0] - $sideRoom[1], $headerHeight),
         );
 
         /** @var list<NodeInterface> $nodes */
@@ -140,14 +228,30 @@ final class SequenceLayoutEngine
         $messageTopEdges = [];
         $messageBottomEdges = [];
         $messageCursor = $lifelineTop + $messageTopGap;
+        $noteTopEdges = ['trail' => [-1 => $lifelineTop + 3.0 * $su], 'pre' => [], 'lead' => [], 'post' => []];
         for ($index = 0; $index < $rowCount; ++$index) {
-            $rowHeight = $messageRowHeights[$index] ?? 4.4 * $su;
-            $headerReserve = $messageRowHeaderReserves[$index] ?? 0.0;
-            $messageTopEdges[$index] = $messageCursor;
-            $messageCenters[$index] = $messageCursor + $headerReserve + ($rowHeight - $headerReserve) / 2.0;
+            $rowHeight = $messageRowHeights[$index];
+            $headerReserve = $messageRowHeaderReserves[$index];
+            $noteTopEdges['pre'][$index] = $messageCursor;
+            $top = $messageCursor + ($noteReserves['pre'][$index] ?? 0.0);
+            $messageTopEdges[$index] = $top;
+            $noteTopEdges['lead'][$index] = $top + $headerReserve;
+            $band = $top + $headerReserve + ($noteReserves['lead'][$index] ?? 0.0);
+            $messageCenters[$index] = $band + $messageBandHeights[$index] / 2.0;
+            $noteTopEdges['trail'][$index] = $band + $messageBandHeights[$index];
             $messageBottomEdges[$index] = $messageCursor + $rowHeight;
             $messageCursor += $rowHeight;
         }
+        $noteTopEdges['post'][$lastRow] = $messageCursor + $su;
+
+        foreach ($diagram->blocks as $order => $block) {
+            if (SequenceBlockKind::Rect !== $block->kind) {
+                continue;
+            }
+            [$blockX, $blockTop, $blockWidth, $blockHeight] = $this->blockFrame($block, $blockSlots[$order], $messageTopEdges, $messageBottomEdges, $branchReserves, $margin, $width, $su);
+            $nodes[] = new RectNode($blockX, $blockTop, $blockWidth, $blockHeight, new ShapeStyle($block->label, opacity: 0.35), 6.0);
+        }
+
         foreach ($diagram->participants as $participant) {
             $frame = $layout->frameOf('participant.'.$participant->id);
             if (null === $frame) {
@@ -156,15 +260,31 @@ final class SequenceLayoutEngine
 
             $cx = $frame->x + $frame->width / 2.0;
             $laneCenters[$participant->id] = $cx;
-            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $headerStyle, 4.0);
-
             $metrics = $this->measurer->measureLine($participant->label, $fontSize);
-            $nodes[] = new TextNode(
-                $cx,
-                $frame->y + ($frame->height - $metrics->height) / 2.0 + $metrics->ascent,
-                $participant->label,
-                $textStyle,
-            );
+            if ($participant->actor) {
+                $figure = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
+                $top = $frame->y + $frame->height - $metrics->height - 5.0 * $su;
+                $nodes[] = new CircleNode($cx, $top + 0.8 * $su, 0.8 * $su, new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth));
+                $nodes[] = new PathNode(\sprintf(
+                    'M %1$s %2$s V %3$s M %4$s %5$s H %6$s M %4$s %7$s L %1$s %3$s L %6$s %7$s',
+                    PathData::number($cx),
+                    PathData::number($top + 1.6 * $su),
+                    PathData::number($top + 3.2 * $su),
+                    PathData::number($cx - 1.2 * $su),
+                    PathData::number($top + 2.2 * $su),
+                    PathData::number($cx + 1.2 * $su),
+                    PathData::number($top + 4.5 * $su),
+                ), $figure);
+                $nodes[] = new TextNode($cx, $frame->y + $frame->height - $metrics->height + $metrics->ascent, $participant->label, $textStyle);
+            } else {
+                $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $headerStyle, 4.0);
+                $nodes[] = new TextNode(
+                    $cx,
+                    $frame->y + ($frame->height - $metrics->height) / 2.0 + $metrics->ascent,
+                    $participant->label,
+                    $textStyle,
+                );
+            }
             $nodes[] = new LineNode($cx, $lifelineTop, $cx, $lifelineBottom, $lifelineStyle);
         }
 
@@ -172,13 +292,15 @@ final class SequenceLayoutEngine
         // and clash with any theme whose canvas is not light.
         $blockStyle = new ShapeStyle(null, $theme->mutedTextColor, $theme->strokeWidth, opacity: 0.85);
         $blockTextStyle = new TextStyle($theme->fontFamily, 0.82 * $fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor);
-        foreach ($diagram->blocks as $block) {
-            $top = $messageTopEdges[$block->firstMessageIndex] ?? $lifelineTop + $messageTopGap;
-            $bottom = ($messageBottomEdges[$block->lastMessageIndex] ?? $top + 4.4 * $su) + 1.2 * $su;
-            $nodes[] = new RectNode($margin + $su, $top, $width - 2.0 * ($margin + $su), $bottom - $top, $blockStyle, 6.0);
+        foreach ($diagram->blocks as $order => $block) {
+            if (SequenceBlockKind::Rect === $block->kind) {
+                continue;
+            }
+            [$blockX, $top, $blockWidth, $blockHeight] = $this->blockFrame($block, $blockSlots[$order], $messageTopEdges, $messageBottomEdges, $branchReserves, $margin, $width, $su);
+            $nodes[] = new RectNode($blockX, $top, $blockWidth, $blockHeight, $blockStyle, 6.0);
             $label = $block->kind->value.' '.$block->label;
             $metrics = $this->measurer->measureLine($label, $blockTextStyle->fontSize, FontWeight::Bold);
-            $nodes[] = new TextNode($margin + 2.0 * $su, $top + 0.6 * $su + $metrics->ascent, $label, $blockTextStyle);
+            $nodes[] = new TextNode($blockX + $su, $top + 0.6 * $su + $metrics->ascent, $label, $blockTextStyle);
 
             foreach ($block->branches as $branch) {
                 if ($branch->firstMessageIndex === $block->firstMessageIndex) {
@@ -186,22 +308,22 @@ final class SequenceLayoutEngine
                 }
                 $separatorY = ($messageTopEdges[$branch->firstMessageIndex] ?? $top) + 0.9 * $su;
                 $nodes[] = new LineNode(
-                    $margin + 1.5 * $su,
+                    $blockX + 0.5 * $su,
                     $separatorY,
-                    $width - $margin - 1.5 * $su,
+                    $blockX + $blockWidth - 0.5 * $su,
                     $separatorY,
                     new ShapeStyle(null, $theme->mutedTextColor, max(1.0, 0.75 * $theme->strokeWidth), LineStyle::Dashed),
                 );
                 $branchLabel = $branch->label;
                 $branchMetrics = $this->measurer->measureLine($branchLabel, $blockTextStyle->fontSize, FontWeight::Bold);
                 $nodes[] = new RectNode(
-                    $margin + 2.0 * $su - 0.4 * $su,
+                    $blockX + $su - 0.4 * $su,
                     $separatorY - $branchMetrics->height / 2.0,
                     $branchMetrics->width + 0.8 * $su,
                     $branchMetrics->height,
                     ShapeStyle::filled($theme->backgroundColor),
                 );
-                $nodes[] = new TextNode($margin + 2.0 * $su, $separatorY - $branchMetrics->height / 2.0 + $branchMetrics->ascent, $branchLabel, $blockTextStyle);
+                $nodes[] = new TextNode($blockX + $su, $separatorY - $branchMetrics->height / 2.0 + $branchMetrics->ascent, $branchLabel, $blockTextStyle);
             }
         }
 
@@ -222,9 +344,35 @@ final class SequenceLayoutEngine
             );
         }
 
+        $noteStyle = new ShapeStyle($theme->nodeFillColor, $theme->mutedTextColor, max(1.0, 0.75 * $theme->strokeWidth));
+        $noteCursors = $noteTopEdges;
+        foreach ($diagram->notes as $index => $note) {
+            $box = $noteBoxes[$index];
+            $lanes = array_map(static fn (string $id): float => $laneCenters[$id] ?? $margin, $note->participants);
+            $boxWidth = NotePlacement::Over === $note->placement && \count($lanes) > 1
+                ? max($box['w'], max($lanes) - min($lanes) + 4.0 * $su)
+                : $box['w'];
+            $x = match ($note->placement) {
+                NotePlacement::Over => (min($lanes) + max($lanes)) / 2.0 - $boxWidth / 2.0,
+                NotePlacement::LeftOf => $lanes[0] - 1.5 * $su - $boxWidth,
+                NotePlacement::RightOf => $lanes[0] + 1.5 * $su,
+            };
+            $x = max($margin, min($x, $width - $margin - $boxWidth));
+            [$slot, $row] = $noteSlots[$index];
+            $y = $noteCursors[$slot][$row];
+            $noteCursors[$slot][$row] = $y + $box['h'] + $su;
+
+            $nodes[] = new RectNode($x, $y, $boxWidth, $box['h'], $noteStyle, 2.0);
+            $rendered = $this->wrappedTextLayout('sequence.note.'.$index.'.rendered', $note->text, $boxWidth - 2.0 * $su, $noteTextStyle->fontSize, FontWeight::Normal, 1.2, $context, $x + $su, $y + 0.7 * $su);
+            foreach ($rendered->lines as $line) {
+                $nodes[] = new TextNode($x + $boxWidth / 2.0, $line->baseline, $line->text, $noteTextStyle);
+            }
+        }
+
+        $numberStyle = new TextStyle($theme->fontFamily, 0.7 * $fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->backgroundColor);
         foreach ($diagram->messages as $index => $message) {
             $y = $messageCenters[$index] ?? $lifelineTop + $messageTopGap;
-            $style = MessageArrow::Dashed === $message->arrow
+            $style = $message->arrow->isDashed()
                 ? new ShapeStyle(null, $theme->nodeStrokeColor, $theme->strokeWidth, LineStyle::Dashed)
                 : $messageStyle;
 
@@ -232,12 +380,24 @@ final class SequenceLayoutEngine
             $toX = $laneCenters[$message->to] ?? $width - $margin;
 
             if ($fromX === $toX) {
-                $nodes = [...$nodes, ...$this->selfMessage($fromX, $y, $su, $style, $theme)];
+                $nodes = [...$nodes, ...$this->selfMessage($fromX, $y, $su, $style, $theme, $message->arrow->head())];
                 $labelX = min($width - $margin, $fromX + 3.0 * $su);
             } else {
                 $nodes[] = new LineNode($fromX, $y, $toX, $y, $style);
-                $nodes[] = $this->arrowHead($toX, $y, $toX > $fromX ? 1.0 : -1.0, $theme);
+                $head = $this->messageHead($message->arrow->head(), $toX, $y, $toX > $fromX ? 1.0 : -1.0, $theme);
+                if (null !== $head) {
+                    $nodes[] = $head;
+                }
                 $labelX = ($fromX + $toX) / 2.0;
+            }
+
+            if ($diagram->autonumber) {
+                $number = (string) ($index + 1);
+                $numberMetrics = $this->measurer->measureLine($number, $numberStyle->fontSize, FontWeight::Bold);
+                // A self-message carries its number on the far side of its loop, clear of the label.
+                [$numberX, $numberY] = $fromX === $toX ? [$fromX + 4.0 * $su, $y + 0.8 * $su] : [$fromX, $y];
+                $nodes[] = new CircleNode($numberX, $numberY, 0.95 * $su, ShapeStyle::filled($theme->nodeStrokeColor));
+                $nodes[] = new TextNode($numberX, $numberY - $numberMetrics->height / 2.0 + $numberMetrics->ascent, $number, $numberStyle);
             }
 
             $nodes = [...$nodes, ...$this->messageLabelNodes($index, $message->label, $labelX, $y, $messageLabelWidth, $theme, $messageTextStyle, $context)];
@@ -252,11 +412,39 @@ final class SequenceLayoutEngine
     private function headerHeight(array $participants, Theme $theme): float
     {
         $height = 0.0;
+        $actors = false;
         foreach ($participants as $participant) {
             $height = max($height, $this->measurer->measureLine($participant->label, $theme->fontSize)->height);
+            $actors = $actors || $participant->actor;
         }
 
-        return $height + 3.0 * $theme->spacingUnit;
+        // An actor is a figure with its name underneath, taller than a box.
+        return $height + ($actors ? 5.0 : 3.0) * $theme->spacingUnit;
+    }
+
+    private function blockHeaderHeight(SequenceBlock $block, float $su): float
+    {
+        return (SequenceBlockKind::Rect === $block->kind ? 1.0 : 2.75) * $su;
+    }
+
+    /**
+     * @param array{depth: int, top: float, bottom: float} $slot
+     * @param array<int, float>                            $topEdges
+     * @param array<int, float>                            $bottomEdges
+     * @param array<int, float>                            $branchReserves
+     *
+     * @return array{0: float, 1: float, 2: float, 3: float} x, y, width, height
+     */
+    private function blockFrame(SequenceBlock $block, array $slot, array $topEdges, array $bottomEdges, array $branchReserves, float $margin, float $width, float $su): array
+    {
+        $inset = $margin + $su + 0.8 * $su * $slot['depth'];
+        $top = ($topEdges[$block->firstMessageIndex] ?? 0.0) + $slot['top'];
+        if ($slot['depth'] > 0) {
+            $top += $branchReserves[$block->firstMessageIndex] ?? 0.0;
+        }
+        $bottom = ($bottomEdges[$block->lastMessageIndex] ?? $top + 4.4 * $su) - $su - $slot['bottom'];
+
+        return [$inset, $top, $width - 2.0 * $inset, $bottom - $top];
     }
 
     /**
@@ -323,7 +511,7 @@ final class SequenceLayoutEngine
     /**
      * @return list<NodeInterface>
      */
-    private function selfMessage(float $x, float $y, float $su, ShapeStyle $style, Theme $theme): array
+    private function selfMessage(float $x, float $y, float $su, ShapeStyle $style, Theme $theme, ArrowHead $head): array
     {
         $loopWidth = 4.0 * $su;
         $loopHeight = 1.6 * $su;
@@ -336,10 +524,19 @@ final class SequenceLayoutEngine
             PathData::number($x),
         );
 
-        return [
+        return array_values(array_filter([
             new PathNode($path, $style),
-            $this->arrowHead($x, $y + $loopHeight, -1.0, $theme),
-        ];
+            $this->messageHead($head, $x, $y + $loopHeight, -1.0, $theme),
+        ]));
+    }
+
+    private function messageHead(ArrowHead $head, float $x, float $y, float $direction, Theme $theme): ?PathNode
+    {
+        if (ArrowHead::Arrow === $head) {
+            return $this->arrowHead($x, $y, $direction, $theme);
+        }
+
+        return $this->arrowHeads->node($head, $x, $y, $direction, 0.0, 1.15 * $theme->spacingUnit, 0.45 * $theme->spacingUnit, $theme->nodeStrokeColor, $theme->strokeWidth);
     }
 
     private function arrowHead(float $x, float $y, float $direction, Theme $theme): PathNode

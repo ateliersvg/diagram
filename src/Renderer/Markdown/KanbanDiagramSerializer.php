@@ -10,20 +10,24 @@ final class KanbanDiagramSerializer
 {
     public function serialize(KanbanDiagram $diagram): string
     {
-        $lines = ['kanban'];
-
-        if (null !== $diagram->title) {
-            $this->assertSerializableText($diagram->title->text, 'title');
-            $lines[] = '    title '.$diagram->title->text;
-        }
+        // Mermaid kanban has no title statement; the title travels in frontmatter.
+        $lines = [...MermaidSerializable::frontmatter($diagram->title, 'kanban'), 'kanban'];
 
         foreach ($diagram->columns as $column) {
             $this->assertSerializableText($column->label, 'column label');
-            $lines[] = \sprintf('    %s [%s]', $column->id, $column->label);
+            $lines[] = \sprintf('    %s[%s]', $column->id, $column->label);
 
             foreach ($column->cards as $card) {
                 $this->assertSerializableText($card->label, 'card label');
-                $lines[] = \sprintf('        %s [%s]', $card->id, $card->label);
+                $metadata = [];
+                foreach (['ticket' => $card->ticket, 'assigned' => $card->assigned, 'priority' => $card->priority] as $key => $value) {
+                    if (null === $value) {
+                        continue;
+                    }
+                    MermaidSerializable::text($value, 'kanban', 'card '.$key, "/[\r\n'}]/", 'contains unsupported characters');
+                    $metadata[] = \sprintf("%s: '%s'", $key, $value);
+                }
+                $lines[] = \sprintf('        %s[%s]', $card->id, $card->label).([] === $metadata ? '' : '@{ '.implode(', ', $metadata).' }');
             }
         }
 

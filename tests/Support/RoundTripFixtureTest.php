@@ -39,7 +39,7 @@ final class RoundTripFixtureTest extends TestCase
         yield 'flowchart' => ["flowchart TD\n    A[Cart]\n    B[Payment]\n    A -->|pay| B\n"];
         yield 'class' => ["classDiagram\n    class User\n    User : +email string\n"];
         yield 'er' => ["erDiagram\n    CUSTOMER {\n        string email\n    }\n    CUSTOMER ||--o{ ORDER : places\n"];
-        yield 'timeline' => ["timeline\n    section Discovery\n        Research complete : 2026-01\n"];
+        yield 'timeline' => ["timeline\n    section Discovery\n        2026-01 : Research complete\n"];
         yield 'journey' => ["journey\n    section Browse\n        Open product page: 5: Customer\n"];
         yield 'mindmap' => ["mindmap\n  root((Atelier))\n    Layout\n"];
         yield 'requirement' => ["requirementDiagram\n    requirement checkout {\n        id: REQ-1\n        text: Customer can checkout\n    }\n"];
@@ -48,8 +48,11 @@ final class RoundTripFixtureTest extends TestCase
         yield 'architecture' => ["architecture\n    component App [Frontend app]\n    component Api [Checkout API]\n    App -> Api : calls\n"];
         yield 'c4' => ["C4Container\n    Person(buyer, \"Buyer\")\n    Container(api, \"API\", \"PHP\")\n    Rel(buyer, api, \"uses\")\n"];
         yield 'flowchart shapes and links' => ["---\ntitle: Order flow\n---\ngraph RL;\n    A([Start]) --> B{In stock?} -->|yes| C[[Charge]]\n    B -. no .-> D[(Backlog)] & E((Stop))\n    C ==> F{{Ship}}\n    F --x A\n    subgraph pay [Payment]\n        C\n    end\n"];
+        yield 'sequence fragments' => ["sequenceDiagram\n    autonumber\n    actor U as User\n    participant A\n    Note over U,A: Start\n    U->>+A: Pay\n    rect rgb(191, 223, 255)\n    loop Retry\n    alt Saved\n    A-->>U: ok\n    else Conflict\n    A--xU: no\n    end\n    end\n    end\n    critical Commit\n    A-)U: done\n    option Timeout\n    A->U: late\n    end\n    Note right of A: Logged\n    deactivate A\n"];
         yield 'state composites' => ["stateDiagram-v2\n    direction RL\n    [*] --> Idle\n    state \"Checking out\" as Checkout {\n        direction TB\n        [*] --> Cart\n        Cart --> [*]\n    }\n    Idle --> Checkout\n    state ready <<choice>>\n    Checkout --> ready\n    ready --> Idle : declined\n    note right of Idle: Waits\n"];
         yield 'class relations' => ["classDiagram\n    class Shape {\n        <<interface>>\n        +area() float\n    }\n    Shape <|.. Circle\n    Order \"1\" *-- \"1..*\" OrderLine : contains\n    Canvas o-- Shape\n    Canvas ..> Renderer\n"];
         yield 'er keys and tokens' => ["erDiagram\n    ORDER {\n        int id PK\n        int customer_id FK \"the buyer\"\n    }\n    CUSTOMER ||--o{ ORDER : places\n    ORDER }|..|{ LINE-ITEM : \"is made of\"\n"];
+        yield 'timeline without sections' => ["timeline\n    title History\n    2002 : LinkedIn\n    2004 : Facebook : Google\n         : Flickr\n"];
+        yield 'kanban metadata' => ["kanban\n  Todo\n    [Create Documentation]\n    id3[Update Database Function]@{ ticket: MC-2037, assigned: 'knsv', priority: 'High' }\n"];
     }
 }

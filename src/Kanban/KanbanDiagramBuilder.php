@@ -51,7 +51,12 @@ final class KanbanDiagramBuilder
         return $this;
     }
 
-    public function card(string $columnId, string $id, string $label): self
+    /**
+     * @param string|null $ticket   reference shown in place of the id, e.g. `MC-2037`
+     * @param string|null $assigned who works on the card
+     * @param string|null $priority free text; Mermaid knows `Very High`, `High`, `Low` and `Very Low`
+     */
+    public function card(string $columnId, string $id, string $label, ?string $ticket = null, ?string $assigned = null, ?string $priority = null): self
     {
         if (!isset($this->columnIndexes[$columnId])) {
             throw new InvalidArgumentException(\sprintf('Kanban card references unknown column "%s".', $columnId));
@@ -60,7 +65,7 @@ final class KanbanDiagramBuilder
             throw new InvalidArgumentException(\sprintf('Duplicate kanban card id "%s".', $id));
         }
 
-        $card = new KanbanCard($id, $label);
+        $card = new KanbanCard($id, $label, $ticket, $assigned, $priority);
         $columnIndex = $this->columnIndexes[$columnId];
         $this->columns[$columnIndex]['cards'][] = $card;
         $this->cardIds[$id] = true;

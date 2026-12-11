@@ -11,11 +11,19 @@ final readonly class KanbanCard
     public function __construct(
         public string $id,
         public string $label,
+        public ?string $ticket = null,
+        public ?string $assigned = null,
+        public ?string $priority = null,
     ) {
         self::assertIdentifier($id, 'Kanban card id');
 
         if ('' === trim($label)) {
             throw new InvalidArgumentException('Kanban card label must be non-empty.');
+        }
+        foreach (['ticket' => $ticket, 'assigned' => $assigned, 'priority' => $priority] as $field => $value) {
+            if (null !== $value && '' === trim($value)) {
+                throw new InvalidArgumentException(\sprintf('Kanban card %s must be non-empty when provided.', $field));
+            }
         }
     }
 

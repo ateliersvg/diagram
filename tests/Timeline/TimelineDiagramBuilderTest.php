@@ -36,12 +36,13 @@ final class TimelineDiagramBuilderTest extends TestCase
         $this->assertSame('2026-04', $diagram->sections[1]->events[0]->date);
     }
 
-    public function testEventMustBelongToSection(): void
+    public function testEventBeforeAnySectionJoinsAnUnnamedSection(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Timeline event must belong to a section');
+        $diagram = (new TimelineDiagramBuilder())->event('Research complete', '2026-01')->build();
 
-        (new TimelineDiagramBuilder())->event('Research complete', '2026-01');
+        $this->assertCount(1, $diagram->sections);
+        $this->assertSame('', $diagram->sections[0]->title);
+        $this->assertSame('Research complete', $diagram->sections[0]->events[0]->label);
     }
 
     public function testSectionMustContainEvent(): void

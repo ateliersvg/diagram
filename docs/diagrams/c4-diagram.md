@@ -77,7 +77,7 @@ Diagram::of($diagram)->saveSvg('out.svg');
 : Set the view level (`C4Context` / `C4Container` / `C4Component`). `view(C4View)` is the underlying setter; the default is context.
 
 `title()`
-: Sets a title. It is dropped during serialization because the grammar has no place for it.
+: Sets a title, written to Mermaid as a `title` statement.
 
   | Argument | Type | Description |
   |---|---|---|

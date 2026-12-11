@@ -15,11 +15,11 @@ final readonly class TimelineSection
         public string $title,
         public array $events,
     ) {
-        if ('' === trim($title)) {
+        if ('' !== $title && '' === trim($title)) {
             throw new InvalidArgumentException('Timeline section title must be non-empty.');
         }
         if ([] === $events) {
-            throw new InvalidArgumentException(\sprintf('Timeline section "%s" must contain at least one event.', $title));
+            throw new InvalidArgumentException('' === $title ? 'Timeline must contain at least one event.' : \sprintf('Timeline section "%s" must contain at least one event.', $title));
         }
     }
 }

@@ -21,7 +21,7 @@ A mindmap is one rooted tree: a central idea, its branches, and the child nodes 
 
 ## Overview
 
-The model lives in `Atelier\Diagram\Mindmap\`: `MindmapDiagram` (wraps a single `root` node) and `MindmapNode` (`id`, `label`, and a list of child `MindmapNode`s). Both are immutable value objects. There is exactly one root, and every node reaches the root through its parents.
+The model lives in `Atelier\Diagram\Mindmap\`: `MindmapDiagram` (wraps a single `root` node) and `MindmapNode` (`id`, `label`, a list of child `MindmapNode`s, and a `MindmapShape`). Both are immutable value objects. There is exactly one root, and every node reaches the root through its parents.
 
 Reach for it to decompose one idea into a hierarchy: a package surface, a product's capabilities, parser coverage, a roadmap. Use a [flowchart](flowchart.md) instead when you need edges between arbitrary nodes rather than a strict parent-child tree.
 
@@ -32,15 +32,15 @@ Mindmaps round-trip through a `mindmap` subset:
 ```mermaid
 mindmap
   root((Atelier))
-    Layout
+    layout[Layout]
       Grid
       Stack
-    Diagram
-      Sequence
+    diagram(Diagram)
+      seq{{Sequence}}
       Timeline
 ```
 
-Indentation is semantic: spaces only (tabs are rejected), exactly two spaces per level, and exactly one root. `root((Text))` is accepted only on the root; every other node is a plain label. Full grammar: [Mermaid support](../mermaid.md#mindmap-subset).
+Indentation is semantic and relative, as in Mermaid: a node hangs under the closest node above it that sits further left, whatever the number of spaces (tabs are rejected), and there is exactly one root. A node is a plain label or an id followed by a shape: `id[Square]`, `id(Rounded)`, `id((Circle))` or `id{{Hexagon}}`, the label in double quotes when it holds brackets (`id["Mermaid (in, out)"]`). The bang and cloud shapes, icons and classes are rejected in strict mode; [lenient mode](../mermaid.md#lenient-mode) drops icons and classes. Full grammar: [Mermaid support](../mermaid.md#mindmap-subset).
 
 ## Builder API
 
@@ -69,6 +69,7 @@ Diagram::of($diagram)->saveSvg('mindmap.svg');
   |---|---|---|
   | `$label` | `string` | Root label. |
   | `$id` | `?string` | Root identifier; generated when omitted. |
+  | `$shape` | `MindmapShape` | `Default`, `Square`, `Rounded`, `Circle` or `Hexagon`. |
 
 `child()`
 : Adds a node under an existing parent. Declaration order is the stacking order; invalid parents, labels, or duplicate ids throw.
@@ -78,6 +79,7 @@ Diagram::of($diagram)->saveSvg('mindmap.svg');
   | `$parentId` | `string` | Existing parent identifier. |
   | `$label` | `string` | Child label. |
   | `$id` | `?string` | Child identifier; generated when omitted. |
+  | `$shape` | `MindmapShape` | `Default`, `Square`, `Rounded`, `Circle` or `Hexagon`. |
 
 `build()`
 : Assembles the immutable `MindmapDiagram`. A missing root throws.
@@ -94,7 +96,7 @@ This type has no direction or title knob: the tree always lays out left to right
 
 There is no direction or title knob: the tree always lays out left-to-right and the layout is deterministic (source order fixes child stacking, so the same model always yields the same SVG). Sizing follows `Theme`: `spacingUnit` drives the column gap, row gap, padding, node height, and corner radius; `fontSize` sizes labels (the root at 1.12x); `strokeWidth` sets box and connector stroke. Node width fits the measured label with a floor of `10 * spacingUnit`. The canvas is at least 420 x 260.
 
-`Layout\Mindmap\MindmapLayoutEngine` assigns each depth a column, stacks children within their parent's subtree height, and draws cubic-curve connectors from each parent's right edge to each child's left edge. Nodes are rounded-rectangle pills, not circles; the root renders larger and bold.
+`Layout\Mindmap\MindmapLayoutEngine` assigns each depth a column, stacks children within their parent's subtree height, and draws cubic-curve connectors from each parent's right edge to each child's left edge. A node takes the outline of its shape, a rounded rectangle by default; the root renders larger and bold.
 
 ## Themes
 
@@ -115,7 +117,7 @@ $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
 ```
 
-The parser uses strict indentation: spaces only, exactly two per level, one root, no skipped levels. Icons, classes, Markdown labels, arbitrary shapes, and multiple roots are rejected, never skipped. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#mindmap-subset).
+Indentation is relative and uses spaces only, with one root. The bang and cloud shapes, icons, classes, Markdown labels and multiple roots are rejected, never skipped; lenient mode drops icons and classes. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#mindmap-subset).
 
 ## Debug
 

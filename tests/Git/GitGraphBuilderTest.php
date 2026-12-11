@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Tests\Git;
 use Atelier\Diagram\Exception\InvalidDiagramException;
 use Atelier\Diagram\Git\Branch;
 use Atelier\Diagram\Git\Commit;
+use Atelier\Diagram\Git\CommitType;
 use Atelier\Diagram\Git\GitGraph;
 use Atelier\Diagram\Git\GitGraphBuilder;
 use Atelier\Diagram\Model\Direction;
@@ -17,6 +18,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(GitGraph::class)]
 #[CoversClass(Branch::class)]
 #[CoversClass(Commit::class)]
+#[CoversClass(CommitType::class)]
 final class GitGraphBuilderTest extends TestCase
 {
     public function testBuildsBranchesCommitsAndMergeWithTwoParents(): void
@@ -153,5 +155,74 @@ final class GitGraphBuilderTest extends TestCase
             ->commit()
             ->checkout('main')
             ->merge('feature');
+    }
+
+    public function testCommitsCarryAType(): void
+    {
+        $graph = (new GitGraphBuilder())
+            ->commit('c1')
+            ->commit('c2', type: CommitType::Reverse)
+            ->commit('c3', 'v1', CommitType::Highlight)
+            ->build();
+
+        $this->assertSame([CommitType::Normal, CommitType::Reverse, CommitType::Highlight], array_map(static fn (Commit $commit): CommitType => $commit->type, $graph->commits));
+    }
+
+    public function testMergeCommitTakesAnIdATagAndAType(): void
+    {
+        $graph = (new GitGraphBuilder())
+            ->commit('c1')
+            ->branch('feature')
+            ->commit('c2')
+            ->checkout('main')
+            ->merge('feature', 'release', 'v1.0', CommitType::Highlight)
+            ->build();
+
+        $merge = $graph->commits[2];
+        $this->assertTrue($merge->isMerge());
+        $this->assertSame('release', $merge->id);
+        $this->assertSame('v1.0', $merge->tag);
+        $this->assertSame('v1.0', $merge->badge());
+        $this->assertSame(CommitType::Highlight, $merge->type);
+    }
+
+    public function testCherryPickCopiesACommitOfAnotherBranch(): void
+    {
+        $graph = (new GitGraphBuilder())
+            ->commit('c1')
+            ->branch('feature')
+            ->commit('fix')
+            ->checkout('main')
+            ->cherryPick('fix')
+            ->build();
+
+        $pick = $graph->commits[2];
+        $this->assertSame('main', $pick->branch);
+        $this->assertSame('fix', $pick->cherryPickOf);
+        $this->assertSame(['c1'], $pick->parents);
+        $this->assertFalse($pick->isMerge());
+        $this->assertSame('cherry-pick: fix', $pick->badge());
+    }
+
+    public function testCherryPickRejectsWhatItCannotCopy(): void
+    {
+        $builder = (new GitGraphBuilder())->commit('c1')->branch('feature')->commit('fix')->checkout('main')->merge('feature', 'merged');
+
+        foreach (['ghost' => 'unknown commit "ghost"', 'merged' => 'merge commit "merged"', 'c1' => 'it already sits on branch "main"'] as $id => $message) {
+            try {
+                $builder->cherryPick($id);
+                $this->fail('Expected an InvalidDiagramException.');
+            } catch (InvalidDiagramException $exception) {
+                $this->assertStringContainsString($message, $exception->getMessage());
+            }
+        }
+    }
+
+    public function testMergeRejectsAnIdAlreadyTaken(): void
+    {
+        $this->expectException(InvalidDiagramException::class);
+        $this->expectExceptionMessage('Commit id "c1" is already used by another commit.');
+
+        (new GitGraphBuilder())->commit('c1')->branch('feature')->commit('c2')->checkout('main')->merge('feature', 'c1');
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Layout\Git;
 
 use Atelier\Diagram\Exception\InvalidDiagramException;
+use Atelier\Diagram\Git\CommitType;
 use Atelier\Diagram\Git\GitGraph;
 use Atelier\Diagram\Layout\Support\LegendArtist;
 use Atelier\Diagram\Layout\Support\PathData;
@@ -87,13 +88,27 @@ final class GitLayoutEngine
 
         $hasTags = false;
         $badgeMaxWidth = 0.0;
+        $previousBadgeWidth = null;
         foreach ($graph->commits as $commit) {
-            if (null !== $commit->tag) {
+            $badgeWidth = null;
+            if (null !== $badge = $commit->badge()) {
                 $hasTags = true;
-                $badgeMaxWidth = max($badgeMaxWidth, $this->textMeasurer->measureLine($commit->tag, $smallFontSize)->width + 2.0 * $badgePadX);
+                $badgeWidth = $this->textMeasurer->measureLine($badge, $smallFontSize)->width + 2.0 * $badgePadX;
+                $badgeMaxWidth = max($badgeMaxWidth, $badgeWidth);
+                // Badges of neighbouring commits sit side by side above a
+                // horizontal axis: the commits move apart until both fit.
+                if ($ltr && null !== $previousBadgeWidth) {
+                    $commitSpacing = max($commitSpacing, ($previousBadgeWidth + $badgeWidth) / 2.0 + $unit);
+                }
             }
+            $previousBadgeWidth = $badgeWidth;
         }
         $badgeHeight = 1.4 * $smallFontSize + 2.0 * $badgePadY;
+        // Top to bottom, a badge sits left of its dot: the lane to its left
+        // keeps clear of the widest one.
+        if (!$ltr && $hasTags) {
+            $laneSpacing = max($laneSpacing, $badgeMaxWidth + 2.0 * $dotRadius + 1.5 * $unit);
+        }
 
         $titleBlock = $this->titles->blockHeight($graph->title, $theme);
 
@@ -171,9 +186,23 @@ final class GitLayoutEngine
             [$x, $y, $lane] = $positions[$commit->id];
             $color = $this->laneColor($theme, $lane);
 
-            $dots[] = new CircleNode($x, $y, $dotRadius, $commit->isMerge()
+            $dotStyle = $commit->isMerge()
                 ? new ShapeStyle(fill: $theme->backgroundColor, stroke: $color, strokeWidth: $edgeWidth)
-                : ShapeStyle::filled($color));
+                : ShapeStyle::filled($color);
+            // A highlighted commit is a square, a reverted one a crossed dot,
+            // and a cherry-pick a dot with a hollow core.
+            $dots[] = CommitType::Highlight === $commit->type
+                ? new RectNode($x - $dotRadius, $y - $dotRadius, 2.0 * $dotRadius, 2.0 * $dotRadius, $dotStyle, cornerRadius: 0.25 * $dotRadius)
+                : new CircleNode($x, $y, $dotRadius, $dotStyle);
+            if (CommitType::Reverse === $commit->type) {
+                $arm = 0.45 * $dotRadius;
+                $crossStyle = new ShapeStyle(stroke: $commit->isMerge() ? $color : $theme->backgroundColor, strokeWidth: $edgeWidth);
+                $dots[] = new LineNode($x - $arm, $y - $arm, $x + $arm, $y + $arm, $crossStyle);
+                $dots[] = new LineNode($x - $arm, $y + $arm, $x + $arm, $y - $arm, $crossStyle);
+            }
+            if (null !== $commit->cherryPickOf) {
+                $dots[] = new CircleNode($x, $y, 0.4 * $dotRadius, ShapeStyle::filled($theme->backgroundColor));
+            }
             $extend($x + $dotRadius, $y + $dotRadius);
 
             $idMetrics = $this->textMeasurer->measureLine($commit->id, $smallFontSize);
@@ -188,8 +217,8 @@ final class GitLayoutEngine
                 $extend($idStart + $idMetrics->width, $idBaseline + $idMetrics->height - $idMetrics->ascent);
             }
 
-            if (null !== $commit->tag) {
-                $tagMetrics = $this->textMeasurer->measureLine($commit->tag, $smallFontSize);
+            if (null !== $badge = $commit->badge()) {
+                $tagMetrics = $this->textMeasurer->measureLine($badge, $smallFontSize);
                 $badgeWidth = $tagMetrics->width + 2.0 * $badgePadX;
                 if ($ltr) {
                     $badgeX = $x - $badgeWidth / 2.0;
@@ -199,7 +228,7 @@ final class GitLayoutEngine
                     $badgeY = $y - $badgeHeight / 2.0;
                 }
                 $decorations[] = new RectNode($badgeX, $badgeY, $badgeWidth, $badgeHeight, new ShapeStyle(fill: $theme->nodeFillColor, stroke: $theme->nodeStrokeColor), cornerRadius: 0.375 * $unit);
-                $decorations[] = new TextNode($badgeX + $badgeWidth / 2.0, $badgeY + $badgePadY + $tagMetrics->ascent, $commit->tag, new TextStyle($theme->fontFamily, $smallFontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor));
+                $decorations[] = new TextNode($badgeX + $badgeWidth / 2.0, $badgeY + $badgePadY + $tagMetrics->ascent, $badge, new TextStyle($theme->fontFamily, $smallFontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor));
                 $extend($badgeX + $badgeWidth, $badgeY + $badgeHeight);
             }
         }

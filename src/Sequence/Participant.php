@@ -14,6 +14,7 @@ final readonly class Participant
     public function __construct(
         public string $id,
         public string $label,
+        public bool $actor = false,
     ) {
         if ('' === trim($id)) {
             throw new InvalidArgumentException('Sequence participant id must be non-empty.');

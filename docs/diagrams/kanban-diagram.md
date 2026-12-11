@@ -21,27 +21,29 @@ A kanban board is a set of ordered columns, each holding an ordered stack of car
 
 ## Overview
 
-The model lives in `Atelier\Diagram\Kanban\`: `KanbanDiagram`, `KanbanColumn` (`id`, `label`, ordered `cards`), and `KanbanCard` (`id`, `label`). All model classes are immutable.
+The model lives in `Atelier\Diagram\Kanban\`: `KanbanDiagram`, `KanbanColumn` (`id`, `label`, ordered `cards`), and `KanbanCard` (`id`, `label`, optional `ticket`, `assigned` and `priority`). All model classes are immutable.
 
 Reach for it to show work items moving across the stages of a workflow: a backlog split into todo, doing, and done, or a review pipeline. Layout preserves source order and never sorts, balances, or applies WIP limits. Use a [flowchart](flowchart.md) instead when you need to show transitions between stages rather than the items parked in each one.
 
 ## Format
 
-Kanban round-trips through a `kanban` subset. Indentation is strict: 4 spaces for the title and columns, 8 spaces for cards.
+Kanban round-trips through the Mermaid `kanban` grammar. Indentation carries the structure: a line indented deeper than the current column is one of its cards.
 
 ```mermaid
+---
+title: Delivery board
+---
 kanban
-    title Delivery board
-    todo [Todo]
-        REQ-1 [Write parser]
-        UI-2 [Review SVG output]
-    doing [Doing]
-        LAY-3 [Layout docs]
-    done [Done]
-        SCN-1 [Scene renderer]
+    todo[Todo]
+        REQ-1[Write parser]
+        UI-2[Review SVG output]@{ ticket: 'MC-2037', assigned: 'knsv', priority: 'High' }
+    doing[Doing]
+        LAY-3[Layout docs]
+    done[Done]
+        SCN-1[Scene renderer]
 ```
 
-Ids match `[A-Za-z_][A-Za-z0-9_-]*`, so issue-like ids such as `REQ-1` are accepted. Labels are the bracket text and cannot contain `]`. Tabs, other indentation widths, WIP limits, assignees, tags, and markdown labels are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#kanban-subset).
+An item is `id[Label]`, `[Label]` or bare text; an item without an id gets `column1`, `card1`, and so on. Ids match `[A-Za-z_][A-Za-z0-9_-]*`, so issue-like ids such as `REQ-1` are accepted. Labels are the bracket text and cannot contain `]`. A card may carry `@{ ticket: ..., assigned: ..., priority: ... }`. The title travels in a frontmatter block, since Mermaid kanban has no title statement; the `title Text` line and the `id [Label]` spelling of earlier versions still parse. Tabs in the indentation and any other metadata key are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#kanban-subset).
 
 ## Builder API
 
@@ -65,7 +67,7 @@ Diagram::of($diagram)->saveSvg('kanban.svg');
 ```
 
 `title()`
-: Sets a title. It is dropped during serialization because the Mermaid grammar has no place for it.
+: Sets a title, serialized as a frontmatter block in Mermaid output.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -87,6 +89,12 @@ Diagram::of($diagram)->saveSvg('kanban.svg');
   | `$columnId` | `string` | Existing column identifier. |
   | `$id` | `string` | Unique card identifier. |
   | `$label` | `string` | Card label. |
+  | `$ticket` | `?string` | Reference shown in place of the id, e.g. `MC-2037`. |
+  | `$assigned` | `?string` | Who works on the card. |
+  | `$priority` | `?string` | Free text; Mermaid knows `Very High`, `High`, `Low` and `Very Low`. |
+
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
 : Assembles the immutable `KanbanDiagram`. A diagram without columns throws.
@@ -95,7 +103,7 @@ Diagram::of($diagram)->saveSvg('kanban.svg');
 
 | Setting | Default | Effect |
 |---|---|---|
-| `title(string)` | none | heading above the board; builder-only, dropped on serialization |
+| `title(string)` | none | heading above the board, written to Mermaid as a frontmatter block |
 | `Theme::spacingUnit` | per preset | lane width, gaps, header height, card padding |
 | `Theme::fontSize` | per preset | card and header text size |
 
@@ -123,7 +131,7 @@ $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
 ```
 
-`toMermaid()` / `toMarkdown()` serialize a built model back; titles are dropped because the grammar has no place for them. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#kanban-subset).
+`toMermaid()` / `toMarkdown()` serialize a built model back in Mermaid's own spelling: `id[Label]` items, card metadata, and the title in frontmatter. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#kanban-subset).
 
 ## Debug
 
