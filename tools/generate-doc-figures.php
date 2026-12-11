@@ -17,7 +17,7 @@ require dirname(__DIR__).'/vendor/autoload.php';
 
 foreach ([
     'state-machine', 'venn-diagrams', 'git-history', 'sequence-workflow',
-    'flowchart-workflow', 'class-diagram', 'er-diagram', 'timeline', 'pie', 'journey',
+    'flowchart-workflow', 'class-diagram', 'er-diagram', 'timeline', 'pie', 'gantt', 'journey',
     'mindmap', 'requirement-diagram', 'kanban', 'block-diagram', 'architecture', 'c4',
 ] as $example) {
     require dirname(__DIR__).'/examples/'.$example.'.php';
@@ -80,6 +80,7 @@ $figures = [
     'venn-diagram' => $adaptiveSvg(Diagram::of(buildVenn3(null)), $base),
     'timeline-diagram' => $previewSvg(Diagram::of(buildTimelineDiagram()), $base),
     'pie-chart' => $previewSvg(Diagram::of(buildPieChart(null)), $base),
+    'gantt-chart' => $previewSvg(Diagram::of(buildGanttChart(null)), $base),
     'journey-diagram' => $previewSvg(Diagram::of(buildJourneyDiagram()), $base),
     'mindmap-diagram' => $previewSvg(Diagram::of(buildMindmap()), $base),
     'requirement-diagram' => $previewSvg(Diagram::of(buildRequirementDiagram()), $base),
@@ -95,6 +96,7 @@ $figures = [
     'sequence-diagram-theme' => Diagram::of(buildSequenceWorkflow())->toSvg(Theme::mono()),
     'timeline-diagram-theme' => Diagram::of(buildTimelineDiagram())->toSvg(Theme::blueprint()),
     'pie-chart-theme' => Diagram::of(buildPieChart())->toSvg(Theme::dark()),
+    'gantt-chart-theme' => Diagram::of(buildGanttChart())->toSvg(Theme::dark()),
     'journey-diagram-theme' => Diagram::of(buildJourneyDiagram())->toSvg(Theme::mono()),
     'mindmap-diagram-theme' => Diagram::of(buildMindmap())->toSvg(Theme::blueprint()),
     'requirement-diagram-theme' => Diagram::of(buildRequirementDiagram())->toSvg(Theme::mono()),

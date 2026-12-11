@@ -218,6 +218,16 @@ Pie slice "Dogs" must have a value of zero or more, got -1 [parser.semantic_erro
 2 | "Dogs" : -1
   | ^^^^^^^^^^^
 
+# gantt-unsupported-syntax
+Unsupported gantt chart syntax [parser.unsupported_syntax] at line 2
+2 | excludes weekends
+  | ^^^^^^^^^^^^^^^^^
+
+# gantt-unknown-task
+Gantt task "B" refers to unknown task "nowhere" [parser.semantic_error] at line 3
+3 | B : after nowhere, 1d
+  | ^^^^^^^^^^^^^^^^^^^^^
+
 # journey-unsupported-syntax
 Unsupported journey diagram syntax [parser.unsupported_syntax] at line 2
 2 | Open page: five: Customer

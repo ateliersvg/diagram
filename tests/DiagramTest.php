@@ -462,7 +462,7 @@ final class DiagramTest extends TestCase
 
     public function testTryFromMermaidReturnsFailureResultWithoutThrowing(): void
     {
-        $result = Diagram::tryFromMermaid("gantt\nA : 10");
+        $result = Diagram::tryFromMermaid("quadrantChart\nA : 10");
 
         $this->assertTrue($result->isFailure());
         $this->assertNull($result->getModel());

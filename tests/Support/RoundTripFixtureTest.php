@@ -53,6 +53,7 @@ final class RoundTripFixtureTest extends TestCase
         yield 'class relations' => ["classDiagram\n    class Shape {\n        <<interface>>\n        +area() float\n    }\n    Shape <|.. Circle\n    Order \"1\" *-- \"1..*\" OrderLine : contains\n    Canvas o-- Shape\n    Canvas ..> Renderer\n"];
         yield 'er keys and tokens' => ["erDiagram\n    ORDER {\n        int id PK\n        int customer_id FK \"the buyer\"\n    }\n    CUSTOMER ||--o{ ORDER : places\n    ORDER }|..|{ LINE-ITEM : \"is made of\"\n"];
         yield 'pie' => ["pie showData\n    title Pets adopted by volunteers\n    \"Dogs\" : 386\n    \"Cats\" : 85.5\n"];
+        yield 'gantt' => ["gantt\n    dateFormat YYYY-MM-DD HH:mm\n    axisFormat %H:%M\n    Setup : setup, 2026-01-05 09:00, 30m\n    section Talks\n    Keynote : crit, 1h\n    Panel : after setup, until task1\n"];
         yield 'timeline without sections' => ["timeline\n    title History\n    2002 : LinkedIn\n    2004 : Facebook : Google\n         : Flickr\n"];
         yield 'kanban metadata' => ["kanban\n  Todo\n    [Create Documentation]\n    id3[Update Database Function]@{ ticket: MC-2037, assigned: 'knsv', priority: 'High' }\n"];
         yield 'architecture-beta' => ["architecture-beta\n    group api(cloud)[API]\n    service db(database)[Database] in api\n    service gateway(internet)[Gateway]\n    gateway:R --> L:db\n"];

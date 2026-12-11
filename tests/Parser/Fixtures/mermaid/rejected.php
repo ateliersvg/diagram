@@ -47,6 +47,8 @@ return [
     'timeline-empty-section' => ['code' => 'parser.semantic_error', 'startLine' => 2, 'endLine' => 2, 'source' => 'section Discovery'],
     'pie-unsupported-syntax' => ['code' => 'parser.unsupported_syntax'],
     'pie-negative-value' => ['code' => 'parser.semantic_error', 'startLine' => 2, 'endLine' => 2, 'source' => '"Dogs" : -1'],
+    'gantt-unsupported-syntax' => ['code' => 'parser.unsupported_syntax'],
+    'gantt-unknown-task' => ['code' => 'parser.semantic_error', 'startLine' => 3, 'endLine' => 3, 'source' => 'B : after nowhere, 1d'],
     'journey-unsupported-syntax' => ['code' => 'parser.unsupported_syntax'],
     'journey-empty-diagram' => ['code' => 'parser.semantic_error', 'startLine' => 1, 'endLine' => 1, 'source' => 'journey'],
     'journey-task-without-section' => ['code' => 'parser.semantic_error', 'startLine' => 2, 'endLine' => 2, 'source' => 'Open product page: 5: Customer'],
