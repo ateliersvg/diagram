@@ -31,6 +31,8 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Block: the Mermaid `block-beta` grammar, read and written
 - `tools/mermaid`, a check that parses the canonical output and the docs with Mermaid itself; `composer mermaid`, and a `mermaid` CI job
 - `examples/mermaid-tour.php`, every new syntax parsed, drawn and written back
+- Flowchart styles: `classDef`, `class`, `:::name`, `style` and `linkStyle`, read, drawn and written back; `classDef()`, `addClass()`, `style()`, `edgeStyle()` and `defaultEdgeStyle()` on `FlowchartBuilder`
+- `Model\Style` and `Model\StyleSheet`, the Mermaid style properties a diagram can draw (`fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `color`, `font-weight`) and how they cascade
 
 ### Changed
 
@@ -57,6 +59,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - A choice, fork or join takes no label: giving one to such a state, or turning a labelled state into one, is rejected
 - Class and ER relations that meet the same side of a box are spread along it, so markers and multiplicities stay apart
 - `FlowchartBuilder::subgraph()` takes `$nodes`, a list or a closure, in place of `$nodeIds`: a call naming `nodeIds:` must be updated
+- A flowchart `classDef`, `class`, `style` or `linkStyle` is read in strict mode and kept in lenient mode; lenient mode drops only one that a strict parse rejects
 
 ### Fixed
 

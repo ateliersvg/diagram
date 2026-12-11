@@ -12,6 +12,7 @@ use Atelier\Diagram\Flow\FlowNode;
 use Atelier\Diagram\Flow\FlowSubgraph;
 use Atelier\Diagram\Model\ArrowHead;
 use Atelier\Diagram\Model\Direction;
+use Atelier\Diagram\Model\StyleSheet;
 
 /**
  * Serializes Flowchart to canonical Mermaid flowchart source.
@@ -49,7 +50,69 @@ final class FlowchartSerializer
             $lines[] = '    '.$this->edgeLine($edge);
         }
 
-        return implode("\n", $lines)."\n";
+        return implode("\n", [...$lines, ...$this->styleLines($flowchart->styles)])."\n";
+    }
+
+    /**
+     * `classDef`, then `class`, `style` by element and `linkStyle` by edge,
+     * after the structure. The class given last wins, so the `class` lines
+     * give each element its classes in its own order: first every first
+     * class, grouped by class, then every second one, and so on. Edges are
+     * written one a line in model order, so a `linkStyle` index counts them
+     * as the model does.
+     *
+     * @return list<string>
+     */
+    private function styleLines(StyleSheet $styles): array
+    {
+        $lines = [];
+        foreach ($styles->classDefs as $name => $style) {
+            $lines[] = '    classDef '.$this->className($name).' '.$style->toMermaid();
+        }
+
+        for ($rank = 0; [] !== $byClass = $this->classesOfRank($styles, $rank); ++$rank) {
+            foreach ($byClass as $name => $ids) {
+                $lines[] = '    class '.implode(',', $ids).' '.$this->className($name);
+            }
+        }
+
+        foreach ($styles->styles as $nodeId => $style) {
+            $lines[] = '    style '.$nodeId.' '.$style->toMermaid();
+        }
+        if (null !== $styles->defaultLinkStyle) {
+            $lines[] = '    linkStyle default '.$styles->defaultLinkStyle->toMermaid();
+        }
+        foreach ($styles->linkStyles as $index => $style) {
+            $lines[] = '    linkStyle '.$index.' '.$style->toMermaid();
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Ids by class, for the class each element was given in position $rank.
+     *
+     * @return array<string, non-empty-list<string>>
+     */
+    private function classesOfRank(StyleSheet $styles, int $rank): array
+    {
+        $byClass = [];
+        foreach ($styles->classes as $id => $names) {
+            if (isset($names[$rank])) {
+                $byClass[$names[$rank]][] = $id;
+            }
+        }
+
+        return $byClass;
+    }
+
+    private function className(string $name): string
+    {
+        if (1 === preg_match(Flowchart::MERMAID_KEYWORD, $name)) {
+            throw new InvalidArgumentException(\sprintf('Cannot render flowchart to Mermaid: class "%s" is a Mermaid keyword.', $name));
+        }
+
+        return $name;
     }
 
     /**
@@ -163,5 +226,8 @@ final class FlowchartSerializer
     private function assertSerializableId(string $id, string $what): void
     {
         MermaidSerializable::strictId($id, 'flowchart', $what);
+        if (1 === preg_match(Flowchart::MERMAID_KEYWORD, $id)) {
+            throw new InvalidArgumentException(\sprintf('Cannot render flowchart to Mermaid: %s "%s" is a Mermaid keyword.', $what, $id));
+        }
     }
 }

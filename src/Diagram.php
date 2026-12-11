@@ -219,11 +219,16 @@ final class Diagram
     {
         try {
             $preamble = Preamble::read($source, $limits, $strict);
-
-            return ParseResult::success(self::parsed($preamble, $source, $limits, $strict), $preamble->warnings);
         } catch (ParseException $exception) {
             return ParseResult::failure($exception);
         }
+        $result = (new MermaidParser(limits: $limits))->tryParse($source, strict: $strict);
+        $model = $result->getModel();
+        if (!$model instanceof DiagramModel) {
+            return $result;
+        }
+
+        return ParseResult::success(new self($model, $preamble->accessibleTitle, $preamble->accessibleDescription), $result->getWarnings());
     }
 
     /**

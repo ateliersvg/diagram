@@ -16,6 +16,7 @@ use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\RankRouter;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
+use Atelier\Diagram\Model\Style;
 use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
@@ -80,7 +81,7 @@ final class FlowchartLayoutEngine
         /** @var array<string, array{w: float, h: float}> $sizes */
         $sizes = [];
         foreach ($flowchart->nodes as $node) {
-            $sizes[$node->id] = $this->nodeSize($node, $theme);
+            $sizes[$node->id] = $this->nodeSize($node, $theme, self::weight($flowchart->styles->forElement($node->id)));
         }
 
         $ranked = $this->ranked($flowchart);
@@ -162,7 +163,16 @@ final class FlowchartLayoutEngine
         usort($subgraphs, static fn ($a, $b): int => $a->depth <=> $b->depth);
         foreach ($subgraphs as $subgraph) {
             $cluster = $this->clusterFrame($subgraph->nodeIds, $frames, $su);
-            $nodes[] = new RectNode($cluster->x, $cluster->y, $cluster->width, $cluster->height, $clusterStyle, 6.0);
+            // The theme, then the subgraph's classes and style on top.
+            $styled = $flowchart->styles->forElement($subgraph->id);
+            $ownStyle = null === $styled ? $clusterStyle : new ShapeStyle(
+                $styled->fill() ?? $clusterStyle->fill,
+                $styled->stroke() ?? $clusterStyle->stroke,
+                $styled->strokeWidth() ?? $clusterStyle->strokeWidth,
+                true === $styled->dashed() ? LineStyle::Dashed : LineStyle::Solid,
+                opacity: null === $styled->fill() ? $clusterStyle->opacity : null,
+            );
+            $nodes[] = new RectNode($cluster->x, $cluster->y, $cluster->width, $cluster->height, $ownStyle, 6.0);
             $metrics = $this->measurer->measureLine($subgraph->label, $clusterTextStyle->fontSize, FontWeight::Bold);
             $labelPaddingX = 0.75 * $su;
             $labelPaddingY = 0.3 * $su;
@@ -174,7 +184,7 @@ final class FlowchartLayoutEngine
             );
             $labelAvoidRects['subgraph.'.$subgraph->id.'.label'] = $labelFrame;
             $clusterLabelNodes[] = new RectNode($labelFrame->x, $labelFrame->y, $labelFrame->width, $labelFrame->height, ShapeStyle::filled($theme->backgroundColor), 0.4 * $su);
-            $clusterLabelNodes[] = new TextNode($labelFrame->x + $labelPaddingX, $labelFrame->y + $labelPaddingY + $metrics->ascent, $subgraph->label, $clusterTextStyle);
+            $clusterLabelNodes[] = new TextNode($labelFrame->x + $labelPaddingX, $labelFrame->y + $labelPaddingY + $metrics->ascent, $subgraph->label, null === $styled?->color() ? $clusterTextStyle : new TextStyle($theme->fontFamily, $clusterTextStyle->fontSize, FontWeight::Bold, TextAnchor::Start, $styled->color()));
         }
 
         $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
@@ -182,6 +192,7 @@ final class FlowchartLayoutEngine
         /** @var list<NodeInterface> $edgeLabelNodes */
         $edgeLabelNodes = [];
         $lanes = 0;
+        $edgeIndex = 0;
         foreach ($flowchart->edges as $edge) {
             $connection = $this->router->connect($edge->from, $edge->to, $frames, $su, $flowchart->direction, $lanes);
             $start = $connection->startPoint();
@@ -191,10 +202,17 @@ final class FlowchartLayoutEngine
                 $height = max($height, $point->y + $margin);
             }
             $weight = FlowLine::Thick === $edge->line ? 2.0 : 1.0;
+            $styled = $flowchart->styles->forLink($edgeIndex++);
+            $stroke = $styled?->stroke() ?? $theme->nodeStrokeColor;
+            $lineStyle = FlowLine::Dotted === $edge->line ? LineStyle::Dotted : LineStyle::Solid;
             $edgeStyle = new ShapeStyle(
-                stroke: $theme->nodeStrokeColor,
-                strokeWidth: $weight * $theme->strokeWidth,
-                lineStyle: FlowLine::Dotted === $edge->line ? LineStyle::Dotted : LineStyle::Solid,
+                stroke: $stroke,
+                strokeWidth: $styled?->strokeWidth() ?? $weight * $theme->strokeWidth,
+                lineStyle: match ($styled?->dashed()) {
+                    true => LineStyle::Dashed,
+                    false => LineStyle::Solid,
+                    null => $lineStyle,
+                },
                 strokeLineCap: StrokeLineCap::Round,
                 strokeLineJoin: StrokeLineJoin::Round,
             );
@@ -203,7 +221,7 @@ final class FlowchartLayoutEngine
             } else {
                 $nodes[] = new PathNode(PathData::connection($connection), $edgeStyle);
             }
-            $head = $this->arrowHeads->node($edge->head, $end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, (0.9 + 0.25 * $weight) * $su, (0.35 + 0.1 * $weight) * $su, $theme->nodeStrokeColor, $theme->strokeWidth);
+            $head = $this->arrowHeads->node($edge->head, $end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, (0.9 + 0.25 * $weight) * $su, (0.35 + 0.1 * $weight) * $su, $stroke, $theme->strokeWidth);
             if (null !== $head) {
                 $nodes[] = $head;
             }
@@ -211,7 +229,7 @@ final class FlowchartLayoutEngine
             if (null !== $edge->label) {
                 $edgeLabelNodes = [
                     ...$edgeLabelNodes,
-                    ...$this->connectionLabels->nodes($edge->label->text, $connection, $labelAvoidIndex, $theme, $labelStyle),
+                    ...$this->connectionLabels->nodes($edge->label->text, $connection, $labelAvoidIndex, $theme, null === $styled?->color() ? $labelStyle : new TextStyle($labelStyle->fontFamily, $labelStyle->fontSize, $labelStyle->fontWeight, $labelStyle->anchor, $styled->color())),
                 ];
             }
         }
@@ -220,12 +238,19 @@ final class FlowchartLayoutEngine
             array_splice($nodes, $titleAt, 0, [$this->titles->node($flowchart->title, $theme, $width / 2.0, $margin)]);
         }
 
-        $nodeStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth);
-        $textStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
         foreach ($flowchart->nodes as $node) {
+            // The theme, then the node's classes and style on top.
+            $styled = $flowchart->styles->forElement($node->id);
+            $nodeStyle = new ShapeStyle(
+                $styled?->fill() ?? $theme->nodeFillColor,
+                $styled?->stroke() ?? $theme->nodeStrokeColor,
+                $styled?->strokeWidth() ?? $theme->strokeWidth,
+                true === $styled?->dashed() ? LineStyle::Dashed : LineStyle::Solid,
+            );
+            $textStyle = new TextStyle($theme->fontFamily, $theme->fontSize, self::weight($styled), TextAnchor::Middle, $styled?->color() ?? $theme->textColor);
             $frame = $frames[$node->id];
             $nodes = [...$nodes, ...$this->shapeNodes($node->shape, $frame, $nodeStyle, $su)];
-            $metrics = $this->measurer->measureLine($node->label, $theme->fontSize);
+            $metrics = $this->measurer->measureLine($node->label, $theme->fontSize, $textStyle->fontWeight);
             $textTop = $frame->y + ($frame->height - $metrics->height) / 2.0 + (FlowShape::Cylinder === $node->shape ? 0.5 * $su : 0.0);
             $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $textTop + $metrics->ascent, $node->label, $textStyle);
         }
@@ -298,10 +323,10 @@ final class FlowchartLayoutEngine
     /**
      * @return array{w: float, h: float}
      */
-    private function nodeSize(FlowNode $node, Theme $theme): array
+    private function nodeSize(FlowNode $node, Theme $theme, FontWeight $weight): array
     {
         $su = $theme->spacingUnit;
-        $metrics = $this->measurer->measureLine($node->label, $theme->fontSize);
+        $metrics = $this->measurer->measureLine($node->label, $theme->fontSize, $weight);
         $width = max(10.0 * $su, $metrics->width + 5.0 * $su, $theme->minNodeWidth ?? 0.0);
         $height = max($metrics->height + 3.0 * $su, $theme->minNodeHeight ?? 0.0);
 
@@ -330,6 +355,11 @@ final class FlowchartLayoutEngine
         }
 
         return ['w' => $width, 'h' => $height];
+    }
+
+    private static function weight(?Style $style): FontWeight
+    {
+        return true === $style?->bold() ? FontWeight::Bold : FontWeight::Normal;
     }
 
     /**

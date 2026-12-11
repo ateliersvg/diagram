@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Flow;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Model\DiagramModel;
 use Atelier\Diagram\Model\Direction;
+use Atelier\Diagram\Model\StyleSheet;
 use Atelier\Diagram\Model\Title;
 
 /**
@@ -15,9 +16,16 @@ use Atelier\Diagram\Model\Title;
 final readonly class Flowchart implements DiagramModel
 {
     /**
+     * Words Mermaid's flowchart lexer reads as keywords, so never as a node
+     * id or a class name.
+     */
+    public const string MERMAID_KEYWORD = '/^(?:class|classDef|end|flowchart|graph|interpolate|linkStyle|style|subgraph)$/';
+
+    /**
      * @param non-empty-list<FlowNode> $nodes
      * @param list<FlowEdge>           $edges
      * @param list<FlowSubgraph>       $subgraphs
+     * @param StyleSheet               $styles    classes and styles of the nodes and subgraphs, by id, and of the edges, by edge index
      */
     public function __construct(
         public Direction $direction,
@@ -25,6 +33,7 @@ final readonly class Flowchart implements DiagramModel
         public array $edges,
         public ?Title $title = null,
         public array $subgraphs = [],
+        public StyleSheet $styles = new StyleSheet(),
     ) {
         if ([] === $nodes) {
             throw new InvalidArgumentException('Flowchart must contain at least one node.');
@@ -64,6 +73,17 @@ final readonly class Flowchart implements DiagramModel
         foreach ($subgraphs as $subgraph) {
             if (null !== $subgraph->parentId && !isset($subgraphIds[$subgraph->parentId])) {
                 throw new InvalidArgumentException(\sprintf('Flow subgraph "%s" references unknown parent subgraph "%s".', $subgraph->id, $subgraph->parentId));
+            }
+        }
+
+        foreach ([...array_keys($styles->classes), ...array_keys($styles->styles)] as $nodeId) {
+            if (!isset($known[$nodeId]) && !isset($subgraphIds[$nodeId])) {
+                throw new InvalidArgumentException(\sprintf('Flow style references unknown node or subgraph "%s".', $nodeId));
+            }
+        }
+        foreach (array_keys($styles->linkStyles) as $index) {
+            if ($index >= \count($edges)) {
+                throw new InvalidArgumentException(\sprintf('Flow link style index %d is out of range: the flowchart has %d edges.', $index, \count($edges)));
             }
         }
     }

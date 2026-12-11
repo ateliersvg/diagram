@@ -58,14 +58,14 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(VennDiagramBuilder::class)]
 final class DiagramEntryPointsTest extends TestCase
 {
-    private const string STYLED = "flowchart LR\n    A[Build]:::hot --> B[Ship]\n    classDef hot fill:#f00\n    click A \"https://example.com\"\n";
+    private const string STYLED = "flowchart LR\n    A[Build] --> B[Ship]\n    style A font-size:20px\n    click A \"https://example.com\"\n    linkStyle 0 interpolate basis\n";
 
     public function testStrictParsingRejectsPresentationStatements(): void
     {
         $result = Diagram::tryFromMermaid(self::STYLED);
 
         $this->assertTrue($result->isFailure());
-        $this->assertSame(2, $result->getDiagnostic()?->lineNumber());
+        $this->assertSame(3, $result->getDiagnostic()?->lineNumber());
         $this->assertSame([], $result->getWarnings());
 
         $this->expectException(ParseException::class);
@@ -78,7 +78,7 @@ final class DiagramEntryPointsTest extends TestCase
 
         $this->assertTrue($result->isSuccess());
         $this->assertInstanceOf(Diagram::class, $result->getModel());
-        $this->assertSame([2, 3, 4], array_map(static fn ($warning): int => $warning->lineNumber(), $result->getWarnings()));
+        $this->assertSame([3, 4, 5], array_map(static fn ($warning): int => $warning->lineNumber(), $result->getWarnings()));
         $this->assertSame("flowchart LR\n    A[Build]\n    B[Ship]\n    A --> B\n", Diagram::fromMermaid(self::STYLED, strict: false)->toMermaid());
     }
 

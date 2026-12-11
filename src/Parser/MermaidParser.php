@@ -38,7 +38,7 @@ final class MermaidParser
     {
         $limits ??= $this->limits;
 
-        return $this->read(Preamble::read($source, $limits, $strict), $limits);
+        return $this->read(Preamble::read($source, $limits, $strict), $limits)[0];
     }
 
     /**
@@ -49,19 +49,31 @@ final class MermaidParser
         $limits ??= $this->limits;
 
         try {
-            $preamble = Preamble::read($source, $limits, $strict);
+            [$model, $preamble] = $this->read(Preamble::read($source, $limits, $strict), $limits);
 
-            return ParseResult::success($this->read($preamble, $limits), $preamble->warnings);
+            return ParseResult::success($model, $preamble->warnings);
         } catch (ParseException $exception) {
             return ParseResult::failure($exception);
         }
     }
 
-    private function read(Preamble $preamble, ?ParserInputLimits $limits): DiagramModel
+    /**
+     * A lenient parse drops each style statement the grammar rejects, then
+     * reads the rest again.
+     *
+     * @return array{DiagramModel, Preamble}
+     */
+    private function read(Preamble $preamble, ?ParserInputLimits $limits): array
     {
-        $match = $this->registry->detect($preamble->source, $limits);
-        $header = new HeaderMatch($match->header->line, $match->header->nextOffset, $preamble->title);
+        while (true) {
+            $match = $this->registry->detect($preamble->source, $limits);
+            $header = new HeaderMatch($match->header->line, $match->header->nextOffset, $preamble->title);
 
-        return $match->grammar->parseWithHeader($preamble->source, $header, $limits);
+            try {
+                return [$match->grammar->parseWithHeader($preamble->source, $header, $limits), $preamble];
+            } catch (ParseException $exception) {
+                $preamble = $preamble->withoutStyleAt($exception->getLineNumber()) ?? throw $exception;
+            }
+        }
     }
 }

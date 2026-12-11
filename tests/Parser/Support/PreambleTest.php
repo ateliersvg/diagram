@@ -148,12 +148,12 @@ final class PreambleTest extends TestCase
     public function testLenientModeDropsPresentationStatementsAndReportsThem(): void
     {
         $preamble = Preamble::read(
-            "flowchart LR\n    A[Build]:::hot --> B\n    classDef hot fill:#f00\n    class B hot\n    style A fill:#0f0\n    click A \"https://example.com\"\n    linkStyle 0 stroke:red\n",
+            "stateDiagram-v2\n    A:::hot --> B\n    classDef hot fill:#f00\n    class B hot\n    style A fill:#0f0\n",
             strict: false,
         );
 
-        $this->assertSame(['flowchart LR', '    A[Build] --> B', '', '', '', '', ''], explode("\n", $preamble->source));
-        $this->assertSame([2, 3, 4, 5, 6, 7], array_map(static fn ($warning): int => $warning->lineNumber(), $preamble->warnings));
+        $this->assertSame(['stateDiagram-v2', '    A --> B', '', '', ''], explode("\n", $preamble->source));
+        $this->assertSame([2, 3, 4, 5], array_map(static fn ($warning): int => $warning->lineNumber(), $preamble->warnings));
         foreach ($preamble->warnings as $warning) {
             $this->assertSame('warning', $warning->severity);
             $this->assertSame('parser.ignored_statement', $warning->code);
@@ -163,10 +163,36 @@ final class PreambleTest extends TestCase
 
     public function testLenientModeKeepsThreeColonsThatBelongToALabel(): void
     {
-        $preamble = Preamble::read("flowchart TD\n    A[\"ratio a:::b\"]:::hot --> B(x:::y) -->|p:::q| C:::cold\n", strict: false);
+        $preamble = Preamble::read("erDiagram\n    CUSTOMER[\"ratio a:::b\"]:::hot\n    ORDER(x:::y):::cold\n", strict: false);
 
-        $this->assertSame('    A["ratio a:::b"] --> B(x:::y) -->|p:::q| C', explode("\n", $preamble->source)[1]);
-        $this->assertCount(1, $preamble->warnings);
+        $this->assertSame(['    CUSTOMER["ratio a:::b"]', '    ORDER(x:::y)'], \array_slice(explode("\n", $preamble->source), 1));
+        $this->assertCount(2, $preamble->warnings);
+    }
+
+    public function testLenientModeLeavesTheFlowchartStylesToTheParser(): void
+    {
+        $preamble = Preamble::read(
+            "flowchart LR\n    A[Build]:::hot --> B\n    classDef hot fill:#f00\n    style A font-size:20px\n    click A \"https://example.com\"\n    linkStyle 0 interpolate basis\n",
+            strict: false,
+        );
+
+        $this->assertSame(['flowchart LR', '    A[Build]:::hot --> B', '    classDef hot fill:#f00', '    style A font-size:20px', '', '    linkStyle 0 interpolate basis'], explode("\n", $preamble->source));
+        $this->assertSame([5], array_map(static fn ($warning): int => $warning->lineNumber(), $preamble->warnings));
+
+        $dropped = $preamble->withoutStyleAt(6)?->withoutStyleAt(4);
+        $this->assertSame(['flowchart LR', '    A[Build]:::hot --> B', '    classDef hot fill:#f00', '', '', ''], explode("\n", $dropped?->source ?? ''));
+        $this->assertSame([4, 5, 6], array_map(static fn ($warning): int => $warning->lineNumber(), $dropped?->warnings ?? []));
+        $this->assertNull($preamble->withoutStyleAt(2), 'An edge is no style statement.');
+        $this->assertNull($preamble->withoutStyleAt(0), 'An error without a line drops nothing.');
+        $this->assertNull(Preamble::read("flowchart LR\n    style A font-size:20px\n")->withoutStyleAt(2), 'Strict mode drops nothing.');
+        $this->assertNull(Preamble::read("stateDiagram-v2\n    A --> B\n    style A font-size:20px\n", strict: false)->withoutStyleAt(3), 'Only the flowchart reads its styles.');
+    }
+
+    public function testAColourEndsAStyleStatementBeforeItsSemicolon(): void
+    {
+        $preamble = Preamble::read("flowchart LR\n    A --> B;\n    classDef hot fill:#f96;\n    style A stroke:#333;\n    A --> C[#35;];\n");
+
+        $this->assertSame(['flowchart LR', '    A --> B', '    classDef hot fill:#f96', '    style A stroke:#333', '    A --> C[#35;]'], explode("\n", $preamble->source));
     }
 
     public function testLenientModeKeepsAClassDeclarationInAClassDiagram(): void

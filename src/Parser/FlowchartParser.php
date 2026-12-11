@@ -32,8 +32,10 @@ use Atelier\Diagram\Parser\Support\StatementRules;
  *     B -. no .-> D[(Backlog)] & E[[Review]]
  *
  * Eight node shapes, solid, dotted and thick links with or without an
- * arrowhead, chains, `&` groups and nested subgraphs. Styling statements,
- * markdown labels and the `@{ }` shape form are not part of the grammar.
+ * arrowhead, chains, `&` groups and nested subgraphs. `classDef`, `class`,
+ * `:::name`, `style` and `linkStyle` style the nodes and links, with the
+ * properties `Model\Style` lists. Markdown labels and the `@{ }` shape form
+ * are not part of the grammar.
  *
  * @implements MermaidDiagramParserInterface<Flowchart>
  */
@@ -42,6 +44,10 @@ final class FlowchartParser implements MermaidDiagramParserInterface
     private const string HEADER = 'flowchart.header';
     private const string SUBGRAPH = 'flowchart.subgraph';
     private const string TITLE = 'flowchart.title';
+    private const string CLASS_DEF = 'flowchart.class_def';
+    private const string CLASS_STATEMENT = 'flowchart.class';
+    private const string STYLE = 'flowchart.style';
+    private const string LINK_STYLE = 'flowchart.link_style';
 
     /**
      * Longest opening delimiter first, so `([` wins over `(`.
@@ -99,6 +105,9 @@ final class FlowchartParser implements MermaidDiagramParserInterface
         // Ids written in the source, which a generated subgraph id must not take.
         preg_match_all('/^[ \t]*subgraph[ \t]+('.IdentifierPattern::STRICT.')[ \t]*(?:\[|$)/m', $source, $written);
         $reserved = array_flip($written[1]);
+        // Styles of a subgraph, applied once the subgraph exists.
+        /** @var list<array{Line, \Closure(): void}> $deferred */
+        $deferred = [];
 
         foreach (new LineStream($source, $limits, $header->nextOffset, $headerLine->number + 1) as $line) {
             $blocks->observe($line);
@@ -120,14 +129,25 @@ final class FlowchartParser implements MermaidDiagramParserInterface
                 continue;
             }
 
-            // parseLine() checks every id, label and title before it reaches
-            // the builder, so the builder has nothing left to reject here.
-            foreach ($this->parseLine($builder, $line, $declared) as $nodeId) {
-                $blocks->touchAll($nodeId);
+            // A style the builder cannot read is reported at its line.
+            try {
+                foreach ($this->parseLine($builder, $line, $declared, $reserved, $deferred) as $nodeId) {
+                    $blocks->touchAll($nodeId);
+                }
+            } catch (InvalidArgumentException $exception) {
+                throw ParseErrors::wrap($line, $exception);
             }
         }
 
         $blocks->assertClosed('flowchart');
+
+        foreach ($deferred as [$line, $apply]) {
+            try {
+                $apply();
+            } catch (InvalidArgumentException $exception) {
+                throw ParseErrors::wrap($line, $exception);
+            }
+        }
 
         try {
             return $builder->build();
@@ -163,15 +183,21 @@ final class FlowchartParser implements MermaidDiagramParserInterface
     }
 
     /**
-     * @param array<string, true> $declared node ids seen so far
+     * @param array<string, true>                 $declared node ids seen so far
+     * @param array<string, int>                  $reserved subgraph ids written in the source
+     * @param list<array{Line, \Closure(): void}> $deferred styles of subgraphs
      *
      * @return list<string> node ids touched by the statement
      */
-    private function parseLine(FlowchartBuilder $builder, Line $line, array &$declared): array
+    private function parseLine(FlowchartBuilder $builder, Line $line, array &$declared, array $reserved, array &$deferred): array
     {
         if (null !== $match = StatementMatcher::for($line)->matchRule(self::rule(self::TITLE, '/^title\s+(.+)$/'))) {
             $builder->title(ParserValues::nonEmpty($line, $match->get(1), 'Flow title'));
 
+            return [];
+        }
+
+        if ($this->readStyle($builder, $line, $declared, $reserved, $deferred)) {
             return [];
         }
 
@@ -195,6 +221,98 @@ final class FlowchartParser implements MermaidDiagramParserInterface
         }
 
         return array_values(array_unique($touched));
+    }
+
+    /**
+     * Reads `classDef`, `class`, `style` and `linkStyle`. A style or class
+     * given to a subgraph waits for the subgraph, which `end` adds.
+     *
+     * @param array<string, true>                 $declared node ids seen so far
+     * @param array<string, int>                  $reserved subgraph ids written in the source
+     * @param list<array{Line, \Closure(): void}> $deferred styles of subgraphs
+     */
+    private function readStyle(FlowchartBuilder $builder, Line $line, array &$declared, array $reserved, array &$deferred): bool
+    {
+        $id = IdentifierPattern::STRICT;
+        $class = '[A-Za-z_][A-Za-z0-9_-]*';
+        $matcher = StatementMatcher::for($line);
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::CLASS_DEF, '/^classDef\s+('.$class.'(?:\s*,\s*'.$class.')*)\s+(.+)$/'))) {
+            foreach (preg_split('/\s*,\s*/', $match->get(1)) ?: [] as $name) {
+                $builder->classDef(self::className($line, $name), $match->get(2));
+            }
+
+            return true;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::CLASS_STATEMENT, '/^class\s+('.$id.'(?:\s*,\s*'.$id.')*)\s+('.$class.')$/'))) {
+            $name = self::className($line, $match->get(2));
+            foreach (preg_split('/\s*,\s*/', $match->get(1)) ?: [] as $target) {
+                $this->styleTarget($line, $target, $declared, $reserved, $deferred, static fn () => $builder->addClass($name, $target));
+            }
+
+            return true;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::STYLE, '/^style\s+('.$id.')\s+(.+)$/'))) {
+            $properties = $match->get(2);
+            $this->styleTarget($line, $match->get(1), $declared, $reserved, $deferred, static fn () => $builder->style($match->get(1), $properties));
+
+            return true;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::LINK_STYLE, '/^linkStyle\s+(default|\d+(?:\s*,\s*\d+)*)\s+(.+)$/'))) {
+            if ('default' === $match->get(1)) {
+                $builder->defaultEdgeStyle($match->get(2));
+
+                return true;
+            }
+            foreach (preg_split('/\s*,\s*/', $match->get(1)) ?: [] as $index) {
+                $builder->edgeStyle((int) $index, $match->get(2));
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<string, true>                 $declared
+     * @param array<string, int>                  $reserved
+     * @param list<array{Line, \Closure(): void}> $deferred
+     * @param \Closure(): mixed                   $apply
+     */
+    private function styleTarget(Line $line, string $target, array &$declared, array $reserved, array &$deferred, \Closure $apply): void
+    {
+        if (isset($reserved[$target])) {
+            $deferred[] = [$line, static function () use ($apply): void {
+                $apply();
+            }];
+
+            return;
+        }
+        self::nodeId($line, $target);
+        $apply();
+        $declared[$target] = true;
+    }
+
+    private static function nodeId(Line $line, string $id): string
+    {
+        if (1 === preg_match(Flowchart::MERMAID_KEYWORD, $id)) {
+            throw ParseErrors::unsupported($line, 'flowchart');
+        }
+
+        return $id;
+    }
+
+    private static function className(Line $line, string $name): string
+    {
+        if (1 === preg_match(Flowchart::MERMAID_KEYWORD, $name)) {
+            throw ParseErrors::unsupported($line, 'flowchart');
+        }
+
+        return $name;
     }
 
     /**
@@ -230,7 +348,7 @@ final class FlowchartParser implements MermaidDiagramParserInterface
             throw ParseErrors::unsupported($line, 'flowchart');
         }
 
-        $id = $match[0];
+        $id = self::nodeId($line, $match[0]);
         $offset += \strlen($id);
 
         foreach (self::SHAPES as $shape) {
@@ -261,6 +379,7 @@ final class FlowchartParser implements MermaidDiagramParserInterface
             $builder->node($id, self::label($line, substr($text, $start, $end - $start), 'Flow node'), $shape);
             $declared[$id] = true;
             $offset = $end + \strlen($close);
+            $this->readClassSuffix($builder, $line, $offset, $id);
 
             return $id;
         }
@@ -269,8 +388,20 @@ final class FlowchartParser implements MermaidDiagramParserInterface
             $builder->node($id);
             $declared[$id] = true;
         }
+        $this->readClassSuffix($builder, $line, $offset, $id);
 
         return $id;
+    }
+
+    /**
+     * Reads the `:::name` that gives a node a class.
+     */
+    private function readClassSuffix(FlowchartBuilder $builder, Line $line, int &$offset, string $id): void
+    {
+        if (1 === preg_match('/\G:::([A-Za-z_][A-Za-z0-9_-]*)/', $line->content, $match, 0, $offset)) {
+            $builder->addClass(self::className($line, $match[1]), $id);
+            $offset += \strlen($match[0]);
+        }
     }
 
     /**

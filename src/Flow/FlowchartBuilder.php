@@ -9,6 +9,8 @@ use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Model\ArrowHead;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Model\Label;
+use Atelier\Diagram\Model\Style;
+use Atelier\Diagram\Model\StyleSheet;
 use Atelier\Diagram\Model\Title;
 
 /**
@@ -42,6 +44,28 @@ final class FlowchartBuilder
      */
     private array $open = [];
 
+    /**
+     * @var array<string, Style>
+     */
+    private array $classDefs = [];
+
+    /**
+     * @var array<string, list<string>>
+     */
+    private array $classes = [];
+
+    /**
+     * @var array<string, Style>
+     */
+    private array $styles = [];
+
+    /**
+     * @var array<int, Style>
+     */
+    private array $edgeStyles = [];
+
+    private ?Style $defaultEdgeStyle = null;
+
     public function direction(Direction $direction): self
     {
         $this->direction = $direction;
@@ -70,13 +94,8 @@ final class FlowchartBuilder
      */
     public function edge(string $from, string $to, ?string $label = null, FlowLine $line = FlowLine::Solid, ArrowHead $head = ArrowHead::Arrow): self
     {
-        foreach ([$from, $to] as $id) {
-            if (isset($this->nodes[$id])) {
-                $this->touch($id);
-            } else {
-                $this->node($id);
-            }
-        }
+        $this->declare($from);
+        $this->declare($to);
         $this->edges[] = new FlowEdge($from, $to, null !== $label ? new Label($label) : null, $line, $head);
 
         return $this;
@@ -124,6 +143,70 @@ final class FlowchartBuilder
     }
 
     /**
+     * Defines a class: `classDef('warn', 'fill:#fde68a,stroke:#b45309')`.
+     * The class named `default` applies to every node. Defined again, a
+     * class keeps its properties and takes the new ones on top.
+     */
+    public function classDef(string $name, Style|string $style): self
+    {
+        $this->classDefs[$name] = self::merge($this->classDefs[$name] ?? null, $style);
+
+        return $this;
+    }
+
+    /**
+     * Gives a class to nodes or subgraphs; an id that names neither becomes
+     * a rectangle labelled with it. The class given last wins, so a class
+     * given again moves to the end.
+     */
+    public function addClass(string $class, string ...$ids): self
+    {
+        foreach ($ids as $id) {
+            $this->declare($id);
+            $this->classes[$id] = [...array_values(array_diff($this->classes[$id] ?? [], [$class])), $class];
+        }
+
+        return $this;
+    }
+
+    /**
+     * Styles one node or subgraph, on top of its classes:
+     * `style('A', 'fill:#f96')`. Styled again, it keeps its properties and
+     * takes the new ones on top.
+     */
+    public function style(string $id, Style|string $style): self
+    {
+        $this->declare($id);
+        $this->styles[$id] = self::merge($this->styles[$id] ?? null, $style);
+
+        return $this;
+    }
+
+    /**
+     * Styles the edge at $index, counted from 0 in the order the edges were
+     * added, as Mermaid's `linkStyle` counts them.
+     */
+    public function edgeStyle(int $index, Style|string $style): self
+    {
+        if ($index < 0 || $index >= \count($this->edges)) {
+            throw new InvalidArgumentException(\sprintf('Edge style index %d is out of range: %d edges so far.', $index, \count($this->edges)));
+        }
+        $this->edgeStyles[$index] = \is_string($style) ? Style::fromMermaid($style) : $style;
+
+        return $this;
+    }
+
+    /**
+     * Styles every edge, under the style of each edge.
+     */
+    public function defaultEdgeStyle(Style|string $style): self
+    {
+        $this->defaultEdgeStyle = \is_string($style) ? Style::fromMermaid($style) : $style;
+
+        return $this;
+    }
+
+    /**
      * Builds the model and wraps it, ready to render: `->diagram()->toSvg()`.
      */
     public function diagram(): Diagram
@@ -137,7 +220,33 @@ final class FlowchartBuilder
             throw new InvalidArgumentException('Flowchart must contain at least one node.');
         }
 
-        return new Flowchart($this->direction, array_values($this->nodes), $this->edges, $this->title, $this->subgraphs);
+        return new Flowchart(
+            $this->direction,
+            array_values($this->nodes),
+            $this->edges,
+            $this->title,
+            $this->subgraphs,
+            new StyleSheet($this->classDefs, $this->classes, $this->styles, $this->edgeStyles, $this->defaultEdgeStyle),
+        );
+    }
+
+    /**
+     * A styled id names a node, or a subgraph already added or open.
+     */
+    private function declare(string $id): void
+    {
+        if (isset($this->nodes[$id])) {
+            $this->touch($id);
+        } elseif (!isset($this->open[$id]) && [] === array_filter($this->subgraphs, static fn (FlowSubgraph $subgraph): bool => $subgraph->id === $id)) {
+            $this->node($id);
+        }
+    }
+
+    private static function merge(?Style $style, Style|string $more): Style
+    {
+        $more = \is_string($more) ? Style::fromMermaid($more) : $more;
+
+        return null === $style ? $more : $style->with($more);
     }
 
     private function touch(string $id): void

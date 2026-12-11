@@ -153,6 +153,22 @@ Use `flowchart LR` instead of `flowchart TD` to render the same nodes, edges, an
 
 Flowcharts use `nodeFillColor` and `nodeStrokeColor` for node boxes, `nodeStrokeColor` for edges and arrowheads, `textColor` for node labels, and `mutedTextColor` for cluster borders and cluster labels.
 
+A node or an edge can override the theme with the Mermaid style statements, read from a source or set on the builder:
+
+```php
+Diagram::flowchart()
+    ->edge('build', 'deploy')
+    ->edge('deploy', 'rollback', 'fails')
+    ->classDef('danger', 'fill:#fee2e2,stroke:#b91c1c,color:#7f1d1d')
+    ->addClass('danger', 'rollback')
+    ->style('deploy', 'stroke-width:3px,font-weight:bold')
+    ->edgeStyle(1, 'stroke:#b91c1c,stroke-dasharray:5 5')
+    ->diagram()
+    ->toSvg();
+```
+
+`classDef()`, `addClass()`, `style()`, `edgeStyle()` and `defaultEdgeStyle()` match `classDef`, `class`, `style`, `linkStyle N` and `linkStyle default`; `edgeStyle()` counts edges from 0 in the order they were added. A style takes `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `color` and `font-weight`, as `Model\Style` lists them; it round-trips through `toMermaid()`.
+
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 
 ## Parse
