@@ -87,6 +87,19 @@ final readonly class Preamble
         return new self(implode("\n", $lines), $this->title, $this->accessibleTitle, $this->accessibleDescription, $warnings, true);
     }
 
+    /**
+     * Whether $statement, in a diagram whose header keyword is $keyword, only
+     * changes the look: a statement a lenient parse drops whole. An inline
+     * `:::class` is not one: a lenient parse strips it and reads the rest.
+     */
+    public static function isPresentation(string $keyword, string $statement): bool
+    {
+        $statement = trim($statement);
+
+        return (isset(self::PRESENTATION[$keyword]) && 1 === preg_match(self::PRESENTATION[$keyword], $statement))
+            || (\in_array($keyword, self::STYLED_GRAMMARS, true) && 1 === preg_match(self::STYLE_STATEMENT, $statement));
+    }
+
     public static function read(string $source, ?ParserInputLimits $limits = null, bool $strict = true): self
     {
         $limits ??= ParserInputLimits::default();

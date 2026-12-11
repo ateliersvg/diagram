@@ -19,7 +19,7 @@ final readonly class GanttChart implements DiagramModel
      * or as a comment (a `%` first or second), so never as the start of a
      * task label.
      */
-    public const string MERMAID_STATEMENT = '/^(?:gantt|dateFormat|inclusiveEndDates|topAxis|axisFormat|tickInterval|includes|excludes|todayMarker|weekday|weekend|title|accDescription|accTitle|accDescr|section|click|call|href)\b|^[^}]?%|^\d{4}-\d{2}-\d{2}\b/i';
+    public const string MERMAID_STATEMENT = '/^(?:accTitle\s*:|accDescr\s*[:{]|href\s+"|call\s|click\s|gantt\b|(?:dateFormat|axisFormat|tickInterval|includes|excludes|accDescription)\s[^#;]|todayMarker\s[^;]|inclusiveEndDates\b|topAxis\b|weekday\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|weekend\s+(?:friday|saturday)\b|(?:title|section)\s)|^[^}]?%|^\d{4}-\d{2}-\d{2}\b/i';
 
     /**
      * Text Mermaid reads as an HTML entity before it lexes the chart.

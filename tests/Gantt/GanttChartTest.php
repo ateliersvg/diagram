@@ -130,6 +130,15 @@ final class GanttChartTest extends TestCase
         $this->assertStringContainsString("    Standup : 05/01/2026 09:00, 15m\n", (new GanttChartSerializer())->serialize($chart));
     }
 
+    public function testATaskMayStartWithAWordMermaidReadsAsAStatementOnlyBeforeADay(): void
+    {
+        $source = "gantt\n    dateFormat YYYY-MM-DD\n    Weekend party : 2026-01-05, 1d\n    Weekday standup : 1d\n    Sections review : 1d\n";
+        $chart = (new GanttChartParser())->parse($source);
+
+        $this->assertSame(['Weekend party', 'Weekday standup', 'Sections review'], array_map(static fn (GanttTask $task): string => $task->label, $chart->tasks()));
+        $this->assertSame($source, (new GanttChartSerializer())->serialize($chart));
+    }
+
     public function testATagWrittenTwiceIsOneTag(): void
     {
         $chart = (new GanttChartParser())->parse("gantt\n    A : crit, crit, 2026-01-05, 1d\n");

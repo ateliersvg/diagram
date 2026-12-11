@@ -376,6 +376,12 @@ try {
 }
 ```
 
+The message says what to write instead when it can:
+
+- **A common mistake** names the fix: `A -> B` in a flowchart or state diagram ("a link takes two dashes"), and a feature Mermaid has but this package does not read is named as such (`box` groups, `@{ shape: … }`, `excludes`, the `vert` tag…).
+- **A presentation statement** that a strict parse rejects (`classDef` in a state diagram, `click`, a flowchart style outside the supported set) ends with "parse with strict: false to drop it".
+- **An unknown header** suggests the closest one (`sequence` → `sequenceDiagram`, `flowChart` → `flowchart`), and a Mermaid diagram type this package does not read (`quadrantChart`, `xychart-beta`, `C4Dynamic`…) is named as such.
+
 Two error classes share this shape:
 
 - **Syntax errors**: a line the grammar does not accept.

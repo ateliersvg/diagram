@@ -141,7 +141,7 @@ final class SequenceDiagramParserTest extends TestCase
             (new SequenceDiagramParser())->parse("sequenceDiagram\ncreate participant A\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Unsupported sequence diagram syntax at line 2: "create participant A"', $exception->getMessage());
+            $this->assertSame('Unsupported sequence diagram syntax: participant creation and destruction are not supported at line 2: "create participant A"', $exception->getMessage());
             $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
             $this->assertSame('create participant A', $exception->getDiagnostic()->source?->content);
             $this->assertSame(2, $exception->getDiagnostic()->span->startLine);

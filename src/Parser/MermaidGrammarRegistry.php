@@ -8,6 +8,7 @@ use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\ParseErrors;
+use Atelier\Diagram\Parser\Support\ParserDiagnosticCode;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
 
 /**
@@ -36,6 +37,17 @@ final readonly class MermaidGrammarRegistry
     private array $headers;
 
     private string $expectedHeaders;
+
+    /**
+     * Mermaid diagram types this package does not read, as Mermaid detects
+     * them: in this case.
+     */
+    private const array UNSUPPORTED_MERMAID = [
+        'agentflow', 'agentflow-beta', 'C4Deployment', 'C4Dynamic', 'cynefin-beta', 'eventmodeling', 'info', 'ishikawa', 'ishikawa-beta',
+        'packet', 'packet-beta', 'quadrantChart', 'radar-beta', 'railroad-abnf-beta', 'railroad-beta', 'railroad-ebnf-beta', 'railroad-peg-beta',
+        'sankey', 'sankey-beta', 'swimlane-beta', 'treemap', 'treemap-beta', 'treeView-beta', 'usecase-beta', 'venn-beta', 'wardley-beta',
+        'xychart', 'xychart-beta', 'zenuml',
+    ];
 
     /**
      * @param non-empty-list<MermaidGrammar> $grammars
@@ -133,6 +145,45 @@ final readonly class MermaidGrammarRegistry
             );
         }
 
+        if (\in_array($keyword, self::UNSUPPORTED_MERMAID, true)) {
+            throw ParseErrors::syntax($line, \sprintf('Mermaid "%s" diagrams are not supported, expected %s', $keyword, $this->expectedHeaders()), ParserDiagnosticCode::UnknownHeader);
+        }
+        $known = self::closest($keyword, $this->headers);
+        if ([] !== $known) {
+            $quoted = array_map(static fn (string $header): string => '"'.$header.'"', $known);
+            $last = array_pop($quoted);
+            throw ParseErrors::syntax($line, \sprintf('Unknown diagram header "%s", did you mean %s?', $keyword, ([] !== $quoted ? implode(', ', $quoted).' or ' : '').$last), ParserDiagnosticCode::UnknownHeader);
+        }
+
         throw ParseErrors::unknownHeader($line, $this->expectedHeaders());
+    }
+
+    /**
+     * The headers $keyword most likely meant: the same in another case,
+     * those it is the start of, or one with a letter or two off (one, below
+     * six letters).
+     *
+     * @param non-empty-list<string> $headers
+     *
+     * @return list<string>
+     */
+    private static function closest(string $keyword, array $headers): array
+    {
+        $lower = strtolower($keyword);
+        if (\strlen($lower) < 4) {
+            return [];
+        }
+        foreach ($headers as $header) {
+            if (strtolower($header) === $lower) {
+                return [$header];
+            }
+        }
+        $started = array_values(array_filter($headers, static fn (string $header): bool => str_starts_with(strtolower($header), $lower)));
+        if ([] !== $started) {
+            return $started;
+        }
+        $distance = \strlen($lower) < 6 ? 1 : 2;
+
+        return array_values(array_filter($headers, static fn (string $header): bool => levenshtein($lower, strtolower($header)) <= $distance));
     }
 }

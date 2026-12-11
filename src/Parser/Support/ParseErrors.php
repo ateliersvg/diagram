@@ -94,7 +94,9 @@ final class ParseErrors
 
     public static function unsupported(Line $line, string $grammar): ParseException
     {
-        return self::line(\sprintf('Unsupported %s syntax', $grammar), $line, ParserDiagnosticCode::UnsupportedSyntax);
+        $hint = SyntaxHints::for($grammar, $line->content);
+
+        return self::line(\sprintf('Unsupported %s syntax', $grammar).(null !== $hint ? ': '.$hint : ''), $line, ParserDiagnosticCode::UnsupportedSyntax);
     }
 
     public static function syntax(Line $line, string $message, ParserDiagnosticCode $code = ParserDiagnosticCode::SyntaxError, ?\Throwable $previous = null): ParseException

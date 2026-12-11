@@ -418,7 +418,7 @@ final class FlowchartParser implements MermaidDiagramParserInterface
             }
 
             $offset += \strlen($match[0]);
-            $label = '' !== $match[1] ? self::unquote($match[1]) : null;
+            $label = '' !== $match[1] ? self::unquote($line, $match[1]) : null;
             $head = match ($match[2]) {
                 '>' => ArrowHead::Arrow,
                 'x' => ArrowHead::Cross,
@@ -427,7 +427,7 @@ final class FlowchartParser implements MermaidDiagramParserInterface
 
             if (1 === preg_match('/\G\s*\|\s*(?:"([^"]*)"|([^|]*?))\s*\|/', $text, $pipe, 0, $offset)) {
                 $offset += \strlen($pipe[0]);
-                $label = '' !== $pipe[1] ? $pipe[1] : ($pipe[2] ?? '');
+                $label = '' !== $pipe[1] ? self::notMarkdown($line, $pipe[1]) : ($pipe[2] ?? '');
             }
 
             return [
@@ -442,22 +442,35 @@ final class FlowchartParser implements MermaidDiagramParserInterface
 
     private static function label(Line $line, string $raw, string $what): string
     {
-        return ParserValues::nonEmptyLabel($line, self::unquote($raw), $what);
+        return ParserValues::nonEmptyLabel($line, self::unquote($line, $raw), $what);
     }
 
     /**
      * Drops the quotes Mermaid uses to escape a label, so they stay out of the
-     * text, and reads its `#quot;` entity back as a double quote.
+     * text, and reads its `#quot;` entity back as a double quote. A markdown
+     * label, in backticks inside the quotes, is rejected.
      */
-    private static function unquote(string $value): string
+    private static function unquote(Line $line, string $value): string
     {
         $value = trim($value);
 
         if (\strlen($value) >= 2 && str_starts_with($value, '"') && str_ends_with($value, '"')) {
-            $value = substr($value, 1, -1);
+            $value = self::notMarkdown($line, substr($value, 1, -1));
         }
 
         return str_replace('#quot;', '"', $value);
+    }
+
+    /**
+     * The text of a quoted label, unless it is a markdown one, in backticks.
+     */
+    private static function notMarkdown(Line $line, string $quoted): string
+    {
+        if (\strlen($quoted) >= 2 && str_starts_with($quoted, '`') && str_ends_with($quoted, '`')) {
+            throw ParseErrors::syntax($line, 'Markdown labels are not supported; write the label without backticks', ParserDiagnosticCode::UnsupportedSyntax);
+        }
+
+        return $quoted;
     }
 
     private static function rule(string $name, string $pattern): StatementRule
