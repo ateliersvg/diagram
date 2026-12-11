@@ -24,6 +24,7 @@ use Atelier\Diagram\Sequence\Participant;
 use Atelier\Diagram\Sequence\SequenceBlock;
 use Atelier\Diagram\Sequence\SequenceBlockKind;
 use Atelier\Diagram\Sequence\SequenceDiagram;
+use Atelier\Diagram\Support\Decimal;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Alignment;
 use Atelier\Layout\Constraint\BoxConstraints;
@@ -366,6 +367,7 @@ final class SequenceLayoutEngine
         }
 
         $numberStyle = new TextStyle($theme->fontFamily, 0.7 * $fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->backgroundColor);
+        $numbers = self::messageNumbers($diagram);
         foreach ($diagram->messages as $index => $message) {
             $y = $messageCenters[$index] ?? $lifelineTop + $messageTopGap;
             $style = $message->arrow->isDashed()
@@ -387,8 +389,7 @@ final class SequenceLayoutEngine
                 $labelX = ($fromX + $toX) / 2.0;
             }
 
-            if ($diagram->autonumber) {
-                $number = (string) ($index + 1);
+            if (null !== $number = $numbers[$index]) {
                 $numberMetrics = $this->measurer->measureLine($number, $numberStyle->fontSize, FontWeight::Bold);
                 // A self-message carries its number on the far side of its loop, clear of the label.
                 [$numberX, $numberY] = $fromX === $toX ? [$fromX + 4.0 * $su, $y + 0.8 * $su] : [$fromX, $y];
@@ -551,5 +552,37 @@ final class SequenceLayoutEngine
         );
 
         return new PathNode($path, ShapeStyle::filled($theme->nodeStrokeColor));
+    }
+
+    /**
+     * The number shown on each message, or null, counted as Mermaid counts
+     * them: every message adds the step, shown or not; a start sets the
+     * step too, to 1 unless written; a start or step of zero keeps the
+     * current one.
+     *
+     * @return list<string|null>
+     */
+    private static function messageNumbers(SequenceDiagram $diagram): array
+    {
+        $changes = [];
+        foreach ($diagram->numbering as $change) {
+            $changes[$change->beforeMessage][] = $change;
+        }
+        $numbers = [];
+        [$current, $step, $visible] = [1.0, 1.0, false];
+        foreach (array_keys($diagram->messages) as $index) {
+            foreach ($changes[$index] ?? [] as $change) {
+                // A start comes with a step, 1 unless written.
+                if (null !== $change->start) {
+                    $current = 0.0 !== $change->start ? $change->start : $current;
+                    $step = 0.0 !== ($change->step ?? 1.0) ? $change->step ?? 1.0 : $step;
+                }
+                $visible = $change->visible;
+            }
+            $numbers[] = $visible ? rtrim(rtrim(\sprintf('%.2F', $current), '0'), '.') : null;
+            $current = Decimal::round($current + $step);
+        }
+
+        return $numbers;
     }
 }

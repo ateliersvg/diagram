@@ -37,9 +37,12 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Pie charts: the Mermaid `pie` grammar (`showData`, a title, quoted labels and their values), read, drawn and written back; `Diagram::pie()` and `PieChartBuilder`
 - Gantt charts: the Mermaid `gantt` grammar (`dateFormat`, `axisFormat`, `tickInterval`, sections, tags, `after` and `until`), placed in time as Mermaid places it, drawn and written back; `Diagram::gantt()` and `GanttChartBuilder`
 - Parse errors say what to write instead: a hint for common mistakes and unsupported Mermaid features, "parse with strict: false" for a rejected presentation statement, and the closest header for an unknown one
+- Sequence diagrams: `autonumber off` and `autonumber <start> <step>`, applied from where they are written as in Mermaid (`SequenceNumbering`, `SequenceDiagram::$numbering`, `autonumber()` taking a start and a step)
+- A Mermaid directive may share its line with the header: `%%{init: …}%% flowchart TD`
 
 ### Changed
 
+- `SequenceDiagramBuilder::autonumber()` numbers from where it is called, as Mermaid's `autonumber` does, and `autonumber(false)` stops numbering from there; called before the first message, as before, `autonumber()` numbers them all
 - **Timeline lines read `period : event`**, as Mermaid does, and one period can carry several events. Sources written as `Label : date` need their two sides swapped. Sections are optional. A period holds no colon; an event may hold one that no space follows (`Standup at 10:30`)
 - Every grammar with a title takes it from the frontmatter; mindmap and requirement diagrams have none
 - `LineParserRunner::parseWithHeader()` accepts a null header and reports it as missing

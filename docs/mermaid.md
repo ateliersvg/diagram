@@ -119,7 +119,7 @@ Header: `sequenceDiagram`. Then:
 | Statement | Meaning |
 |---|---|
 | `title Text` | optional title |
-| `autonumber` | number each message |
+| `autonumber` / `autonumber off` / `autonumber 10 5` | number the messages that follow, stop, or restart at 10 counting by 5 (a start alone counts by 1); every message counts, numbered or not |
 | `participant A` / `actor A` | declare a participant drawn as a box, or as a person |
 | `participant A as Alice` | declare with a display label (`actor` too) |
 | `A->>B: label` / `A-->>B: label` | message / dashed reply; endpoints are auto-declared |
@@ -138,7 +138,7 @@ Header: `sequenceDiagram`. Then:
 | `Note over A: text` / `Note over A,B: text` | note over one participant, or spanning two |
 | `Note left of A: text` / `Note right of A: text` | note beside a lifeline |
 
-Participant ids match `[A-Za-z_][A-Za-z0-9_]*`. Every block must hold at least one message, and so must each branch. Participant creation and destruction, `box` groups and numbered `autonumber` are rejected.
+Participant ids match `[A-Za-z_][A-Za-z0-9_]*`. Every block must hold at least one message, and so must each branch. Participant creation and destruction and `box` groups are rejected.
 
 ## Flowchart subset
 

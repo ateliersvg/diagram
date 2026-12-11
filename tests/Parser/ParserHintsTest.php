@@ -40,7 +40,6 @@ final class ParserHintsTest extends TestCase
         yield 'a concurrency region' => ["stateDiagram-v2\n    A --> B\n    --\n", 'concurrency regions ("--") are not supported'];
         yield 'a created participant' => ["sequenceDiagram\n    destroy A\n", 'participant creation and destruction are not supported'];
         yield 'a box' => ["sequenceDiagram\n    box Aqua Group\n", '"box" groups are not supported'];
-        yield 'a numbered autonumber' => ["sequenceDiagram\n    autonumber 10\n", 'a numbered autonumber is not supported; write "autonumber" alone'];
         yield 'a branch order' => ["gitGraph\n    branch dev order: 2\n", '"order:" on a branch is not supported'];
         yield 'excluded days' => ["gantt\n    weekend friday\n    A : 2026-01-05, 1d\n", 'move task dates and are not supported'];
         yield 'a vertical marker' => ["gantt\n    A : crit, vert, 2026-01-05, 1d\n", 'the "vert" tag is not supported'];
@@ -50,7 +49,7 @@ final class ParserHintsTest extends TestCase
         yield 'a dash and an arrow in a link label' => ["flowchart LR\n    A -->|a->b| B@{ shape: rect }\n", 'the "@{ shape: … }" form is not supported'];
         yield 'a dash and an arrow in a bracket' => ["flowchart LR\n    A[x->y] --o B\n", 'circle-ended links are not supported'];
         yield 'a dash and an arrow in a state note' => ["stateDiagram-v2\n    note \"a->b\" as N\n", 'Unsupported state diagram syntax at line 2'];
-        yield 'autonumber turned off' => ["sequenceDiagram\n    autonumber off\n    A->>B: hi\n", 'Unsupported sequence diagram syntax at line 2'];
+        yield 'autonumber with three decimals' => ["sequenceDiagram\n    autonumber 1.125\n    A->>B: hi\n", 'Unsupported sequence diagram syntax at line 2'];
         yield 'an order in a branch name' => ["gitGraph\n    branch \"my order: 1\"\n", 'Unsupported gitGraph syntax at line 2'];
     }
 

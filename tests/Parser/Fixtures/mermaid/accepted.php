@@ -28,6 +28,7 @@ return [
     'c4' => Atelier\Diagram\C4\C4Diagram::class,
     'flowchart-shapes' => Atelier\Diagram\Flow\Flowchart::class,
     'sequence-fragments' => Atelier\Diagram\Sequence\SequenceDiagram::class,
+    'sequence-autonumber' => Atelier\Diagram\Sequence\SequenceDiagram::class,
     'state-composite' => Atelier\Diagram\State\StateDiagram::class,
     'class-relations' => Atelier\Diagram\ClassDiagram\ClassDiagram::class,
     'er-keys' => Atelier\Diagram\Er\ErDiagram::class,

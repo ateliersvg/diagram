@@ -54,7 +54,7 @@ sequenceDiagram
 | `-x` / `--x` | lost message, cross at the end | `SolidCross` / `DashedCross` |
 | `-)` / `--)` | asynchronous message, open arrowhead | `SolidAsync` / `DashedAsync` |
 
-`participant` draws a box, `actor` a person. `loop`, `alt`, `opt`, `par`, `critical` and `break` blocks close with `end` and nest to any depth; `else`, `and` and `option` separate the branches of `alt`, `par` and `critical`. `rect rgb(191, 223, 255)` shades the background behind a run of messages. `activate` / `deactivate` draw an activation bar, and so do the `+` and `-` shorthands on an arrow. `Note over A`, `Note over A,B`, `Note left of A` and `Note right of A` attach a note after the message above. `autonumber` numbers the messages. Messages auto-declare unknown participants. Full grammar: [Mermaid support](../mermaid.md#sequence-diagram-subset).
+`participant` draws a box, `actor` a person. `loop`, `alt`, `opt`, `par`, `critical` and `break` blocks close with `end` and nest to any depth; `else`, `and` and `option` separate the branches of `alt`, `par` and `critical`. `rect rgb(191, 223, 255)` shades the background behind a run of messages. `activate` / `deactivate` draw an activation bar, and so do the `+` and `-` shorthands on an arrow. `Note over A`, `Note over A,B`, `Note left of A` and `Note right of A` attach a note after the message above. `autonumber` numbers the messages that follow it, `autonumber off` stops, and `autonumber 10 5` restarts at 10 and counts by 5. Messages auto-declare unknown participants. Full grammar: [Mermaid support](../mermaid.md#sequence-diagram-subset).
 
 ## Builder API
 
@@ -142,7 +142,13 @@ Diagram::sequence()
   | `$through` | `?string` | `noteOver()` only: second participant the note spans to. |
 
 `autonumber()`
-: Numbers each message in order.
+: Shows message numbers from the next message on, or hides them. As in Mermaid, every message counts, shown or not: called after the first message, it numbers the second one 2.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$autonumber` | `bool` | `true` shows the numbers, `false` hides them (`autonumber off`). |
+  | `$start` | `?float` | Number of the next message, at most two decimals; zero keeps the count. |
+  | `$step` | `?float` | What each message adds, after a start: 1 when not given; zero keeps the step. |
 
 `activate()` / `deactivate()`
 : Opens or closes an activation bar. Invalid activation state throws; bars left open at `build()` close at the last message.
@@ -179,7 +185,7 @@ Diagram::sequence()
 | `loop()`, `alt()`, `opt()`, `par()`, `critical()`, `break()` | none | frame a run of messages; branches split it; fragments nest |
 | `highlight(color, content)` | none | shades the background behind a run of messages |
 | `noteOver()`, `noteLeftOf()`, `noteRightOf()` | none | note after the last message |
-| `autonumber()` | off | numbers each message |
+| `autonumber()` | off | numbers the messages that follow |
 | `activate()` / `deactivate()` | none | activation bars over a lifeline |
 
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.

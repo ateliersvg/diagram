@@ -281,7 +281,8 @@ final readonly class Preamble
     }
 
     /**
-     * Reads a `%%{...}%%` directive, which may span lines, and blanks it.
+     * Reads a `%%{...}%%` directive, which may span lines, and blanks it;
+     * a statement after it on its last line is kept, and read next.
      * Mermaid reads the arguments of `init` (or `initialize`) as JSON once
      * single quotes are turned into double quotes; this does the same.
      *
@@ -306,11 +307,13 @@ final readonly class Preamble
 
             return [$index, [], null, false];
         }
-        $end = $close;
-
-        for ($blank = $index; $blank <= $end; ++$blank) {
+        // What follows the directive on its last line, such as the header, stays to be read.
+        $rest = ltrim(substr($lines[$close], (int) strpos($lines[$close], '}%%') + 3));
+        for ($blank = $index; $blank <= $close; ++$blank) {
             $lines[$blank] = '';
         }
+        $lines[$close] = $rest;
+        $end = '' === $rest ? $close : $close - 1;
         $type = '' !== $match[1] ? $match[1] : $match[2];
         if (1 !== preg_match('/^init(?:ialize)?$/', $type)) {
             return [$end, [[$type, true, $line]], null, false];

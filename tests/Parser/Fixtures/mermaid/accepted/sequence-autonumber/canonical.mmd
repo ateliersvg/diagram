@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant A
+    participant B
+    A->>B: Ping
+    autonumber 10 5
+    B->>A: Pong
+    loop Retry
+    autonumber off
+    A->>B: Again
+    end
+    autonumber
+    B->>A: Done
