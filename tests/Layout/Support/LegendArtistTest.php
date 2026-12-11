@@ -86,7 +86,7 @@ final class LegendArtistTest extends TestCase
         // labelFrame.y = 200 + (12 - 10) / 2 = 201, plus ascent 8 = 209.
         $this->assertSame(209.0, $label0->y);
         $this->assertSame('main', $label0->text);
-        $this->assertSame('#64748b', $label0->style->fill);
+        $this->assertSame('#5b6577', $label0->style->fill);
 
         $swatch1 = $nodes[2];
         $this->assertInstanceOf(RectNode::class, $swatch1);

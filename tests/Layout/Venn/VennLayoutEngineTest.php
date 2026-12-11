@@ -63,11 +63,13 @@ final class VennLayoutEngineTest extends TestCase
         $this->assertSame(200.0, $scene->width);
         $this->assertSame(400.0, $scene->height);
 
-        $circles = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof CircleNode));
+        // The outlines, drawn over the translucent fills, carry the stroke.
+        $circles = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof CircleNode && null === $node->style->fill));
         $this->assertCount(2, $circles);
         foreach ($circles as $circle) {
             \assert($circle instanceof CircleNode);
             $this->assertSame(10.0, $circle->style->strokeWidth);
+            $this->assertSame(Theme::default()->nodeStrokeColor, $circle->style->stroke, 'A width set by the user outlines in the theme stroke colour.');
             $this->assertGreaterThanOrEqual(8.0, $circle->cx - $circle->r);
             $this->assertLessThanOrEqual(192.0, $circle->cx + $circle->r);
             $this->assertGreaterThanOrEqual(16.0, $circle->cy - $circle->r);
@@ -91,7 +93,7 @@ final class VennLayoutEngineTest extends TestCase
 
         $scene = (new VennLayoutEngine())->layout($diagram, Theme::default());
 
-        $circles = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof CircleNode));
+        $circles = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof CircleNode && null !== $node->style->fill));
         $this->assertCount(3, $circles);
         [$a, $b, $c] = $circles;
         \assert($a instanceof CircleNode && $b instanceof CircleNode && $c instanceof CircleNode);

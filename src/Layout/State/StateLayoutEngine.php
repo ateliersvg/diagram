@@ -268,7 +268,7 @@ final class StateLayoutEngine
             return $tb ? [$originX + $cross, $originY + $main] : [$originX + $main, $originY + $cross];
         };
 
-        $edgeStyle = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
+        $edgeStyle = ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth);
         $arrowLength = 1.25 * $su;
         $arrowHalfWidth = 0.5 * $su;
         $maxCross = $contentCross;
@@ -293,7 +293,7 @@ final class StateLayoutEngine
                 [$sx, $sy] = $point($s[0], $s[1]);
                 [$tx, $ty] = $point($t[0], $t[1]);
                 $edgeNodes[] = new LineNode($sx, $sy, $tx, $ty, $edgeStyle);
-                $edgeNodes[] = $this->arrowHeads->arrow($tx, $ty, $tx - $sx, $ty - $sy, $arrowLength, $arrowHalfWidth, $theme->nodeStrokeColor);
+                $edgeNodes[] = $this->arrowHeads->arrow($tx, $ty, $tx - $sx, $ty - $sy, $arrowLength, $arrowHalfWidth, $theme->edgeColor);
                 if (null !== $label) {
                     $angle = $tb ? null : rad2deg(atan2($ty - $sy, $tx - $sx));
                     if (null !== $angle && abs($angle) > 90.0) {
@@ -317,7 +317,7 @@ final class StateLayoutEngine
             [$c2x, $c2y] = $point($c2[0], $c2[1]);
             [$tx, $ty] = $point($t[0], $t[1]);
             $edgeNodes[] = new PathNode(PathData::cubic($sx, $sy, $c1x, $c1y, $c2x, $c2y, $tx, $ty), $edgeStyle);
-            $edgeNodes[] = $this->arrowHeads->arrow($tx, $ty, $tx - $c2x, $ty - $c2y, $arrowLength, $arrowHalfWidth, $theme->nodeStrokeColor);
+            $edgeNodes[] = $this->arrowHeads->arrow($tx, $ty, $tx - $c2x, $ty - $c2y, $arrowLength, $arrowHalfWidth, $theme->edgeColor);
             if (null !== $label) {
                 // Cubic midpoint (t = 0.5).
                 $mx = ($sx + 3.0 * $c1x + 3.0 * $c2x + $tx) / 8.0;
@@ -337,7 +337,7 @@ final class StateLayoutEngine
             [$c2x, $c2y] = $point($mc + $q + $su, $edge + $loopDepth);
             [$tx, $ty] = $point($mc + $q, $edge);
             $edgeNodes[] = new PathNode(PathData::cubic($sx, $sy, $c1x, $c1y, $c2x, $c2y, $tx, $ty), $edgeStyle);
-            $edgeNodes[] = $this->arrowHeads->arrow($tx, $ty, $tx - $c2x, $ty - $c2y, $arrowLength, $arrowHalfWidth, $theme->nodeStrokeColor);
+            $edgeNodes[] = $this->arrowHeads->arrow($tx, $ty, $tx - $c2x, $ty - $c2y, $arrowLength, $arrowHalfWidth, $theme->edgeColor);
 
             $apex = $edge + 0.75 * $loopDepth;
             if (null !== $label) {
@@ -392,7 +392,7 @@ final class StateLayoutEngine
                 $labelMain = ($s[0] + $t[0]) / 2.0;
                 $labelCross = $apex;
             }
-            $edgeNodes[] = $this->arrowHeads->arrow($tx, $ty, $tx - $c2x, $ty - $c2y, $arrowLength, $arrowHalfWidth, $theme->nodeStrokeColor);
+            $edgeNodes[] = $this->arrowHeads->arrow($tx, $ty, $tx - $c2x, $ty - $c2y, $arrowLength, $arrowHalfWidth, $theme->edgeColor);
             if (null !== $label) {
                 [$lx, $ly] = $point($labelMain, $labelCross);
                 $labelNodes = [...$labelNodes, ...$this->edgeLabel($label, $lx, $ly, $theme)];
@@ -427,12 +427,12 @@ final class StateLayoutEngine
                 continue;
             }
             if (StateDiagram::INITIAL === $ids[$i]) {
-                $shapeNodes[] = new CircleNode($cx, $cy, 0.75 * $su, ShapeStyle::filled($theme->nodeStrokeColor));
+                $shapeNodes[] = new CircleNode($cx, $cy, 0.75 * $su, ShapeStyle::filled($theme->edgeColor));
                 continue;
             }
             if (StateDiagram::FINAL === $ids[$i]) {
-                $shapeNodes[] = new CircleNode($cx, $cy, $su, new ShapeStyle(fill: $theme->backgroundColor, stroke: $theme->nodeStrokeColor, strokeWidth: $theme->strokeWidth));
-                $shapeNodes[] = new CircleNode($cx, $cy, 0.5 * $su, ShapeStyle::filled($theme->nodeStrokeColor));
+                $shapeNodes[] = new CircleNode($cx, $cy, $su, new ShapeStyle(fill: $theme->backgroundColor, stroke: $theme->edgeColor, strokeWidth: $theme->strokeWidth));
+                $shapeNodes[] = new CircleNode($cx, $cy, 0.5 * $su, ShapeStyle::filled($theme->edgeColor));
                 continue;
             }
             $kind = $states[$i]->kind;
@@ -449,7 +449,7 @@ final class StateLayoutEngine
                 continue;
             }
             if (StateKind::State !== $kind) {
-                $shapeNodes[] = new RectNode($cx - $w / 2.0, $cy - $h / 2.0, $w, $h, ElementStyle::shape($styled, ShapeStyle::filled($theme->nodeStrokeColor)), 0.3 * $su);
+                $shapeNodes[] = new RectNode($cx - $w / 2.0, $cy - $h / 2.0, $w, $h, ElementStyle::shape($styled, ShapeStyle::filled($theme->edgeColor)), 0.3 * $su);
                 continue;
             }
             if (isset($composites[$i])) {
@@ -464,7 +464,7 @@ final class StateLayoutEngine
                 continue;
             }
             $shapeNodes[] = new RectNode($cx - $w / 2.0, $cy - $h / 2.0, $w, $h, ElementStyle::shape($styled, $boxStyle), 0.75 * $su);
-            $ownText = ElementStyle::text($styled, $textStyle);
+            $ownText = ElementStyle::text($styled, $textStyle, $theme);
             $metrics = $this->measurer->measureLine($labels[$i], $theme->fontSize, $ownText->fontWeight);
             $textNodes[] = new TextNode($cx, $cy - $metrics->height / 2.0 + $metrics->ascent, $labels[$i], $ownText);
         }

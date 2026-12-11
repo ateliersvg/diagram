@@ -100,13 +100,13 @@ Diagram::of($diagram)->saveSvg('out.svg');
 
 ## Themes
 
-Pie charts use `accentColors` per slice: slice `n` takes `accentColors[n % count]`, so palette size sets how many slices pass before colors repeat. Slices are outlined and their percentages written in `backgroundColor`; the legend uses `mutedTextColor`, the title `textColor`.
+Pie charts use `accentColors` per slice: slice `n` takes `accentColors[n % count]`, so palette size sets how many slices pass before colors repeat. Slices are outlined in `backgroundColor` and their percentages written in `inkOn()` of the slice; the legend uses `mutedTextColor`, the title `textColor`.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 
 <img src="../images/pie-chart-theme.svg" alt="The same pie chart in the dark preset">
 
-`Theme::dark()` on the same slices. Its six accent colors give each slice its own; the three of `blueprint()`, `mono()` and `neutral()` repeat from the fourth slice on.
+`Theme::dark()` on the same slices. Every preset has six accent colors, so colors repeat from the seventh slice on.
 
 ## Parse
 

@@ -127,7 +127,7 @@ final class JourneyLayoutEngine
             new RectNode($frame->right() - 4.0 * $su, $frame->y + $su, 3.0 * $su, 2.5 * $su, ShapeStyle::filled($scoreColor), 999.0),
         ];
 
-        $scoreStyle = new TextStyle($theme->fontFamily, 0.9 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->backgroundColor);
+        $scoreStyle = new TextStyle($theme->fontFamily, 0.9 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($scoreColor));
         $scoreMetrics = $this->measurer->measureLine((string) $task->score, $scoreStyle->fontSize, FontWeight::Bold);
         $nodes[] = new TextNode($frame->right() - 2.5 * $su, $frame->y + $su + (2.5 * $su - $scoreMetrics->height) / 2.0 + $scoreMetrics->ascent, (string) $task->score, $scoreStyle);
 

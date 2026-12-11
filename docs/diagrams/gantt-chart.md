@@ -136,7 +136,7 @@ Diagram::of($diagram)->saveSvg('out.svg');
 
 ## Themes
 
-Each section takes the next of `accentColors`, for its band and its bars. A `done` task is muted in `mutedTextColor`, an `active` one is filled with `nodeFillColor` and outlined in its section color, and a `crit` one is edged in `textColor`. Labels inside a bar are written in `backgroundColor`, the others and the section names in `textColor`, and the axis in `mutedTextColor`.
+Each section takes the next of `accentColors`, for its band and its bars. A `done` task is muted in `mutedTextColor`, an `active` one is filled with `nodeFillColor` and outlined in its section color, and a `crit` one is edged in `textColor`. Labels inside a bar are written in `inkOn()` of the bar, the others and the section names in `textColor`, and the axis in `mutedTextColor`.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 

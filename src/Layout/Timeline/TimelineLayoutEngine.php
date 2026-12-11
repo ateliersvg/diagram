@@ -70,7 +70,6 @@ final class TimelineLayoutEngine
         $cardStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth);
         $sectionStyle = new TextStyle($theme->fontFamily, 0.95 * $theme->fontSize, FontWeight::Bold, TextAnchor::End, $theme->textColor);
         $labelStyle = new TextStyle($theme->fontFamily, 0.94 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
-        $dateStyle = new TextStyle($theme->fontFamily, 0.78 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->backgroundColor);
 
         if (null !== $diagram->title) {
             $titleStyle = new TextStyle($theme->fontFamily, 1.28 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
@@ -86,6 +85,7 @@ final class TimelineLayoutEngine
             $laneTop = $top + $sectionIndex * $laneHeight;
             $axisY = $laneTop + $laneHeight / 2.0;
             $accent = $theme->accentColors[$sectionIndex % \count($theme->accentColors)];
+            $dateStyle = new TextStyle($theme->fontFamily, 0.78 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($accent));
 
             $nodes[] = new RectNode($margin, $laneTop + 1.2 * $su, $width - 2.0 * $margin, $laneHeight - 2.4 * $su, $laneStyle, 7.0);
             $nodes[] = new LineNode($laneStartX, $axisY, $laneEndX, $axisY, $axisStyle);

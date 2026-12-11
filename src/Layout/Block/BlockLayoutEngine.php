@@ -153,7 +153,7 @@ final class BlockLayoutEngine
             $frame = $frames[$node->id];
             // The theme, then the block's classes and style on top.
             $styled = $diagram->styles->forElement($node->id);
-            $ownLabel = ElementStyle::text($styled, $labelStyle);
+            $ownLabel = ElementStyle::text($styled, $labelStyle, $theme);
             $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, ElementStyle::shape($styled, $blockStyle), 3.0);
 
             $labelMetrics = $this->measurer->measureLine($node->label, $labelStyle->fontSize, $ownLabel->fontWeight);
@@ -176,7 +176,7 @@ final class BlockLayoutEngine
         $connection = $this->connector->connect($frames[$relationship->from], $frames[$relationship->to]);
         $start = $connection->startPoint();
         $end = $connection->endPoint();
-        $style = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
+        $style = ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth);
         $nodes = [];
 
         if ($labelsOnly) {
@@ -195,7 +195,7 @@ final class BlockLayoutEngine
             $nodes[] = new PathNode(PathData::connection($connection), $style);
         }
 
-        $nodes[] = $this->arrowHeads->arrow($end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, 1.15 * $theme->spacingUnit, 0.45 * $theme->spacingUnit, $theme->nodeStrokeColor);
+        $nodes[] = $this->arrowHeads->arrow($end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, 1.15 * $theme->spacingUnit, 0.45 * $theme->spacingUnit, $theme->edgeColor);
 
         return $nodes;
     }

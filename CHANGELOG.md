@@ -43,6 +43,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 ### Changed
 
+- **Every preset is readable**: `Theme::$edgeColor` and `withEdgeColor()` color connectors (null follows `nodeStrokeColor`); text on a colored fill, and on a `style` or `classDef` fill without `color` (flowchart, state, class, ER and block), takes `Theme::inkOn()`, the theme text or background color with the higher WCAG contrast (`Theme\Contrast`); every preset has six accents ordered for colour-blind readers; `neutral()` gets `#7d7567` outlines at 1px and its own `#655e53` edges (which no longer follow `withNodeStrokeColor()`), a git branch name too light to read on the background takes the text color, `default()` and `neutral()` darker muted text, `dark()` the default font size and spacing; Venn circles fill at 0.3 opacity with full-color outlines, done gantt bars at 0.35
 - `SequenceDiagramBuilder::autonumber()` numbers from where it is called, as Mermaid's `autonumber` does, and `autonumber(false)` stops numbering from there; called before the first message, as before, `autonumber()` numbers them all
 - **Timeline lines read `period : event`**, as Mermaid does, and one period can carry several events. Sources written as `Label : date` need their two sides swapped. Sections are optional. A period holds no colon; an event may hold one that no space follows (`Standup at 10:30`)
 - Every grammar with a title takes it from the frontmatter; mindmap and requirement diagrams have none

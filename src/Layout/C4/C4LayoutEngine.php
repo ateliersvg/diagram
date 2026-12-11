@@ -298,7 +298,7 @@ final class C4LayoutEngine
         $connection = $this->connector->connect($frames[$relationship->from], $frames[$relationship->to]);
         $start = $connection->startPoint();
         $end = $connection->endPoint();
-        $style = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
+        $style = ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth);
 
         if ($labelsOnly) {
             $label = $relationship->label->text;
@@ -317,7 +317,7 @@ final class C4LayoutEngine
         } else {
             $nodes[] = new PathNode(PathData::connection($connection), $style);
         }
-        $nodes[] = $this->arrowHeads->arrow($end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, 1.15 * $theme->spacingUnit, 0.45 * $theme->spacingUnit, $theme->nodeStrokeColor);
+        $nodes[] = $this->arrowHeads->arrow($end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, 1.15 * $theme->spacingUnit, 0.45 * $theme->spacingUnit, $theme->edgeColor);
 
         return $nodes;
     }

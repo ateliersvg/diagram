@@ -148,7 +148,7 @@ Diagram::of($diagram)->saveSvg('layout-kernel.svg');
 
 ## Themes
 
-Block diagrams use `nodeFillColor` for block boxes, `mutedTextColor` for block and group borders and the id text, `nodeStrokeColor` for connectors and arrowheads, and `textColor` for labels.
+Block diagrams use `nodeFillColor` for block boxes, `mutedTextColor` for block and group borders and the id text, `edgeColor` for connectors and arrowheads, and `textColor` for labels.
 
 A block can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. See [Mermaid support](../mermaid.md#block-diagram-subset).
 

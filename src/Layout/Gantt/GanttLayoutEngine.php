@@ -20,6 +20,7 @@ use Atelier\Diagram\Scene\Style\ShapeStyle;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\Theme\Contrast;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
@@ -48,6 +49,10 @@ final class GanttLayoutEngine
 
     /** A chart that starts and ends at once spans one day. */
     private const int EMPTY_SPAN = 86_400_000;
+
+    /** Opacity of a section band and of a done bar. */
+    private const float BAND_OPACITY = 0.12;
+    private const float DONE_OPACITY = 0.35;
 
     private readonly TitleArtist $titles;
 
@@ -106,7 +111,7 @@ final class GanttLayoutEngine
             $color = $theme->accentColors[$sectionIndex % \count($theme->accentColors)];
             $bandTop = $top + $position * $row;
             $bandHeight = \count($section->tasks) * $row;
-            $bands[] = new RectNode($margin, $bandTop, $plotLeft + $plotWidth - $margin, $bandHeight, new ShapeStyle($color, null, 0.0, opacity: 0.12));
+            $bands[] = new RectNode($margin, $bandTop, $plotLeft + $plotWidth - $margin, $bandHeight, new ShapeStyle($color, null, 0.0, opacity: self::BAND_OPACITY));
             if ('' !== $section->title) {
                 $metrics = $this->textMeasurer->measureLine($section->title, $sectionStyle->fontSize, FontWeight::Bold);
                 $labels[] = new TextNode($margin + $su, $bandTop + ($bandHeight - $metrics->height) / 2.0 + $metrics->ascent, $section->title, $sectionStyle);
@@ -166,11 +171,13 @@ final class GanttLayoutEngine
      */
     private function barStyle(GanttTask $task, string $color, Theme $theme): array
     {
-        [$fill, $stroke, $opacity, $ink] = match (true) {
-            $task->has(GanttTag::Done) => [$theme->mutedTextColor, $theme->mutedTextColor, 0.45, $theme->textColor],
-            $task->has(GanttTag::Active) => [$theme->nodeFillColor, $color, null, $theme->textColor],
-            default => [$color, $color, null, $theme->backgroundColor],
+        [$fill, $stroke, $opacity] = match (true) {
+            $task->has(GanttTag::Done) => [$theme->mutedTextColor, $theme->mutedTextColor, self::DONE_OPACITY],
+            $task->has(GanttTag::Active) => [$theme->nodeFillColor, $color, null],
+            default => [$color, $color, null],
         };
+        // A done bar is see-through: its label sits on the bar over the section band.
+        $ink = $theme->inkOn(null === $opacity ? $fill : Contrast::over($fill, $opacity, Contrast::over($color, self::BAND_OPACITY, $theme->backgroundColor)));
         $critical = $task->has(GanttTag::Crit);
 
         return [new ShapeStyle($fill, $critical ? $theme->textColor : $stroke, ($critical ? 2.0 : 1.0) * $theme->strokeWidth, opacity: $opacity), $ink];

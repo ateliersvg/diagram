@@ -124,9 +124,9 @@ This type has no direction or title knob: the two-column grouping is fixed.
 
 ## Themes
 
-Requirement diagrams use `accentColors` for the header band of each box: requirement boxes take `accentColors[4]`, element boxes take `accentColors[2]` (wrapped modulo the palette size), so a palette of at least five colors keeps the two kinds visually distinct. The title and kind text on that band are white. Box bodies use `nodeFillColor` and `nodeStrokeColor` with `strokeWidth`, field text uses `textColor`, and the group labels use `mutedTextColor`.
+Requirement diagrams use `accentColors` for the header band of each box: requirement boxes take `accentColors[4]`, element boxes take `accentColors[2]` (wrapped modulo the palette size), so a palette of at least five colors keeps the two kinds visually distinct. The title and kind text on that band are in `inkOn()` of it. Box bodies use `nodeFillColor` and `nodeStrokeColor` with `strokeWidth`, relationships `edgeColor`, field text uses `textColor`, and the group labels use `mutedTextColor`.
 
-All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`); with `mono()` the two kinds converge toward one accent. See [Theming](../theming.md).
+All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`); with `mono()` the two kinds differ in gray only. See [Theming](../theming.md).
 
 <img src="../images/requirement-diagram-theme.svg" alt="The same requirement diagram in the mono preset">
 

@@ -17,6 +17,17 @@ use Atelier\Diagram\Scene\PatternKind;
 final readonly class Theme
 {
     /**
+     * Connector color: edges, arrowheads, sequence messages, relations, ER
+     * cardinalities, autonumber discs. Follows nodeStrokeColor unless set.
+     */
+    public string $edgeColor;
+
+    /**
+     * The edge color as given, null when it follows nodeStrokeColor.
+     */
+    private ?string $ownEdgeColor;
+
+    /**
      * @param string                 $backgroundColor   diagram background color
      * @param string                 $nodeFillColor     default node fill
      * @param string                 $nodeStrokeColor   default node outline
@@ -30,6 +41,7 @@ final readonly class Theme
      * @param float|null             $minNodeWidth      optional minimum node width, px
      * @param float|null             $minNodeHeight     optional minimum node height, px
      * @param BackgroundPattern|null $backgroundPattern optional canvas decoration transferred onto the Scene
+     * @param string|null            $edgeColor         connector color (edges, arrowheads, messages, relations), null for $nodeStrokeColor
      */
     public function __construct(
         public string $backgroundColor,
@@ -45,7 +57,11 @@ final readonly class Theme
         public ?float $minNodeWidth = null,
         public ?float $minNodeHeight = null,
         public ?BackgroundPattern $backgroundPattern = null,
+        ?string $edgeColor = null,
     ) {
+        if (null !== $edgeColor && '' === trim($edgeColor)) {
+            throw new InvalidArgumentException('Theme edgeColor must be a color or null, got an empty string.');
+        }
         if ([] === $accentColors) {
             throw new InvalidArgumentException('Theme accentColors must be a non-empty list of colors.');
         }
@@ -64,6 +80,8 @@ final readonly class Theme
         if (null !== $minNodeHeight && $minNodeHeight <= 0.0) {
             throw new InvalidArgumentException(\sprintf('Theme minNodeHeight must be positive when set, got %s.', $minNodeHeight));
         }
+        $this->ownEdgeColor = $edgeColor;
+        $this->edgeColor = $edgeColor ?? $nodeStrokeColor;
     }
 
     /**
@@ -76,8 +94,8 @@ final readonly class Theme
             nodeFillColor: '#f1f5f9',
             nodeStrokeColor: '#334155',
             textColor: '#1e293b',
-            mutedTextColor: '#64748b',
-            accentColors: ['#2563eb', '#dc2626', '#16a34a', '#d97706', '#9333ea', '#0d9488'],
+            mutedTextColor: '#5b6577',
+            accentColors: ['#2563eb', '#d97706', '#db2777', '#dc2626', '#0f766e', '#15803d'],
             fontFamily: 'Helvetica, Arial, sans-serif',
             fontSize: 14.0,
             spacingUnit: 8.0,
@@ -97,10 +115,10 @@ final readonly class Theme
             nodeStrokeColor: '#67e8f9',
             textColor: '#f8fafc',
             mutedTextColor: '#94a3b8',
-            accentColors: ['#22d3ee', '#a78bfa', '#fb7185', '#34d399', '#fbbf24', '#60a5fa'],
+            accentColors: ['#22d3ee', '#fbbf24', '#34d399', '#a78bfa', '#fb7185', '#f97316'],
             fontFamily: 'Helvetica, Arial, sans-serif',
-            fontSize: 15.0,
-            spacingUnit: 9.0,
+            fontSize: 14.0,
+            spacingUnit: 8.0,
             strokeWidth: 1.8,
         );
     }
@@ -117,7 +135,7 @@ final readonly class Theme
             nodeStrokeColor: '#e6fbff',
             textColor: '#ffffff',
             mutedTextColor: '#bae6fd',
-            accentColors: ['#67e8f9', '#38bdf8', '#e6fbff'],
+            accentColors: ['#67e8f9', '#fcd34d', '#f9a8d4', '#a5b4fc', '#e6fbff', '#86efac'],
             fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
             fontSize: 13.0,
             spacingUnit: 8.0,
@@ -137,8 +155,8 @@ final readonly class Theme
     }
 
     /**
-     * A grayscale ink look: white field, near-black outlines and text, no
-     * accent hues.
+     * A grayscale ink look: white field, near-black outlines and text, six
+     * grays for accents.
      */
     public static function mono(): self
     {
@@ -148,7 +166,7 @@ final readonly class Theme
             nodeStrokeColor: '#111111',
             textColor: '#111111',
             mutedTextColor: '#4b5563',
-            accentColors: ['#111111', '#374151', '#6b7280'],
+            accentColors: ['#111111', '#4b5563', '#8b919a', '#262a30', '#6b7280', '#374151'],
             fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
             fontSize: 14.0,
             spacingUnit: 8.0,
@@ -157,23 +175,40 @@ final readonly class Theme
     }
 
     /**
-     * A warm paper look: soft beige field, low-contrast sand nodes, hairline
-     * strokes.
+     * A warm paper look: soft beige field, sand nodes, thin taupe outlines,
+     * darker connectors, six muted earth accents.
      */
     public static function neutral(): self
     {
         return new self(
             backgroundColor: '#f5f3ef',
             nodeFillColor: '#e4ded4',
-            nodeStrokeColor: '#d8d2c8',
+            nodeStrokeColor: '#7d7567',
             textColor: '#201f1c',
-            mutedTextColor: '#706a60',
-            accentColors: ['#b08968', '#9c6644', '#7f5539'],
+            mutedTextColor: '#5f594f',
+            accentColors: ['#9a4f2e', '#3f5f7f', '#4f6b45', '#74466a', '#80621a', '#3d6b66'],
             fontFamily: 'Optima, Candara, "Gill Sans", sans-serif',
             fontSize: 14.0,
             spacingUnit: 8.0,
-            strokeWidth: 0.7,
+            strokeWidth: 1.0,
+            edgeColor: '#655e53',
         );
+    }
+
+    /**
+     * The text color for text drawn on $fill: textColor or backgroundColor,
+     * whichever contrasts more with it (WCAG). textColor on a tie, or when a
+     * color cannot be read.
+     */
+    public function inkOn(string $fill): string
+    {
+        $onText = Contrast::ratio($fill, $this->textColor);
+        $onBackground = Contrast::ratio($fill, $this->backgroundColor);
+        if (null === $onText || null === $onBackground || $onText >= $onBackground) {
+            return $this->textColor;
+        }
+
+        return $this->backgroundColor;
     }
 
     public function withBackgroundColor(string $color): self
@@ -189,6 +224,14 @@ final readonly class Theme
     public function withNodeStrokeColor(string $color): self
     {
         return $this->with(['nodeStrokeColor' => $color]);
+    }
+
+    /**
+     * Null makes the edge color follow nodeStrokeColor again.
+     */
+    public function withEdgeColor(?string $color): self
+    {
+        return $this->with(['edgeColor' => $color]);
     }
 
     public function withTextColor(string $color): self
@@ -251,7 +294,7 @@ final readonly class Theme
     /**
      * A copy with $changes applied, checked by the constructor like any theme.
      *
-     * @param array{backgroundColor?: string, nodeFillColor?: string, nodeStrokeColor?: string, textColor?: string, mutedTextColor?: string, accentColors?: list<string>, fontFamily?: string, fontSize?: float, spacingUnit?: float, strokeWidth?: float, minNodeWidth?: float|null, minNodeHeight?: float|null, backgroundPattern?: BackgroundPattern|null} $changes
+     * @param array{backgroundColor?: string, nodeFillColor?: string, nodeStrokeColor?: string, textColor?: string, mutedTextColor?: string, accentColors?: list<string>, fontFamily?: string, fontSize?: float, spacingUnit?: float, strokeWidth?: float, minNodeWidth?: float|null, minNodeHeight?: float|null, backgroundPattern?: BackgroundPattern|null, edgeColor?: string|null} $changes
      */
     private function with(array $changes): self
     {
@@ -269,6 +312,7 @@ final readonly class Theme
             'minNodeWidth' => $this->minNodeWidth,
             'minNodeHeight' => $this->minNodeHeight,
             'backgroundPattern' => $this->backgroundPattern,
+            'edgeColor' => $this->ownEdgeColor,
             ...$changes,
         ]);
     }

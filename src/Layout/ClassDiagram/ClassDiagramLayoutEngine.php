@@ -210,8 +210,8 @@ final class ClassDiagramLayoutEngine
             $headerHeight = $headerHeights[$class->id];
             // The theme, then the class's classes and style on top.
             $styled = $diagram->styles->forElementInDefinitionOrder($class->id);
-            $ownTitle = ElementStyle::text($styled, $titleStyle);
-            $ownMember = ElementStyle::text($styled, $memberStyle);
+            $ownTitle = ElementStyle::text($styled, $titleStyle, $theme);
+            $ownMember = ElementStyle::text($styled, $memberStyle, $theme);
             $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, ElementStyle::shape($styled, $boxStyle), 4.0);
             $nodes[] = new LineNode($frame->x, $frame->y + $headerHeight, $frame->right(), $frame->y + $headerHeight, ElementStyle::shape($styled, $separatorStyle));
             $stereotypeHeight = $stereotypeHeights[$class->id];
@@ -249,7 +249,7 @@ final class ClassDiagramLayoutEngine
         $end = $connection->endPoint();
         $su = $theme->spacingUnit;
         $style = new ShapeStyle(
-            stroke: $theme->nodeStrokeColor,
+            stroke: $theme->edgeColor,
             strokeWidth: $theme->strokeWidth,
             lineStyle: $relation->kind->isDashed() ? LineStyle::Dashed : LineStyle::Solid,
             strokeLineCap: StrokeLineCap::Round,
@@ -291,12 +291,12 @@ final class ClassDiagramLayoutEngine
 
         $tx = $connection->tipTangent->x;
         $ty = $connection->tipTangent->y;
-        $hollow = new ShapeStyle($theme->backgroundColor, $theme->nodeStrokeColor, $theme->strokeWidth, strokeLineJoin: StrokeLineJoin::Round);
+        $hollow = new ShapeStyle($theme->backgroundColor, $theme->edgeColor, $theme->strokeWidth, strokeLineJoin: StrokeLineJoin::Round);
         $marker = match ($relation->kind) {
-            ClassRelationKind::Association => $this->arrowHeads->arrow($end->x, $end->y, $tx, $ty, 1.15 * $su, 0.45 * $su, $theme->nodeStrokeColor),
-            ClassRelationKind::Dependency => $this->arrowHeads->open($end->x, $end->y, $tx, $ty, 1.15 * $su, 0.5 * $su, $theme->nodeStrokeColor, $theme->strokeWidth),
-            ClassRelationKind::Inheritance, ClassRelationKind::Realization => new PathNode($this->arrowHeads->arrow($end->x, $end->y, $tx, $ty, 1.5 * $su, 0.75 * $su, $theme->nodeStrokeColor)->data, $hollow),
-            ClassRelationKind::Composition => $this->diamond($end->x, $end->y, $tx, $ty, $su, ShapeStyle::filled($theme->nodeStrokeColor)),
+            ClassRelationKind::Association => $this->arrowHeads->arrow($end->x, $end->y, $tx, $ty, 1.15 * $su, 0.45 * $su, $theme->edgeColor),
+            ClassRelationKind::Dependency => $this->arrowHeads->open($end->x, $end->y, $tx, $ty, 1.15 * $su, 0.5 * $su, $theme->edgeColor, $theme->strokeWidth),
+            ClassRelationKind::Inheritance, ClassRelationKind::Realization => new PathNode($this->arrowHeads->arrow($end->x, $end->y, $tx, $ty, 1.5 * $su, 0.75 * $su, $theme->edgeColor)->data, $hollow),
+            ClassRelationKind::Composition => $this->diamond($end->x, $end->y, $tx, $ty, $su, ShapeStyle::filled($theme->edgeColor)),
             ClassRelationKind::Aggregation => $this->diamond($end->x, $end->y, $tx, $ty, $su, $hollow),
             ClassRelationKind::Link, ClassRelationKind::DashedLink => null,
         };

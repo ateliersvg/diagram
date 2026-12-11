@@ -102,7 +102,7 @@ Diagram::of($diagram)->saveSvg('checkout.svg');
 
 ## Themes
 
-Journey diagrams use `nodeFillColor` (mixed toward `backgroundColor` for the lane body), `nodeStrokeColor` (lane borders and header rule), `textColor` (titles and task text), `mutedTextColor` (actor captions), `backgroundColor` (canvas and score-badge numbers), and the `fontFamily` / `fontSize` pair. Task cards derive their wash and badge from `accentColors[0]`.
+Journey diagrams use `nodeFillColor` (mixed toward `backgroundColor` for the lane body), `nodeStrokeColor` (lane borders and header rule), `textColor` (titles and task text), `mutedTextColor` (actor captions), `backgroundColor` (canvas), and the `fontFamily` / `fontSize` pair. Task cards derive their wash and badge from `accentColors[0]`; the score on the badge is in `inkOn()` of it.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 

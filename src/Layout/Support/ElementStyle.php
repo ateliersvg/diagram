@@ -8,6 +8,7 @@ use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Model\Style;
 use Atelier\Diagram\Scene\Style\ShapeStyle;
 use Atelier\Diagram\Scene\Style\TextStyle;
+use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Text\FontWeight;
 
 /**
@@ -40,13 +41,20 @@ final class ElementStyle
         );
     }
 
-    public static function text(?Style $style, TextStyle $theme): TextStyle
+    /**
+     * A style that sets a fill but no colour gets the theme's text or
+     * background colour, whichever reads better on that fill.
+     */
+    public static function text(?Style $style, TextStyle $base, ?Theme $theme = null): TextStyle
     {
         if (null === $style) {
-            return $theme;
+            return $base;
         }
 
-        return new TextStyle($theme->fontFamily, $theme->fontSize, self::weight($style, $theme->fontWeight), $theme->anchor, $style->color() ?? $theme->fill);
+        $fill = $style->fill();
+        $color = $style->color() ?? (null !== $fill && null !== $theme ? $theme->inkOn($fill) : $base->fill);
+
+        return new TextStyle($base->fontFamily, $base->fontSize, self::weight($style, $base->fontWeight), $base->anchor, $color);
     }
 
     public static function weight(?Style $style, FontWeight $theme = FontWeight::Normal): FontWeight

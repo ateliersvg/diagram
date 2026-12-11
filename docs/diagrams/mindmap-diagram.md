@@ -103,7 +103,7 @@ There is no direction or title knob: the tree always lays out left-to-right and 
 
 ## Themes
 
-The root uses `accentColors[0]` for its fill and stroke, with white label text. Deeper nodes use `nodeFillColor` and `nodeStrokeColor`, `textColor` labels, and `nodeStrokeColor` connectors.
+The root uses `accentColors[0]` for its fill and stroke, with its label in `inkOn()` of it. Deeper nodes use `nodeFillColor` and `nodeStrokeColor`, `textColor` labels, and `edgeColor` connectors.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 

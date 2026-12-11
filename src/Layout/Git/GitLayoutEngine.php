@@ -23,6 +23,7 @@ use Atelier\Diagram\Scene\Style\ShapeStyle;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\Theme\Contrast;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Text\CharWidthTextMeasurer;
 use Atelier\Layout\Text\FontWeight;
@@ -236,7 +237,7 @@ final class GitLayoutEngine
         // Branch labels at lane start.
         foreach ($graph->branches as $lane => $branch) {
             $metrics = $this->textMeasurer->measureLine($branch->name, $theme->fontSize, FontWeight::Bold);
-            $style = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, $ltr ? TextAnchor::End : TextAnchor::Middle, $this->laneColor($theme, $lane));
+            $style = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, $ltr ? TextAnchor::End : TextAnchor::Middle, $this->branchNameColor($theme, $lane));
             if ($ltr) {
                 $laneY = $laneOrigin + $lane * $laneSpacing;
                 $baseline = $laneY + $metrics->ascent - $metrics->height / 2.0;
@@ -273,6 +274,17 @@ final class GitLayoutEngine
         }
 
         return new Scene($width, $height, $theme->backgroundColor, [...$edges, ...$dots, ...$decorations], title: $graph->title?->text);
+    }
+
+    /**
+     * The lane colour when it reads as text on the background (4.5:1),
+     * otherwise the text colour: the lane line beside it still names it.
+     */
+    private function branchNameColor(Theme $theme, int $lane): string
+    {
+        $color = $this->laneColor($theme, $lane);
+
+        return (Contrast::ratio($color, $theme->backgroundColor) ?? 0.0) >= 4.5 ? $color : $theme->textColor;
     }
 
     private function laneColor(Theme $theme, int $lane): string
