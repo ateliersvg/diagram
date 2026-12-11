@@ -54,9 +54,41 @@ final readonly class ConnectionLabelArtist
     }
 
     /**
+     * Room a label takes, its clearance included: what a layout must leave
+     * free for it.
+     */
+    public function room(string $text, Theme $theme, TextStyle $textStyle): Size
+    {
+        $unit = $theme->spacingUnit;
+        $metrics = $this->textMeasurer->wrap($text, self::MAX_WIDTH_UNITS * $unit, $textStyle->fontSize, self::LINE_HEIGHT, true, $textStyle->fontWeight);
+        $padding = 2.0 * self::AVOID_PADDING_UNITS * $unit;
+
+        return new Size(
+            min(self::MAX_WIDTH_UNITS * $unit, $metrics->width) * self::TEXT_WIDTH_SAFETY_FACTOR + 2.0 * self::HORIZONTAL_PADDING_UNITS * $unit + $padding,
+            $metrics->height + 2.0 * self::VERTICAL_PADDING_UNITS * $unit + $padding,
+        );
+    }
+
+    /**
      * @return list<NodeInterface>
      */
     public function nodes(
+        string $text,
+        OrthogonalConnection $connection,
+        RectIndex $avoidIndex,
+        Theme $theme,
+        TextStyle $textStyle,
+        ConnectionLabelPlacement $placement = ConnectionLabelPlacement::Centered,
+    ): array {
+        return $this->placed($text, $connection, $avoidIndex, $theme, $textStyle, $placement)['nodes'];
+    }
+
+    /**
+     * The label's halo and text, and the frame of the halo.
+     *
+     * @return array{frame: Rect, nodes: list<NodeInterface>}
+     */
+    public function placed(
         string $text,
         OrthogonalConnection $connection,
         RectIndex $avoidIndex,
@@ -110,6 +142,6 @@ final readonly class ConnectionLabelArtist
             );
         }
 
-        return $nodes;
+        return ['frame' => $placedLabel->frame, 'nodes' => $nodes];
     }
 }
