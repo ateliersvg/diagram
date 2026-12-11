@@ -14,6 +14,7 @@ Fifteen types, each with a fluent PHP builder, a layout engine, and an SVG rende
 <figure><a href="git-graph.md"><img src="../images/git-graph.svg" alt="A branching git history"></a><figcaption><a href="git-graph.md">Git graph</a></figcaption></figure>
 <figure><a href="venn-diagram.md"><img src="../images/venn-diagram.svg" alt="Three overlapping sets"></a><figcaption><a href="venn-diagram.md">Venn</a></figcaption></figure>
 <figure><a href="timeline-diagram.md"><img src="../images/timeline-diagram.svg" alt="A timeline with sections and dated events"></a><figcaption><a href="timeline-diagram.md">Timeline</a></figcaption></figure>
+<figure><a href="pie-chart.md"><img src="../images/pie-chart.svg" alt="A pie chart of build time by step"></a><figcaption><a href="pie-chart.md">Pie</a></figcaption></figure>
 <figure><a href="journey-diagram.md"><img src="../images/journey-diagram.svg" alt="A user journey with scored tasks"></a><figcaption><a href="journey-diagram.md">Journey</a></figcaption></figure>
 <figure><a href="mindmap-diagram.md"><img src="../images/mindmap-diagram.svg" alt="A mindmap branching from a central root"></a><figcaption><a href="mindmap-diagram.md">Mindmap</a></figcaption></figure>
 <figure><a href="requirement-diagram.md"><img src="../images/requirement-diagram.svg" alt="A requirement diagram with relationships"></a><figcaption><a href="requirement-diagram.md">Requirement</a></figcaption></figure>

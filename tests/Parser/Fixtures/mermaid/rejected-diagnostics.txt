@@ -208,6 +208,16 @@ Timeline section "Discovery" must contain at least one event [parser.semantic_er
 2 | section Discovery
   | ^^^^^^^^^^^^^^^^^
 
+# pie-unsupported-syntax
+Unsupported pie chart syntax [parser.unsupported_syntax] at line 2
+2 | "Dogs" : .5
+  | ^^^^^^^^^^^
+
+# pie-negative-value
+Pie slice "Dogs" must have a value of zero or more, got -1 [parser.semantic_error] at line 2
+2 | "Dogs" : -1
+  | ^^^^^^^^^^^
+
 # journey-unsupported-syntax
 Unsupported journey diagram syntax [parser.unsupported_syntax] at line 2
 2 | Open page: five: Customer

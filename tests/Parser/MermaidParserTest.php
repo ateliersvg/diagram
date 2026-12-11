@@ -181,14 +181,14 @@ final class MermaidParserTest extends TestCase
     public function testUnknownHeaderThrowsAtLineOne(): void
     {
         try {
-            (new MermaidParser())->parse("pie\nA : 10");
+            (new MermaidParser())->parse("gantt\nA : 10");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Unknown diagram header, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "graph", "classDiagram", "erDiagram", "timeline", "journey", "mindmap", "requirementDiagram", "kanban", "block", "block-beta", "architecture", "architecture-beta", "C4Context", "C4Container" or "C4Component" at line 1: "pie"', $exception->getMessage());
+            $this->assertSame('Unknown diagram header, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "graph", "classDiagram", "erDiagram", "timeline", "pie", "journey", "mindmap", "requirementDiagram", "kanban", "block", "block-beta", "architecture", "architecture-beta", "C4Context", "C4Container" or "C4Component" at line 1: "gantt"', $exception->getMessage());
             $this->assertSame('parser.unknown_header', $exception->getDiagnostic()->code);
             $this->assertSame(1, $exception->getLineNumber());
-            $this->assertSame('pie', $exception->getSourceLine());
-            $this->assertSame('pie', $exception->getDiagnostic()->source?->content);
+            $this->assertSame('gantt', $exception->getSourceLine());
+            $this->assertSame('gantt', $exception->getDiagnostic()->source?->content);
             $this->assertSame(1, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(1, $exception->getDiagnostic()->span->endLine);
         }
@@ -293,11 +293,11 @@ final class MermaidParserTest extends TestCase
 
     public function testTryParseReturnsFailureResultWithoutThrowing(): void
     {
-        $result = (new MermaidParser())->tryParse("pie\nA : 10");
+        $result = (new MermaidParser())->tryParse("gantt\nA : 10");
 
         $this->assertTrue($result->isFailure());
         $this->assertNull($result->getModel());
-        $this->assertSame('Unknown diagram header, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "graph", "classDiagram", "erDiagram", "timeline", "journey", "mindmap", "requirementDiagram", "kanban", "block", "block-beta", "architecture", "architecture-beta", "C4Context", "C4Container" or "C4Component" at line 1: "pie"', $result->getException()?->getMessage());
+        $this->assertSame('Unknown diagram header, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "graph", "classDiagram", "erDiagram", "timeline", "pie", "journey", "mindmap", "requirementDiagram", "kanban", "block", "block-beta", "architecture", "architecture-beta", "C4Context", "C4Container" or "C4Component" at line 1: "gantt"', $result->getException()?->getMessage());
         $this->assertSame('parser.unknown_header', $result->getDiagnostic()?->code);
         $this->assertSame(1, $result->getException()?->getLineNumber());
     }

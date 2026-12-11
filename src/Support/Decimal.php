@@ -49,4 +49,18 @@ final class Decimal
     {
         return (string) self::round($value);
     }
+
+    /**
+     * The shortest digits that read back as the same float, in plain
+     * notation: `42`, `42.5`, never `4.2E+1`.
+     */
+    public static function exact(float $value): string
+    {
+        $text = (string) $value;
+        if (str_contains($text, 'E')) {
+            $text = rtrim(rtrim(\sprintf('%.15F', $value), '0'), '.');
+        }
+
+        return $text;
+    }
 }

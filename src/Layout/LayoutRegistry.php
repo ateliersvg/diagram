@@ -17,6 +17,7 @@ use Atelier\Diagram\Kanban\KanbanDiagram;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Mindmap\MindmapDiagram;
 use Atelier\Diagram\Model\DiagramModel;
+use Atelier\Diagram\Pie\PieChart;
 use Atelier\Diagram\Requirement\RequirementDiagram;
 use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Sequence\SequenceDiagram;
@@ -72,6 +73,7 @@ final readonly class LayoutRegistry
             new LayoutHandler(Flowchart::class, static fn (Flowchart $flowchart, Theme $theme): Scene => (new Flow\FlowchartLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($flowchart, $theme)),
             new LayoutHandler(ClassDiagramModel::class, static fn (ClassDiagramModel $diagram, Theme $theme): Scene => (new ClassDiagram\ClassDiagramLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($diagram, $theme)),
             new LayoutHandler(ErDiagram::class, static fn (ErDiagram $diagram, Theme $theme): Scene => (new Er\ErLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($diagram, $theme)),
+            new LayoutHandler(PieChart::class, static fn (PieChart $chart, Theme $theme): Scene => (new Pie\PieLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($chart, $theme)),
             new LayoutHandler(TimelineDiagram::class, static fn (TimelineDiagram $diagram, Theme $theme): Scene => (new Timeline\TimelineLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($diagram, $theme)),
             new LayoutHandler(JourneyDiagram::class, static fn (JourneyDiagram $diagram, Theme $theme): Scene => (new Journey\JourneyLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($diagram, $theme)),
             new LayoutHandler(MindmapDiagram::class, static fn (MindmapDiagram $diagram, Theme $theme): Scene => (new Mindmap\MindmapLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($diagram, $theme)),

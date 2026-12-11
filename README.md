@@ -3,7 +3,7 @@
        alt="Atelier Diagram">
 </h1>
 
-<p align="center">Fifteen diagram families, from PHP or from Mermaid, rendered to SVG without a browser.</p>
+<p align="center">Sixteen diagram families, from PHP or from Mermaid, rendered to SVG without a browser.</p>
 
 <p align="center">
   <img alt="PHP Version" src="https://img.shields.io/badge/PHP-8.3%2B-7e73ee?labelColor=14141c">
@@ -30,7 +30,7 @@ echo Diagram::fromMermaid($source)->toSvg();
 The same model renders back to canonical Mermaid, and round-trip tests hold both directions to
 it. Backed by an extensive test suite and PHPStan at its highest level.
 
-**[Diagram types](#fifteen-diagram-types) · [Build from PHP](#build-from-php) ·
+**[Diagram types](#sixteen-diagram-types) · [Build from PHP](#build-from-php) ·
 [Parse Mermaid](#parse-mermaid) · [Render](#render) · [Theming](#theming) ·
 [Documentation](#documentation)**
 
@@ -61,7 +61,7 @@ file_put_contents('order.svg', Diagram::fromMermaid($source)->toSvg());
 The grammar is detected from the first significant line. See
 [Getting started](docs/getting-started.md).
 
-## Fifteen diagram types
+## Sixteen diagram types
 
 | Type | Mermaid header | Type | Mermaid header |
 |---|---|---|---|
@@ -72,7 +72,7 @@ The grammar is detected from the first significant line. See
 | [ER](docs/diagrams/er-diagram.md) | `erDiagram` | [Architecture](docs/diagrams/architecture-diagram.md) | `architecture` |
 | [Git graph](docs/diagrams/git-graph.md) | `gitGraph` | [C4](docs/diagrams/c4-diagram.md) | `C4Context` |
 | [Timeline](docs/diagrams/timeline-diagram.md) | `timeline` | [Venn](docs/diagrams/venn-diagram.md) | builder only |
-| [Journey](docs/diagrams/journey-diagram.md) | `journey` | | |
+| [Journey](docs/diagrams/journey-diagram.md) | `journey` | [Pie](docs/diagrams/pie-chart.md) | `pie` |
 
 Each page shows the same diagram three ways: its Mermaid source, the equivalent PHP, and the
 rendered result. Venn diagrams have no text form in this package.
@@ -115,7 +115,7 @@ Diagram::sequence()
 
 ## Parse Mermaid
 
-Fourteen of the fifteen families parse an exactly specified Mermaid grammar: flowchart shapes
+Fifteen of the sixteen families parse an exactly specified Mermaid grammar: flowchart shapes
 and link kinds, sequence fragments and notes, composite states, UML class relations, ER keys.
 Anything outside it throws a `ParseException` carrying the offending line number, rather than
 silently rendering something else.
@@ -160,7 +160,7 @@ $diagram->toSvg(Theme::dark());
 ## Documentation
 
 - [Getting started](docs/getting-started.md): install, first diagram, first render.
-- [Every diagram type](docs/diagrams/overview.md): compare the fifteen and pick one.
+- [Every diagram type](docs/diagrams/overview.md): compare the sixteen and pick one.
 - [Theming](docs/theming.md): presets, and the fields each one sets.
 - [Renderers](docs/renderers.md): SVG, Markdown, and canonical Mermaid.
 - [Mermaid support](docs/mermaid.md): the accepted subset, grammar by grammar.

@@ -70,4 +70,9 @@ final class DecimalTest extends TestCase
         $this->assertSame(97.58, Decimal::round(97.57500000000001705303));
         $this->assertSame(5.0, Decimal::round(5.0));
     }
+
+    public function testExactWritesTheShortestPlainDigitsThatReadBack(): void
+    {
+        $this->assertSame(['42', '42.96', '0.1', '100000000000000000000', '0.000001', '-3.5'], array_map(Decimal::exact(...), [42.0, 42.96, 0.1, 1e20, 1e-6, -3.5]));
+    }
 }

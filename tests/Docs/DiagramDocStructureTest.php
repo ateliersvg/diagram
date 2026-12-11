@@ -48,6 +48,7 @@ final class DiagramDocStructureTest extends TestCase
         yield 'class' => ['diagrams/class-diagram.md'];
         yield 'er' => ['diagrams/er-diagram.md'];
         yield 'timeline' => ['diagrams/timeline-diagram.md'];
+        yield 'pie' => ['diagrams/pie-chart.md'];
         yield 'journey' => ['diagrams/journey-diagram.md'];
         yield 'mindmap' => ['diagrams/mindmap-diagram.md'];
         yield 'requirement' => ['diagrams/requirement-diagram.md'];
