@@ -1,0 +1,16 @@
+---
+title: Release train
+---
+gitGraph
+    commit id: "init"
+    commit tag: "v1.0" type: HIGHLIGHT
+    branch develop
+    commit id: "feat"
+    commit type: REVERSE
+    checkout main
+    cherry-pick id: "feat"
+    merge develop id: "rel" tag: "v1.1" type: HIGHLIGHT
+    checkout develop
+    commit
+    checkout main
+    merge develop type: REVERSE

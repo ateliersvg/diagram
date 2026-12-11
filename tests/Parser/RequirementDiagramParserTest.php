@@ -167,4 +167,13 @@ final class RequirementDiagramParserTest extends TestCase
             $this->assertSame(3, $exception->getDiagnostic()->span->endLine);
         }
     }
+
+    public function testValuesMermaidCannotReadBareAreQuoted(): void
+    {
+        $source = "requirementDiagram\n    requirement checkout {\n        id: \"REQ-1\"\n        text: \"Pay, then ship: no surprise\"\n        risk: high\n    }\n";
+        $diagram = (new RequirementDiagramParser())->parse($source);
+
+        $this->assertSame(['id' => 'REQ-1', 'text' => 'Pay, then ship: no surprise', 'risk' => 'high'], $diagram->nodes[0]->fields);
+        $this->assertSame($source, (new RequirementDiagramSerializer())->serialize($diagram));
+    }
 }

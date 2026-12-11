@@ -597,7 +597,7 @@ function labelPolishPages(): array
                     timeline
                         title Enterprise onboarding rollout
                         section Discovery and contract
-                            Security questionnaire complete : 2026 Q1
+                            2026 Q1 : Security questionnaire complete
                             Data processing addendum signed : March approval window
                         section Migration
                             Historical import dry run : two-week validation

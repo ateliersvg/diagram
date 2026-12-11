@@ -122,7 +122,7 @@ final class MermaidParserTest extends TestCase
 
     public function testDispatchesTimelineHeaderToTimelineDiagramParser(): void
     {
-        $diagram = (new MermaidParser())->parse("timeline\nsection Discovery\nResearch complete : 2026-01");
+        $diagram = (new MermaidParser())->parse("timeline\nsection Discovery\n2026-01 : Research complete");
 
         $this->assertInstanceOf(TimelineDiagram::class, $diagram);
     }

@@ -56,7 +56,7 @@ final class FrontmatterTitleTest extends TestCase
         yield 'kanban' => ["kanban\n    todo [Todo]\n        a [Task]"];
         yield 'sequence' => ["sequenceDiagram\n    A->>B: hi"];
         yield 'state' => ["stateDiagram-v2\n    A --> B"];
-        yield 'timeline' => ["timeline\n    section S\n        Event : 2026"];
+        yield 'timeline' => ["timeline\n    section S\n        2026 : Event"];
         yield 'class' => ["classDiagram\n    class A"];
         yield 'er' => ["erDiagram\n    A ||--o{ B : has"];
         yield 'journey' => ["journey\n    section Browse\n        Open page: 5: Me"];

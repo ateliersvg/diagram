@@ -86,12 +86,14 @@ Header: `gitGraph`, optionally suffixed `LR:` or `TB:` (LR is the default). Then
 |---|---|
 | `commit` | commit on the current branch, auto-generated id |
 | `commit id: "x"` | commit with an explicit id |
-| `commit tag: "v1"` | commit with a tag (`id` and `tag` combine, in either order, each at most once) |
+| `commit tag: "v1"` | commit with a tag |
+| `commit type: HIGHLIGHT` | commit drawn as `NORMAL`, `REVERSE` or `HIGHLIGHT` (`id`, `tag` and `type` combine, in any order, each at most once) |
+| `cherry-pick id: "x"` | copy of a commit of another branch, with an optional `tag` |
 | `branch <name>` | create a branch at the current tip and check it out |
 | `checkout <name>` / `switch <name>` | switch the current branch |
-| `merge <name>` | merge the named branch into the current one |
+| `merge <name>` | merge the named branch into the current one, with the optional `id`, `tag` and `type` of a commit |
 
-Branch names are whitespace-free tokens. Everything else is rejected: `cherry-pick`, `commit type:`, `order:`, and options blocks.
+Branch names are whitespace-free tokens. A title is read from the frontmatter. Everything else is rejected: `order:` on a branch, `parent:` on a cherry-pick, and options blocks.
 
 ## Sequence diagram subset
 
@@ -100,18 +102,26 @@ Header: `sequenceDiagram`. Then:
 | Statement | Meaning |
 |---|---|
 | `title Text` | optional title |
-| `participant A` | declare participant A |
-| `participant A as Alice` | declare participant A with display label Alice |
-| `A->>B: label` | solid message; endpoints are auto-declared |
-| `A-->>B: label` | dashed reply-style message |
-| `loop Label` ... `end` | non-nested block spanning messages |
-| `alt Label` ... `end` | non-nested alternative block spanning messages |
-| `else Label` | branch separator inside `alt` |
-| `opt Label` ... `end` | optional block |
-| `par Label` / `and Label` ... `end` | parallel branch block |
+| `autonumber` | number each message |
+| `participant A` / `actor A` | declare a participant drawn as a box, or as a person |
+| `participant A as Alice` | declare with a display label (`actor` too) |
+| `A->>B: label` / `A-->>B: label` | message / dashed reply; endpoints are auto-declared |
+| `A->B: label` / `A-->B: label` | line without arrowhead |
+| `A-xB: label` / `A--xB: label` | lost message, cross at the end |
+| `A-)B: label` / `A--)B: label` | asynchronous message, open arrowhead |
+| `A->>+B: label` / `B-->>-A: label` | `+` activates the receiver, `-` deactivates the sender; an activation does not stack, so `+` on a participant already active is rejected |
 | `activate A` / `deactivate A` | activation span on a participant lifeline |
+| `loop Label` ... `end` | block spanning messages; blocks nest |
+| `alt Label` / `else Label` ... `end` | alternatives |
+| `opt Label` ... `end` | optional block |
+| `par Label` / `and Label` ... `end` | parallel branches |
+| `critical Label` / `option Label` ... `end` | critical region and its options |
+| `break Label` ... `end` | break out of the flow |
+| `rect rgb(191, 223, 255)` ... `end` | background highlight behind a run of messages |
+| `Note over A: text` / `Note over A,B: text` | note over one participant, or spanning two |
+| `Note left of A: text` / `Note right of A: text` | note beside a lifeline |
 
-Participant ids match `[A-Za-z_][A-Za-z0-9_]*`. Everything else is rejected: actors, notes, nested blocks, autonumber, and destruction markers.
+Participant ids match `[A-Za-z_][A-Za-z0-9_]*`. Every block must hold at least one message, and so must each branch. Participant creation and destruction, `box` groups and numbered `autonumber` are rejected.
 
 ## Flowchart subset
 
@@ -179,10 +189,12 @@ Header: `timeline`. Then:
 | Statement | Meaning |
 |---|---|
 | `title Product launch` | optional title |
-| `section Discovery` | starts a named horizontal lane |
-| `Research complete : 2026-01` | event label and date label in the current section |
+| `section Discovery` | starts a named horizontal lane; optional |
+| `2026-01 : Research complete` | a time period, then its event |
+| `2026-02 : Prototype review : Pricing set` | several events for one period |
+| `: Docs published` | continuation: one more event for the period above |
 
-Events must belong to an explicit section. Date values are free-text labels: they are not parsed, sorted, scaled, or treated as durations. The supported subset does not include calendar scaling, range bars, nested phases, styling, or date arithmetic.
+Time periods are free-text labels: they are shown as written, in source order. A colon followed by a space separates a period from its events, so a period holds no colon (nor `#`, which opens a comment in Mermaid), while an event may hold one that no space follows: `Morning : Standup at 10:30`. A timeline without `section` lines is a single unnamed lane. Versions up to 0.8 read each line as `Label : date`, the reverse of Mermaid; swap the two sides when upgrading.
 
 ## Journey diagram subset
 
@@ -203,11 +215,12 @@ Header: `mindmap`. Then:
 
 | Statement | Meaning |
 |---|---|
-| `root((Atelier))` | declare the single root node |
-| `  Layout` | child of the previous shallower node |
-| `    Grid` | grandchild, two spaces deeper |
+| `Atelier` / `root((Atelier))` | the single root node, the least indented line |
+| `  Layout` | child of the closest node above that sits further left |
+| `  id[Square]` / `id(Rounded)` / `id((Circle))` / `id{{Hexagon}}` | shaped node |
+| `  id["Mermaid (in, out)"]` | quoted label, for text holding brackets |
 
-The parser requires spaces only, exactly two spaces per level, one root, and no skipped indentation levels. The supported subset does not include icons, classes, markdown labels, arbitrary shapes, or multiple roots.
+Indentation is relative, in spaces. A shaped node keeps its written id, and a plain one gets a generated id. The bang and cloud shapes, `::icon()` and `:::class` lines, markdown labels, and multiple roots are rejected; lenient mode drops icons and classes.
 
 ## Requirement diagram subset
 
@@ -217,10 +230,10 @@ Header: `requirementDiagram`. Then:
 |---|---|
 | `requirement checkout {` ... `}` | requirement node block |
 | `element cart {` ... `}` | element node block |
-| `id: REQ-1` | simple key/value field inside a node block |
+| `id: "REQ-1"` / `risk: high` | key/value field inside a node block, the value bare or in double quotes |
 | `cart - satisfies -> checkout` | typed relationship |
 
-Relationship kinds are validated: `contains`, `copies`, `derives`, `satisfies`, `verifies`, `refines`, and `traces`. The supported subset does not include full SysML requirement semantics, nested packages, quoted rich fields, or generated IDs.
+Relationship kinds are validated: `contains`, `copies`, `derives`, `satisfies`, `verifies`, `refines`, and `traces`. A value holding more than letters, digits, spaces, `_` and `.` is written in double quotes, which is how Mermaid reads it. Full SysML requirement semantics, nested packages, and generated ids are outside the subset.
 
 ## Kanban subset
 
@@ -228,11 +241,14 @@ Header: `kanban`. Then:
 
 | Statement | Meaning |
 |---|---|
-| `    title Delivery board` | optional title, indented by 4 spaces |
-| `    todo [Todo]` | column declaration, indented by 4 spaces |
-| `        REQ-1 [Write parser]` | card in the current column, indented by 8 spaces |
+| `todo[Todo]` | column, at the shallowest indentation |
+| `    docs[Write the docs]` | card: any line indented deeper than its column |
+| `[In progress]` / `Review the parser` | item without an id; it gets `column1`, `card1`, and so on |
+| `id3[Update]@{ ticket: MC-2037, assigned: 'knsv', priority: 'High' }` | card metadata |
+| `title Delivery board` | title, read for compatibility; the canonical form is frontmatter |
+| `todo [Todo]` | spelling of earlier versions, still read |
 
-Columns and cards render in source order. Column/card ids match `[A-Za-z_][A-Za-z0-9_-]*`; labels are bracket text and cannot contain `]`. The supported subset does not include WIP limits, tags, assignees, priorities, swimlanes, or nested card metadata.
+Columns and cards render in source order. Ids match `[A-Za-z_][A-Za-z0-9_-]*`; labels are bracket text and cannot contain `]`. Indentation uses spaces. Metadata keys other than `ticket`, `assigned` and `priority` are rejected.
 
 ## Block diagram subset
 

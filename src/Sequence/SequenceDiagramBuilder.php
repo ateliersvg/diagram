@@ -38,7 +38,19 @@ final class SequenceDiagramBuilder
      */
     private array $activeParticipants = [];
 
+    /**
+     * @var list<SequenceNote>
+     */
+    private array $notes = [];
+
+    private bool $autonumber = false;
+
     private ?Title $title = null;
+
+    /**
+     * Fragment boundaries written since the last message, where a note goes.
+     */
+    private int $boundaries = 0;
 
     public function title(string $text): self
     {
@@ -49,12 +61,23 @@ final class SequenceDiagramBuilder
 
     public function participant(string $id, ?string $label = null): self
     {
-        $label ??= $id;
-        if (isset($this->participants[$id])) {
-            throw new InvalidArgumentException(\sprintf('Sequence participant "%s" is already declared.', $id));
-        }
+        return $this->declare($id, $label, false);
+    }
 
-        $this->participants[$id] = new Participant($id, $label);
+    /**
+     * Declares a participant drawn as a person.
+     */
+    public function actor(string $id, ?string $label = null): self
+    {
+        return $this->declare($id, $label, true);
+    }
+
+    /**
+     * Numbers each message in order.
+     */
+    public function autonumber(bool $autonumber = true): self
+    {
+        $this->autonumber = $autonumber;
 
         return $this;
     }
@@ -64,18 +87,112 @@ final class SequenceDiagramBuilder
         $this->ensureParticipant($from);
         $this->ensureParticipant($to);
         $this->messages[] = new Message($from, $to, $label, $arrow);
+        $this->boundaries = 0;
 
         return $this;
     }
 
     /**
+     * Low-level form taking message indexes; the closure methods below
+     * (loop(), alt(), par(), ...) compute them for you.
+     *
      * @param list<SequenceBlockBranch> $branches
      */
     public function block(SequenceBlockKind $kind, string $label, int $firstMessageIndex, int $lastMessageIndex, array $branches = []): self
     {
         $this->blocks[] = new SequenceBlock($kind, $label, $firstMessageIndex, $lastMessageIndex, $branches);
+        ++$this->boundaries;
 
         return $this;
+    }
+
+    /**
+     * Marks a block opening or a branch keyword written since the last
+     * message, so that a note added next stays after it; block() marks the
+     * block's `end`. The closure methods mark their own.
+     */
+    public function boundary(): self
+    {
+        ++$this->boundaries;
+
+        return $this;
+    }
+
+    /**
+     * @param \Closure(self): mixed $content
+     */
+    public function loop(string $label, \Closure $content): self
+    {
+        return $this->fragment(SequenceBlockKind::Loop, [$label => $content]);
+    }
+
+    /**
+     * @param \Closure(self): mixed $content
+     */
+    public function opt(string $label, \Closure $content): self
+    {
+        return $this->fragment(SequenceBlockKind::Opt, [$label => $content]);
+    }
+
+    /**
+     * @param \Closure(self): mixed $content
+     */
+    public function break(string $label, \Closure $content): self
+    {
+        return $this->fragment(SequenceBlockKind::Break, [$label => $content]);
+    }
+
+    /**
+     * Shades the background behind a run of messages.
+     *
+     * @param string                $color   a CSS colour such as `rgb(191, 223, 255)`
+     * @param \Closure(self): mixed $content
+     */
+    public function highlight(string $color, \Closure $content): self
+    {
+        return $this->fragment(SequenceBlockKind::Rect, [$color => $content]);
+    }
+
+    /**
+     * @param non-empty-array<string, \Closure(self): mixed> $branches label => content, one entry per alternative
+     */
+    public function alt(array $branches): self
+    {
+        return $this->fragment(SequenceBlockKind::Alt, $branches);
+    }
+
+    /**
+     * @param non-empty-array<string, \Closure(self): mixed> $branches label => content, one entry per parallel branch
+     */
+    public function par(array $branches): self
+    {
+        return $this->fragment(SequenceBlockKind::Par, $branches);
+    }
+
+    /**
+     * @param non-empty-array<string, \Closure(self): mixed> $branches label => content, the critical region then its options
+     */
+    public function critical(array $branches): self
+    {
+        return $this->fragment(SequenceBlockKind::Critical, $branches);
+    }
+
+    /**
+     * Note over one participant, or spanning two.
+     */
+    public function noteOver(string $participant, string $text, ?string $through = null): self
+    {
+        return $this->note($text, null === $through ? [$participant] : [$participant, $through], NotePlacement::Over);
+    }
+
+    public function noteLeftOf(string $participant, string $text): self
+    {
+        return $this->note($text, [$participant], NotePlacement::LeftOf);
+    }
+
+    public function noteRightOf(string $participant, string $text): self
+    {
+        return $this->note($text, [$participant], NotePlacement::RightOf);
     }
 
     public function activate(string $participant): self
@@ -122,7 +239,7 @@ final class SequenceDiagramBuilder
         }
         $this->activeParticipants = [];
 
-        return new SequenceDiagram(array_values($this->participants), $this->messages, $this->title, $this->blocks, $this->activations);
+        return new SequenceDiagram(array_values($this->participants), $this->messages, $this->title, $this->blocks, $this->activations, $this->notes, $this->autonumber);
     }
 
     /**
@@ -131,6 +248,58 @@ final class SequenceDiagramBuilder
     public function diagram(): Diagram
     {
         return Diagram::of($this->build());
+    }
+
+    private function declare(string $id, ?string $label, bool $actor): self
+    {
+        if (isset($this->participants[$id])) {
+            throw new InvalidArgumentException(\sprintf('Sequence participant "%s" is already declared.', $id));
+        }
+
+        $this->participants[$id] = new Participant($id, $label ?? $id, $actor);
+
+        return $this;
+    }
+
+    /**
+     * @param non-empty-list<string> $participants
+     */
+    private function note(string $text, array $participants, NotePlacement $placement): self
+    {
+        foreach ($participants as $participant) {
+            $this->ensureParticipant($participant);
+        }
+        $this->notes[] = new SequenceNote($text, $participants, $placement, \count($this->messages) - 1, $this->boundaries);
+
+        return $this;
+    }
+
+    /**
+     * @param array<string, \Closure(self): mixed> $branches
+     */
+    private function fragment(SequenceBlockKind $kind, array $branches): self
+    {
+        if ([] === $branches) {
+            throw new InvalidArgumentException(\sprintf('Sequence %s block must have at least one branch.', $kind->value));
+        }
+
+        $first = \count($this->messages);
+        $spans = [];
+        foreach ($branches as $label => $content) {
+            $start = \count($this->messages);
+            ++$this->boundaries;
+            $content($this);
+            $end = \count($this->messages) - 1;
+            if ($end < $start) {
+                throw new InvalidArgumentException(\sprintf('Sequence %s branch "%s" must contain at least one message.', $kind->value, $label));
+            }
+            $spans[] = new SequenceBlockBranch((string) $label, $start, $end);
+        }
+
+        $this->blocks[] = new SequenceBlock($kind, $spans[0]->label, $first, \count($this->messages) - 1, $spans);
+        ++$this->boundaries;
+
+        return $this;
     }
 
     private function ensureParticipant(string $id): void

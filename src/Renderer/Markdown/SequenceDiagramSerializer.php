@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Renderer\Markdown;
 
+use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Sequence\Message;
 use Atelier\Diagram\Sequence\Participant;
-use Atelier\Diagram\Sequence\SequenceBlockKind;
 use Atelier\Diagram\Sequence\SequenceDiagram;
+use Atelier\Diagram\Sequence\SequenceNote;
 
 /**
  * Serializes SequenceDiagram to canonical Mermaid sequenceDiagram source.
@@ -29,21 +30,35 @@ final class SequenceDiagramSerializer
             $lines[] = '    title '.$diagram->title->text;
         }
 
+        if ($diagram->autonumber) {
+            $lines[] = '    autonumber';
+        }
+
         foreach ($diagram->participants as $participant) {
             $lines[] = '    '.$this->participantLine($participant);
         }
 
+        // Blocks are message ranges; at one message an outer block opens
+        // before the blocks it contains and closes after them.
         $starts = [];
         $ends = [];
         $branches = [];
-        foreach ($diagram->blocks as $block) {
-            $starts[$block->firstMessageIndex][] = $block;
-            $ends[$block->lastMessageIndex][] = $block;
+        foreach ($diagram->blocks as $order => $block) {
+            $starts[$block->firstMessageIndex][] = [$block, $order];
+            $ends[$block->lastMessageIndex][] = [$block, $order];
             foreach ($block->branches as $branch) {
                 if ($branch->firstMessageIndex !== $block->firstMessageIndex) {
                     $branches[$branch->firstMessageIndex][] = [$block, $branch];
                 }
             }
+        }
+        foreach ($starts as $index => $opening) {
+            usort($opening, static fn (array $a, array $b): int => [$b[0]->lastMessageIndex, $b[1]] <=> [$a[0]->lastMessageIndex, $a[1]]);
+            $starts[$index] = $opening;
+        }
+        foreach ($ends as $index => $closing) {
+            usort($closing, static fn (array $a, array $b): int => [$b[0]->firstMessageIndex, $a[1]] <=> [$a[0]->firstMessageIndex, $b[1]]);
+            $ends[$index] = $closing;
         }
 
         $activations = [];
@@ -53,15 +68,47 @@ final class SequenceDiagramSerializer
             $deactivations[$activation->lastMessageIndex][] = $activation->participant;
         }
 
-        foreach ($diagram->messages as $index => $message) {
-            foreach ($starts[$index] ?? [] as $block) {
-                $this->assertSerializableText($block->label, \sprintf('label of %s block', $block->kind->value));
-                $lines[] = \sprintf('    %s %s', $block->kind->value, $block->label);
+        // Notes after a message go between the fragment boundaries that
+        // follow it, where they were written.
+        $notes = [];
+        foreach ($diagram->notes as $note) {
+            $notes[$note->afterMessageIndex][$note->boundaries][] = $note;
+        }
+
+        $count = \count($diagram->messages);
+        for ($index = 0; $index <= $count; ++$index) {
+            $boundaries = [];
+            foreach ($ends[$index - 1] ?? [] as $_) {
+                $boundaries[] = 'end';
             }
-            foreach ($branches[$index] ?? [] as [$block, $branch]) {
+            foreach ($index < $count ? $branches[$index] ?? [] : [] as [$block, $branch]) {
+                $keyword = $block->kind->branchKeyword() ?? throw new InvalidArgumentException(\sprintf('Cannot render sequence diagram to Mermaid: a %s block has a single branch.', $block->kind->value));
                 $this->assertSerializableText($branch->label, \sprintf('label of %s branch', $block->kind->value));
-                $lines[] = \sprintf('    %s %s', SequenceBlockKind::Par === $block->kind ? 'and' : 'else', $branch->label);
+                $boundaries[] = $keyword.' '.$branch->label;
             }
+            foreach ($index < $count ? $starts[$index] ?? [] : [] as [$block]) {
+                $this->assertSerializableText($block->label, \sprintf('label of %s block', $block->kind->value));
+                $boundaries[] = $block->kind->value.' '.$block->label;
+            }
+            $gap = $notes[$index - 1] ?? [];
+            ksort($gap);
+            foreach ($boundaries as $at => $boundary) {
+                foreach ($gap[$at] ?? [] as $note) {
+                    $lines[] = '    '.$this->noteLine($note);
+                }
+                $lines[] = '    '.$boundary;
+            }
+            // A note past the last boundary of its gap follows them all.
+            foreach ($gap as $at => $group) {
+                foreach ($at >= \count($boundaries) ? $group : [] as $note) {
+                    $lines[] = '    '.$this->noteLine($note);
+                }
+            }
+            if ($index === $count) {
+                break;
+            }
+
+            $message = $diagram->messages[$index];
             $lines[] = '    '.$this->messageLine($message);
             foreach ($activations[$index] ?? [] as $participant) {
                 $this->assertSerializableId($participant, 'activation participant id');
@@ -71,12 +118,19 @@ final class SequenceDiagramSerializer
                 $this->assertSerializableId($participant, 'deactivation participant id');
                 $lines[] = '    deactivate '.$participant;
             }
-            foreach ($ends[$index] ?? [] as $block) {
-                $lines[] = '    end';
-            }
         }
 
         return implode("\n", $lines)."\n";
+    }
+
+    private function noteLine(SequenceNote $note): string
+    {
+        foreach ($note->participants as $participant) {
+            $this->assertSerializableId($participant, 'note participant id');
+        }
+        $this->assertSerializableText($note->text, 'note text');
+
+        return \sprintf('Note %s %s: %s', $note->placement->value, implode(',', $note->participants), $note->text);
     }
 
     private function participantLine(Participant $participant): string
@@ -84,11 +138,12 @@ final class SequenceDiagramSerializer
         $this->assertSerializableId($participant->id, 'participant id');
         $this->assertSerializableText($participant->label, \sprintf('label of participant "%s"', $participant->id));
 
+        $keyword = $participant->actor ? 'actor' : 'participant';
         if ($participant->label === $participant->id) {
-            return 'participant '.$participant->id;
+            return $keyword.' '.$participant->id;
         }
 
-        return \sprintf('participant %s as %s', $participant->id, $participant->label);
+        return \sprintf('%s %s as %s', $keyword, $participant->id, $participant->label);
     }
 
     private function messageLine(Message $message): string

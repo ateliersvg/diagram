@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Parser;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Mindmap\MindmapDiagram;
 use Atelier\Diagram\Mindmap\MindmapDiagramBuilder;
+use Atelier\Diagram\Mindmap\MindmapShape;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
 use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\ParseErrors;
@@ -22,16 +23,17 @@ use Atelier\Diagram\Parser\Support\SourceStatementRules;
  */
 final class MindmapDiagramParser implements MermaidDiagramParserInterface
 {
-    private const string ROOT = 'mindmap.root';
+    private const string SHAPED = 'mindmap.shaped';
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): MindmapDiagram
     {
         $builder = new MindmapDiagramBuilder();
         $rootSeen = false;
 
-        /** @var array<int, string> $stack */
+        /** @var list<array{0: int, 1: string}> $stack indentation and id of the open ancestors */
         $stack = [];
-        $lastDepth = -1;
+        /** @var array<string, true> $ids */
+        $ids = [];
         $sequence = 0;
 
         [$source, $header] = HeaderParser::resolve($source, $limits, $header);
@@ -43,58 +45,43 @@ final class MindmapDiagramParser implements MermaidDiagramParserInterface
             throw ParseErrors::expectedHeader($headerLine, '"mindmap"');
         }
 
+        // A generated id keeps clear of the ids written in the source.
+        preg_match_all('/^[ ]*([A-Za-z_][A-Za-z0-9_-]*)(?:\(|\[|\{\{|\))/m', $source, $written);
+        $reserved = array_fill_keys($written[1], true);
+
         foreach (new SourceLineStream($source, $limits, $header->nextOffset, $headerLine->number + 1) as $sourceLine) {
             if ($sourceLine->containsTab()) {
                 throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap indentation must use spaces only', ParserDiagnosticCode::IndentationTabs);
             }
 
-            if (0 !== $sourceLine->indent % 2) {
-                throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap indentation must use 2 spaces per level', ParserDiagnosticCode::IndentationStep);
-            }
-            if (0 === $sourceLine->indent) {
-                throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap nodes must be indented under the header', ParserDiagnosticCode::IndentationExpected);
-            }
-
-            $depth = (int) ($sourceLine->indent / 2) - 1;
-            if ($depth > $lastDepth + 1) {
-                throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap indentation cannot skip levels', ParserDiagnosticCode::IndentationSkip);
+            // Indentation is relative: a node hangs under the closest node
+            // above it that sits further left.
+            while ([] !== $stack && $stack[array_key_last($stack)][0] >= $sourceLine->indent) {
+                array_pop($stack);
             }
 
-            $label = $this->labelForLine($sourceLine, $depth);
-            $id = 'mindmap_node_'.++$sequence;
+            [$label, $shape, $writtenId] = $this->nodeForLine($sourceLine);
+            ++$sequence;
+            $id = null !== $writtenId && !isset($ids[$writtenId]) ? $writtenId : 'mindmap_node_'.$sequence;
+            while ($id !== $writtenId && (isset($ids[$id]) || isset($reserved[$id]))) {
+                $id = 'mindmap_node_'.(++$sequence);
+            }
+            $ids[$id] = true;
 
-            try {
-                if (0 === $depth) {
-                    if ($rootSeen) {
-                        throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap diagram must contain exactly one root', ParserDiagnosticCode::SemanticError);
-                    }
-                    $builder->root($label, $id);
-                    $rootSeen = true;
-                } else {
-                    if (!isset($stack[$depth - 1])) {
-                        // @codeCoverageIgnoreStart
-                        // Unreachable: the stack is always contiguous 0..lastDepth (the skip-level
-                        // guard above forbids gaps), so the parent at $depth - 1 always exists.
-                        throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap node is missing a parent at the previous indentation level', ParserDiagnosticCode::SemanticError);
-                        // @codeCoverageIgnoreEnd
-                    }
-                    $builder->child($stack[$depth - 1], $label, $id);
+            // Labels are non-empty, ids unique and the parent known, so the
+            // builder has nothing left to refuse here.
+            if ([] === $stack) {
+                if ($rootSeen) {
+                    throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap diagram must contain exactly one root', ParserDiagnosticCode::SemanticError);
                 }
-            } catch (InvalidArgumentException $exception) {
-                // @codeCoverageIgnoreStart
-                // Unreachable defensive boundary: labelForLine guarantees a non-empty label,
-                // auto-ids are unique, and the parent always exists, so the builder never throws.
-                throw ParseErrors::sourceSyntax($sourceLine, rtrim($exception->getMessage(), '.'), ParserDiagnosticCode::SemanticError, $exception);
-                // @codeCoverageIgnoreEnd
+
+                $builder->root($label, $id, $shape);
+                $rootSeen = true;
+            } else {
+                $builder->child($stack[array_key_last($stack)][1], $label, $id, $shape);
             }
 
-            $stack[$depth] = $id;
-            foreach (array_keys($stack) as $stackDepth) {
-                if ($stackDepth > $depth) {
-                    unset($stack[$stackDepth]);
-                }
-            }
-            $lastDepth = $depth;
+            $stack[] = [$sourceLine->indent, $id];
         }
 
         try {
@@ -104,27 +91,38 @@ final class MindmapDiagramParser implements MermaidDiagramParserInterface
         }
     }
 
-    private function labelForLine(SourceLine $sourceLine, int $depth): string
+    /**
+     * Reads `Label`, `id[Label]`, `id(Label)`, `id((Label))` or
+     * `id{{Label}}`, the label bare or in double quotes.
+     *
+     * @return array{0: string, 1: MindmapShape, 2: string|null} label, shape and written id
+     */
+    private function nodeForLine(SourceLine $sourceLine): array
     {
         $content = $sourceLine->trimmed;
         $matcher = SourceStatementMatcher::for($sourceLine);
 
-        if (0 === $depth && null !== ($match = $matcher->matchRule(self::rule(self::ROOT, '/^root\(\((.+)\)\)$/')))) {
-            return ParserValues::nonEmptyLabel($sourceLine->asRawLine(), $match->get(1), 'Mindmap root');
+        // Icons and classes dress a node up and carry nothing of the tree.
+        if (str_starts_with($content, '::')) {
+            throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap icons and classes are not supported', ParserDiagnosticCode::UnsupportedSyntax);
         }
 
-        if (str_contains($content, '((') || str_contains($content, '))')) {
-            throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap v0 only supports root((Text)) shape syntax on the root node', ParserDiagnosticCode::UnsupportedSyntax);
+        if (null !== ($match = $matcher->matchRule(self::rule(self::SHAPED, '/^([A-Za-z_][A-Za-z0-9_-]*)?(\(\(|\{\{|\[|\(|\)\)|\))(.*?)(\)\)|\}\}|\]|\)|\(\(|\()$/')))) {
+            $shape = MindmapShape::fromDelimiters($match->get(2), $match->get(4));
+            if (null === $shape) {
+                throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap nodes are plain, square, rounded, circle or hexagon', ParserDiagnosticCode::UnsupportedSyntax);
+            }
+
+            $label = trim($match->get(3));
+            if (1 === preg_match('/^"([^"]*)"$/', $label, $quoted)) {
+                $label = $quoted[1];
+            }
+            $id = $match->optional(1);
+
+            return [ParserValues::nonEmptyLabel($sourceLine->asRawLine(), $label, 'Mindmap node'), $shape, null !== $id && '' !== $id ? $id : null];
         }
 
-        if ('' === $content) {
-            // @codeCoverageIgnoreStart
-            // Unreachable: SourceLineStream never yields a line whose trimmed content is empty.
-            throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap node label must not be empty', ParserDiagnosticCode::EmptyLabel);
-            // @codeCoverageIgnoreEnd
-        }
-
-        return $content;
+        return [$content, MindmapShape::Default, null];
     }
 
     private static function rule(string $name, string $pattern): SourceStatementRule

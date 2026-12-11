@@ -41,10 +41,12 @@ final class TimelineLayoutEngine
         $maxEvents = 1;
         foreach ($diagram->sections as $section) {
             $maxEvents = max($maxEvents, \count($section->events));
-            $sectionTitleWidth = max(
-                $sectionTitleWidth,
-                $this->measurer->measureLine($section->title, 0.95 * $theme->fontSize, FontWeight::Bold)->width,
-            );
+            if ('' !== $section->title) {
+                $sectionTitleWidth = max(
+                    $sectionTitleWidth,
+                    $this->measurer->measureLine($section->title, 0.95 * $theme->fontSize, FontWeight::Bold)->width,
+                );
+            }
             foreach ($section->events as $event) {
                 $cardWidth = max(
                     $cardWidth,
@@ -54,7 +56,8 @@ final class TimelineLayoutEngine
             }
         }
 
-        $leftGutter = max(16.0 * $su, $sectionTitleWidth + 5.0 * $su);
+        // A timeline without named sections has nothing to print in the gutter.
+        $leftGutter = 0.0 === $sectionTitleWidth ? 3.0 * $su : max(16.0 * $su, $sectionTitleWidth + 5.0 * $su);
         $laneWidth = max(48.0 * $su, $maxEvents * $cardWidth + max(0, $maxEvents - 1) * $eventGap);
         $width = max(680.0, $margin * 2.0 + $leftGutter + $laneWidth);
         $height = max(220.0, $margin * 2.0 + $titleHeight + \count($diagram->sections) * $laneHeight);
@@ -87,8 +90,10 @@ final class TimelineLayoutEngine
             $nodes[] = new RectNode($margin, $laneTop + 1.2 * $su, $width - 2.0 * $margin, $laneHeight - 2.4 * $su, $laneStyle, 7.0);
             $nodes[] = new LineNode($laneStartX, $axisY, $laneEndX, $axisY, $axisStyle);
 
-            $sectionMetrics = $this->measurer->measureLine($section->title, $sectionStyle->fontSize, FontWeight::Bold);
-            $nodes[] = new TextNode($laneStartX - 2.0 * $su, $axisY - $sectionMetrics->height / 2.0 + $sectionMetrics->ascent, $section->title, $sectionStyle);
+            if ('' !== $section->title) {
+                $sectionMetrics = $this->measurer->measureLine($section->title, $sectionStyle->fontSize, FontWeight::Bold);
+                $nodes[] = new TextNode($laneStartX - 2.0 * $su, $axisY - $sectionMetrics->height / 2.0 + $sectionMetrics->ascent, $section->title, $sectionStyle);
+            }
 
             $eventCount = \count($section->events);
             foreach ($section->events as $eventIndex => $event) {

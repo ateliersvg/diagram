@@ -1,0 +1,32 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant W as Web
+    participant A as API
+    participant D as Orders DB
+    Note over U,W: Checkout starts
+    U->>W: Submit order
+    activate W
+    W->>A: POST /orders
+    activate A
+    rect rgb(191, 223, 255)
+    loop Retry up to 3 times
+    A->>D: INSERT order
+    alt Saved
+    D-->>A: ok
+    else Conflict
+    D--xA: duplicate key
+    Note right of D: Unique index on cart id
+    end
+    end
+    end
+    A-->>W: 201 Created
+    deactivate A
+    critical Payment
+    W-)A: charge
+    option Timeout
+    W->A: cancel
+    end
+    W-->>U: Confirmation
+    deactivate W
+    U->>U: Read receipt

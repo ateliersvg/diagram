@@ -21,7 +21,7 @@ A timeline is a sequence of events grouped into named sections, drawn as one hor
 
 ## Overview
 
-The model lives in `Atelier\Diagram\Timeline\`: `TimelineDiagram` (sections plus an optional `Title`), `TimelineSection` (`title`, a non-empty list of events), and `TimelineEvent` (`label`, `date`). All model classes are immutable.
+The model lives in `Atelier\Diagram\Timeline\`: `TimelineDiagram` (sections plus an optional `Title`), `TimelineSection` (`title`, empty for a timeline without lanes, and a non-empty list of events), and `TimelineEvent` (`label`, `date`). All model classes are immutable.
 
 Reach for it to show ordered events grouped into lanes: product plans, release narratives, incident reviews, and project phases. Use it when the point is "what happened in which lane" rather than a charted date scale. Dates are rendered as labels; they are not parsed or scaled onto a calendar axis.
 
@@ -31,14 +31,16 @@ Reach for it to show ordered events grouped into lanes: product plans, release n
 timeline
     title Product launch
     section Discovery
-        Research complete : 2026-01
-        Prototype review : 2026-02
+        2026-01 : Research complete
+        2026-02 : Prototype review
     section Build
-        Private beta : 2026-04
-        Public launch : 2026-06
+        2026-04 : Private beta
+        2026-06 : Public launch
 ```
 
-`title` is optional. Every event must belong to an explicit `section`, and each event line is `Label : date`. The date is a free-text label, not a parsed value. Unsupported Mermaid timeline features are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#timeline-subset).
+This is the Mermaid `timeline` grammar: a line is the time period, a colon, then the event. One period can carry several events, on the same line (`2004 : Facebook : Google`) or on continuation lines that start with a colon. `title` and `section` are both optional; a timeline without sections is a single lane. The time period is free text, shown as a label.
+
+> Versions up to 0.8 read the line the other way round (`Label : date`). Swap the two sides of each line when you upgrade. Full grammar: [Mermaid support](../mermaid.md#timeline-subset).
 
 ## Builder API
 
@@ -75,15 +77,18 @@ Diagram::of($diagram)->saveSvg('out.svg');
   | `$title` | `string` | Section title. |
 
 `event()`
-: Adds an event to the current section. Calling it before `section()` throws; the date remains a display label.
+: Adds an event to the current section; the date remains a display label. Called before any `section()`, the event joins an unnamed section, the form of a timeline without lanes.
 
   | Argument | Type | Description |
   |---|---|---|
   | `$label` | `string` | Event label. |
   | `$date` | `string` | Displayed date label. |
 
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+
 `build()`
-: Assembles the immutable `TimelineDiagram`. Missing sections and empty sections throw.
+: Assembles the immutable `TimelineDiagram`. A timeline without events throws, and so does an empty section.
 
 ## Options
 
@@ -116,7 +121,7 @@ $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
 ```
 
-`toMermaid()` / `toMarkdown()` serialize a built model back. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#timeline-subset).
+`toMermaid()` / `toMarkdown()` serialize a built model back, time period first, with the consecutive events of one period on one line. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#timeline-subset).
 
 ## Debug
 

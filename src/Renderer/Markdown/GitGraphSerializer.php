@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Renderer\Markdown;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Git\Branch;
 use Atelier\Diagram\Git\Commit;
+use Atelier\Diagram\Git\CommitType;
 use Atelier\Diagram\Git\GitGraph;
 use Atelier\Diagram\Git\GitGraphBuilder;
 use Atelier\Diagram\Model\Direction;
@@ -77,7 +78,7 @@ final class GitGraphSerializer
             throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: the first branch must be the initial "%s" branch.', GitGraphBuilder::INITIAL_BRANCH));
         }
 
-        $this->lines = [Direction::TopToBottom === $graph->direction ? 'gitGraph TB:' : 'gitGraph'];
+        $this->lines = [...MermaidSerializable::frontmatter($graph->title, 'git graph'), Direction::TopToBottom === $graph->direction ? 'gitGraph TB:' : 'gitGraph'];
         $this->tips = [$initial->name => null];
         $this->pending = \array_slice($graph->branches, 1);
         $this->commitsById = [];
@@ -155,35 +156,56 @@ final class GitGraphSerializer
             throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: the parents of commit "%s" do not match the tip of branch "%s" at that point of the history.', $commit->id, $commit->branch));
         }
 
-        $line = '    commit';
-        if ($commit->id === $this->nextAutoId()) {
+        if (null !== $commit->cherryPickOf) {
+            if ($commit->id !== $this->nextAutoId()) {
+                throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: the id of cherry-pick commit "%s" cannot be expressed -- the cherry-pick statement only carries auto-generated ids.', $commit->id));
+            }
+            $this->assertSerializableValue($commit->cherryPickOf, \sprintf('source of cherry-pick commit "%s"', $commit->id));
             ++$this->autoIdCount;
-        } else {
-            $this->assertSerializableValue($commit->id, \sprintf('id of commit "%s"', $commit->id));
-            $line .= \sprintf(' id: "%s"', $commit->id);
-        }
-        if (null !== $commit->tag) {
-            $this->assertSerializableValue($commit->tag, \sprintf('tag of commit "%s"', $commit->id));
-            $line .= \sprintf(' tag: "%s"', $commit->tag);
+            $this->lines[] = \sprintf('    cherry-pick id: "%s"', $commit->cherryPickOf).$this->tagAndType($commit);
+
+            return;
         }
 
-        $this->lines[] = $line;
+        $this->lines[] = '    commit'.$this->id($commit).$this->tagAndType($commit);
+    }
+
+    /**
+     * The id attribute, left out when a re-parse generates the same id.
+     */
+    private function id(Commit $commit): string
+    {
+        if ($commit->id === $this->nextAutoId()) {
+            ++$this->autoIdCount;
+
+            return '';
+        }
+
+        $this->assertSerializableValue($commit->id, \sprintf('id of commit "%s"', $commit->id));
+
+        return \sprintf(' id: "%s"', $commit->id);
+    }
+
+    private function tagAndType(Commit $commit): string
+    {
+        $attributes = '';
+        if (null !== $commit->tag) {
+            $this->assertSerializableValue($commit->tag, \sprintf('tag of commit "%s"', $commit->id));
+            $attributes .= \sprintf(' tag: "%s"', $commit->tag);
+        }
+
+        return CommitType::Normal === $commit->type ? $attributes : $attributes.' type: '.$commit->type->value;
     }
 
     private function emitMerge(Commit $commit): void
     {
-        if (2 !== \count($commit->parents) || null !== $commit->tag) {
-            throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: merge commit "%s" must have exactly two parents and no tag.', $commit->id));
+        if (2 !== \count($commit->parents)) {
+            throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: merge commit "%s" must have exactly two parents.', $commit->id));
         }
         if ($this->tips[$commit->branch] !== $commit->parents[0]) {
             throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: the first parent of merge commit "%s" is not the tip of branch "%s" at that point of the history.', $commit->id, $commit->branch));
         }
-        if ($commit->id !== $this->nextAutoId()) {
-            throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: the id of merge commit "%s" cannot be expressed -- the merge statement only carries auto-generated ids.', $commit->id));
-        }
-
-        $this->lines[] = '    merge '.$this->findBranchWithTip($commit->parents[1], $commit->branch);
-        ++$this->autoIdCount;
+        $this->lines[] = '    merge '.$this->findBranchWithTip($commit->parents[1], $commit->branch).$this->id($commit).$this->tagAndType($commit);
     }
 
     /**

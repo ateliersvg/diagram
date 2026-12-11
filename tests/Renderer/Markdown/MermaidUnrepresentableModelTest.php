@@ -121,18 +121,6 @@ final class MermaidUnrepresentableModelTest extends TestCase
             'the first branch must be the initial "main" branch',
         ];
 
-        yield 'git tagged merge cannot be expressed' => [
-            static fn (): string => (new GitGraphSerializer())->serialize(new GitGraph(
-                branches: [new Branch('main'), new Branch('feature', 'c1')],
-                commits: [
-                    new Commit('c1', 'main'),
-                    new Commit('c2', 'feature', parents: ['c1']),
-                    new Commit('commit-3', 'main', 'merge-tag', ['c1', 'c2']),
-                ],
-            )),
-            'merge commit "commit-3" must have exactly two parents and no tag',
-        ];
-
         yield 'sequence invalid participant id' => [
             static fn (): string => (new SequenceDiagramSerializer())->serialize(new SequenceDiagram(
                 participants: [new Participant('Bad Id', 'Bad Id'), new Participant('Api', 'Api')],
@@ -168,7 +156,7 @@ final class MermaidUnrepresentableModelTest extends TestCase
             static fn (): string => (new TimelineDiagramSerializer())->serialize(new TimelineDiagram([
                 new TimelineSection('Build', [new TimelineEvent('Launch', "2026-06\n2026-07")]),
             ])),
-            'timeline event date contains unsupported control characters',
+            'timeline event date contains a line break, a colon or a #',
         ];
 
         yield 'journey actor contains comma' => [
@@ -182,8 +170,17 @@ final class MermaidUnrepresentableModelTest extends TestCase
             static fn (): string => (new MindmapDiagramSerializer())->serialize(new MindmapDiagram(
                 new MindmapNode('root', 'Atelier', [new MindmapNode('bad', 'Child((Bad))')]),
             )),
-            'node label contains unsupported shape syntax',
+            'node label reads as a shaped node; give the node that shape',
         ];
+
+        foreach (['f(x)', '[WIP]', 'g{{h}}'] as $label) {
+            yield 'mindmap label reads as a shape: '.$label => [
+                static fn (): string => (new MindmapDiagramSerializer())->serialize(new MindmapDiagram(
+                    new MindmapNode('root', 'Atelier', [new MindmapNode('child', $label)]),
+                )),
+                'node label reads as a shaped node; give the node that shape',
+            ];
+        }
 
         yield 'requirement field name is not supported' => [
             static fn (): string => (new RequirementDiagramSerializer())->serialize(new RequirementDiagram([
@@ -292,16 +289,16 @@ final class MermaidUnrepresentableModelTest extends TestCase
             'the first parent of merge commit "merge" is not the tip of branch "main"',
         ];
 
-        yield 'git merge id cannot be expressed' => [
+        yield 'git cherry-pick id cannot be expressed' => [
             static fn (): string => (new GitGraphSerializer())->serialize(new GitGraph(
                 branches: [new Branch('main'), new Branch('feature', 'c1')],
                 commits: [
                     new Commit('c1', 'main'),
                     new Commit('c2', 'feature', parents: ['c1']),
-                    new Commit('not-auto', 'main', parents: ['c1', 'c2']),
+                    new Commit('not-auto', 'main', parents: ['c1'], cherryPickOf: 'c2'),
                 ],
             )),
-            'the id of merge commit "not-auto" cannot be expressed',
+            'the id of cherry-pick commit "not-auto" cannot be expressed',
         ];
 
         // The merge's second parent ("c2") is no longer any branch's tip

@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Parser;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Mindmap\MindmapDiagram;
 use Atelier\Diagram\Mindmap\MindmapDiagramBuilder;
+use Atelier\Diagram\Mindmap\MindmapNode;
+use Atelier\Diagram\Mindmap\MindmapShape;
 use Atelier\Diagram\Parser\MindmapDiagramParser;
 use Atelier\Diagram\Renderer\Markdown\MindmapDiagramSerializer;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -16,6 +19,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(MindmapDiagramSerializer::class)]
 #[CoversClass(MindmapDiagram::class)]
 #[CoversClass(MindmapDiagramBuilder::class)]
+#[CoversClass(MindmapShape::class)]
 final class MindmapDiagramParserTest extends TestCase
 {
     public function testParsesMindmapSubset(): void
@@ -68,32 +72,20 @@ final class MindmapDiagramParserTest extends TestCase
         }
     }
 
-    public function testRejectsUnindentedNodeWithStableDiagnostic(): void
+    public function testRootMayStartAtTheLeftMargin(): void
     {
-        try {
-            (new MindmapDiagramParser())->parse("mindmap\nroot((Atelier))\n");
-            $this->fail('Expected a ParseException.');
-        } catch (ParseException $exception) {
-            $this->assertSame('Mindmap nodes must be indented under the header at line 2: "root((Atelier))"', $exception->getMessage());
-            $this->assertSame('parser.indentation_expected', $exception->getDiagnostic()->code);
-            $this->assertSame('root((Atelier))', $exception->getSourceLine());
-            $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
-            $this->assertSame(2, $exception->getDiagnostic()->span->endLine);
-        }
+        $diagram = (new MindmapDiagramParser())->parse("mindmap\nroot((Atelier))\n  Layout\n");
+
+        $this->assertSame('Atelier', $diagram->root->label);
+        $this->assertSame('Layout', $diagram->root->children[0]->label);
     }
 
-    public function testBadIndentationThrowsAtSourceLine(): void
+    public function testIndentationIsRelative(): void
     {
-        try {
-            (new MindmapDiagramParser())->parse("mindmap\n  root((Atelier))\n   Layout\n");
-            $this->fail('Expected a ParseException.');
-        } catch (ParseException $exception) {
-            $this->assertSame('Mindmap indentation must use 2 spaces per level at line 3: "   Layout"', $exception->getMessage());
-            $this->assertSame('parser.indentation_step', $exception->getDiagnostic()->code);
-            $this->assertSame('   Layout', $exception->getSourceLine());
-            $this->assertSame(3, $exception->getDiagnostic()->span->startLine);
-            $this->assertSame(3, $exception->getDiagnostic()->span->endLine);
-        }
+        $diagram = (new MindmapDiagramParser())->parse("mindmap\n   Atelier\n       Layout\n            Grid\n       Svg\n");
+
+        $this->assertSame(['Layout', 'Svg'], array_map(static fn (MindmapNode $node): string => $node->label, $diagram->root->children));
+        $this->assertSame('Grid', $diagram->root->children[0]->children[0]->label);
     }
 
     public function testTabsThrowAtSourceLine(): void
@@ -107,19 +99,6 @@ final class MindmapDiagramParserTest extends TestCase
             $this->assertSame("\troot((Atelier))", $exception->getSourceLine());
             $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(2, $exception->getDiagnostic()->span->endLine);
-        }
-    }
-
-    public function testSkippedIndentationThrowsAtSourceLine(): void
-    {
-        try {
-            (new MindmapDiagramParser())->parse("mindmap\n  root((Atelier))\n      Grid\n");
-            $this->fail('Expected a ParseException.');
-        } catch (ParseException $exception) {
-            $this->assertSame('Mindmap indentation cannot skip levels at line 3: "      Grid"', $exception->getMessage());
-            $this->assertSame('parser.indentation_skip', $exception->getDiagnostic()->code);
-            $this->assertSame(3, $exception->getDiagnostic()->span->startLine);
-            $this->assertSame(3, $exception->getDiagnostic()->span->endLine);
         }
     }
 
@@ -165,17 +144,75 @@ final class MindmapDiagramParserTest extends TestCase
         }
     }
 
-    public function testRejectsChildShapeSyntax(): void
+    public function testReadsNodeShapes(): void
+    {
+        $diagram = (new MindmapDiagramParser())->parse(<<<'MERMAID'
+            mindmap
+              root((Atelier))
+                svg[SVG toolkit]
+                parse(Parser)
+                opt{{Optimiser}}
+                mer["Mermaid (in, out)"]
+                Plain label
+            MERMAID);
+
+        $this->assertSame(MindmapShape::Circle, $diagram->root->shape);
+        $this->assertSame('root', $diagram->root->id);
+        $this->assertSame(
+            [MindmapShape::Square, MindmapShape::Rounded, MindmapShape::Hexagon, MindmapShape::Square, MindmapShape::Default],
+            array_map(static fn (MindmapNode $node): MindmapShape => $node->shape, $diagram->root->children),
+        );
+        $this->assertSame('Mermaid (in, out)', $diagram->root->children[3]->label);
+    }
+
+    public function testShapedNodesRoundTrip(): void
+    {
+        $source = "mindmap\n  root((Atelier))\n    svg[SVG toolkit]\n      opt{{Optimiser}}\n    mer[\"Mermaid (in, out)\"]\n    Plain label\n";
+        $serializer = new MindmapDiagramSerializer();
+
+        $this->assertSame($source, $serializer->serialize((new MindmapDiagramParser())->parse($source)));
+    }
+
+    public function testARepeatedIdFallsBackToAGeneratedOne(): void
+    {
+        $diagram = (new MindmapDiagramParser())->parse("mindmap\n  root((Atelier))\n    a[One]\n    a[Two]\n");
+
+        $this->assertSame(['a', 'mindmap_node_3'], array_map(static fn (MindmapNode $node): string => $node->id, $diagram->root->children));
+    }
+
+    public function testRejectsBangAndCloudShapes(): void
     {
         try {
-            (new MindmapDiagramParser())->parse("mindmap\n  root((Atelier))\n    Child((Nope))\n");
+            (new MindmapDiagramParser())->parse("mindmap\n  root((Atelier))\n    Child))Nope((\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Mindmap v0 only supports root((Text)) shape syntax on the root node at line 3: "    Child((Nope))"', $exception->getMessage());
+            $this->assertSame('Mindmap nodes are plain, square, rounded, circle or hexagon at line 3: "    Child))Nope(("', $exception->getMessage());
             $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
-            $this->assertSame('    Child((Nope))', $exception->getDiagnostic()->source?->content);
             $this->assertSame(3, $exception->getDiagnostic()->span->startLine);
-            $this->assertSame(3, $exception->getDiagnostic()->span->endLine);
         }
+    }
+
+    public function testRejectsIconsUnlessLenient(): void
+    {
+        $source = "mindmap\n  root((Atelier))\n    Layout\n    ::icon(fa fa-book)\n";
+
+        try {
+            Diagram::fromMermaid($source);
+            $this->fail('Expected a ParseException.');
+        } catch (ParseException $exception) {
+            $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
+        }
+
+        $model = Diagram::fromMermaid($source, strict: false)->getModel();
+        $this->assertInstanceOf(MindmapDiagram::class, $model);
+        $this->assertCount(1, $model->root->children);
+    }
+
+    public function testAGeneratedIdKeepsClearOfAWrittenOne(): void
+    {
+        $diagram = (new MindmapDiagramParser())->parse("mindmap\n  mindmap_node_2[Root]\n    Child\n");
+
+        $this->assertSame('mindmap_node_2', $diagram->root->id);
+        $this->assertSame('mindmap_node_3', $diagram->root->children[0]->id);
     }
 }

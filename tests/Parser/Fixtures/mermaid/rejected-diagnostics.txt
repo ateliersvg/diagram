@@ -25,8 +25,8 @@ A state diagram must declare at least one state [parser.semantic_error] at line 
 
 # git-unsupported-syntax
 Unsupported gitGraph syntax [parser.unsupported_syntax] at line 2
-2 | cherry-pick feature
-  | ^^^^^^^^^^^^^^^^^^^
+2 | revert feature
+  | ^^^^^^^^^^^^^^
 
 # git-semantic-builder-error
 Cannot merge unknown branch "feature" [parser.semantic_error] at line 2
@@ -49,7 +49,7 @@ Commit id "a1" is already used by another commit [parser.semantic_error] at line
   | ^^^^^^^^^^^^^^^
 
 # git-invalid-commit-attribute
-Invalid commit attribute, expected id: "..." or tag: "..." [parser.syntax_error] at line 2
+Invalid commit attribute, expected id: "...", tag: "..." or type: NORMAL, REVERSE or HIGHLIGHT [parser.syntax_error] at line 2
 2 | commit type: "NORMAL"
   | ^^^^^^^^^^^^^^^^^^^^^
 
@@ -59,7 +59,7 @@ Duplicate commit attribute "id" [parser.syntax_error] at line 2
   | ^^^^^^^^^^^^^^^^^^^^^^^^
 
 # git-unclosed-commit-attribute
-Invalid commit attribute, expected id: "..." or tag: "..." [parser.syntax_error] at line 2
+Invalid commit attribute, expected id: "...", tag: "..." or type: NORMAL, REVERSE or HIGHLIGHT [parser.syntax_error] at line 2
 2 | commit id: "a1
   | ^^^^^^^^^^^^^^
 
@@ -75,13 +75,8 @@ Sequence diagram must contain at least one participant [parser.semantic_error] a
 
 # sequence-unsupported-syntax
 Unsupported sequence diagram syntax [parser.unsupported_syntax] at line 2
-2 | note over User: unsupported
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-# sequence-nested-block
-Nested sequence blocks are not supported [parser.nested_block] at line 3
-3 | alt fallback
-  | ^^^^^^^^^^^^
+2 | create participant User
+  | ^^^^^^^^^^^^^^^^^^^^^^^
 
 # sequence-empty-block
 Sequence block must contain at least one message [parser.empty_block] at line 2
@@ -208,11 +203,6 @@ Timeline diagram must contain at least one section [parser.semantic_error] at li
 1 | timeline
   | ^^^^^^^^
 
-# timeline-event-without-section
-Timeline event must belong to a section [parser.semantic_error] at line 2
-2 | Private beta : 2026-04
-  | ^^^^^^^^^^^^^^^^^^^^^^
-
 # timeline-empty-section
 Timeline section "Discovery" must contain at least one event [parser.semantic_error] at line 2
 2 | section Discovery
@@ -249,19 +239,14 @@ Journey section "Browse" must contain at least one task [parser.semantic_error] 
   | ^^^^^^^^^^^^^^
 
 # mindmap-unsupported-shape
-Mindmap v0 only supports root((Text)) shape syntax on the root node [parser.unsupported_syntax] at line 3
-3 |     Child((Bad))
+Mindmap nodes are plain, square, rounded, circle or hexagon [parser.unsupported_syntax] at line 3
+3 |     Child))Bad((
   | ^^^^^^^^^^^^^^^^
 
 # mindmap-indentation-tabs
 Mindmap indentation must use spaces only [parser.indentation_tabs] at line 2
 2 | 	root((Atelier))
   | ^^^^^^^^^^^^^^^^
-
-# mindmap-indentation-skip
-Mindmap indentation cannot skip levels [parser.indentation_skip] at line 3
-3 |       Skipped
-  | ^^^^^^^^^^^^^
 
 # mindmap-empty-diagram
 Mindmap diagram must contain exactly one root [parser.semantic_error] at line 1
@@ -298,11 +283,6 @@ Unclosed requirement diagram node "checkout" [parser.unclosed_block] at line 2
 2 | requirement checkout {
   | ^^^^^^^^^^^^^^^^^^^^^^
 
-# kanban-card-without-column
-Kanban card must belong to a column [parser.semantic_error] at line 2
-2 |         REQ-1 [Write parser]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
 # kanban-indentation-tabs
 Kanban indentation must use spaces only [parser.indentation_tabs] at line 2
 2 | 	todo [Todo]
@@ -325,8 +305,8 @@ Duplicate kanban card id "REQ-1" [parser.semantic_error] at line 4
 
 # kanban-unsupported-syntax
 Unsupported kanban diagram syntax [parser.unsupported_syntax] at line 2
-2 |     todo
-  | ^^^^^^^^
+2 |     todo]
+  | ^^^^^^^^^
 
 # block-unsupported-syntax
 Unsupported block diagram syntax [parser.unsupported_syntax] at line 2

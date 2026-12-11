@@ -69,7 +69,9 @@ final class RequirementDiagramParser implements MermaidDiagramParserInterface
             }
 
             if (null !== $match = $matcher->matchRule(self::rule(self::FIELD, '/^([A-Za-z][A-Za-z0-9_]*)\s*:\s*(.+)$/'))) {
-                $builder->field($currentNode->id, $match->get(1), ParserValues::nonEmptyLabel($line, $match->get(2), 'Requirement field'));
+                // A value is a bare word or sentence, or a quoted string.
+                $value = 1 === preg_match('/^"([^"]*)"$/', $match->get(2), $quoted) ? $quoted[1] : $match->get(2);
+                $builder->field($currentNode->id, $match->get(1), ParserValues::nonEmptyLabel($line, $value, 'Requirement field'));
 
                 return;
             }

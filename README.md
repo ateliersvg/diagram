@@ -99,6 +99,20 @@ Diagram::state()
 `diagram()` wraps the model for rendering. `build()` returns the model itself, typed and
 immutable, to inspect, test, and render more than once through `Diagram::of($model)`.
 
+Nested structures take a closure, so the code reads like the diagram:
+
+```php
+use Atelier\Diagram\Sequence\SequenceDiagramBuilder;
+
+Diagram::sequence()
+    ->message('Web', 'Api', 'POST /orders')
+    ->loop('Retry up to 3 times', fn (SequenceDiagramBuilder $retry) => $retry
+        ->message('Api', 'Db', 'INSERT order')
+        ->noteRightOf('Db', 'Unique index on cart id'))
+    ->diagram()
+    ->saveSvg('order-sequence.svg');
+```
+
 ## Parse Mermaid
 
 Fourteen of the fifteen families parse a deliberately small, exactly specified Mermaid subset.

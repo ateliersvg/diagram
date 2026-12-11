@@ -146,7 +146,7 @@ final class DiagramEntryPointsTest extends TestCase
         yield 'flowchart' => [static fn (): Diagram => Diagram::flowchart()->edge('A', 'B')->diagram()];
         yield 'class' => [static fn (): Diagram => Diagram::classDiagram()->class('A')->diagram()];
         yield 'er' => [static fn (): Diagram => Diagram::er()->entity('A')->diagram()];
-        yield 'timeline' => [static fn (): Diagram => Diagram::timeline()->section('S')->event('x', '2026')->diagram()];
+        yield 'timeline' => [static fn (): Diagram => Diagram::timeline()->event('x', '2026')->diagram()];
         yield 'journey' => [static fn (): Diagram => Diagram::journey()->section('S')->task('T', 3, ['Me'])->diagram()];
         yield 'mindmap' => [static fn (): Diagram => Diagram::mindmap()->root('R')->diagram()];
         yield 'requirement' => [static fn (): Diagram => Diagram::requirement()->requirement('r', ['id' => '1'])->diagram()];

@@ -58,8 +58,8 @@ final class MermaidGrammarRegistryTest extends TestCase
 
     public function testDetectedGrammarParsesThroughParserContract(): void
     {
-        $match = MermaidGrammarRegistry::default()->detect("timeline\ntitle Launch\nsection Build\nPrivate beta : 2026-04\n");
-        $diagram = $match->grammar->parseWithHeader("timeline\ntitle Launch\nsection Build\nPrivate beta : 2026-04\n", $match->header);
+        $match = MermaidGrammarRegistry::default()->detect("timeline\ntitle Launch\nsection Build\n2026-04 : Private beta\n");
+        $diagram = $match->grammar->parseWithHeader("timeline\ntitle Launch\nsection Build\n2026-04 : Private beta\n", $match->header);
 
         $this->assertSame('Atelier\Diagram\Timeline\TimelineDiagram', $diagram::class);
     }
