@@ -1,12 +1,12 @@
 ---
-order: 20
+order: 0
 ---
 # Every Diagram Type
 
-Fifteen types, each with a fluent PHP builder, a layout engine, and an SVG renderer. All of them except Venn also parse a Mermaid subset and render canonical Mermaid back.
+Seventeen types, each with a fluent PHP builder, a layout engine, and an SVG renderer. All of them except Venn also parse a Mermaid subset and render canonical Mermaid back.
 
 <div class="figure-grid">
-<figure><a href="flowchart.md"><img src="../images/flowchart.svg" alt="A deployment workflow flowing from top to bottom"></a><figcaption><a href="flowchart.md">Flowchart</a></figcaption></figure>
+<figure><a href="flowchart.md"><img src="../images/flowchart.svg" alt="A checkout flow from top to bottom, with a payment-checks subgraph inside a checkout subgraph"></a><figcaption><a href="flowchart.md">Flowchart</a></figcaption></figure>
 <figure><a href="state-diagram.md"><img src="../images/state-diagram.svg" alt="A state machine for an order"></a><figcaption><a href="state-diagram.md">State</a></figcaption></figure>
 <figure><a href="sequence-diagram.md"><img src="../images/sequence-diagram.svg" alt="A sequence diagram with participants and messages"></a><figcaption><a href="sequence-diagram.md">Sequence</a></figcaption></figure>
 <figure><a href="class-diagram.md"><img src="../images/class-diagram.svg" alt="A class diagram with members and relations"></a><figcaption><a href="class-diagram.md">Class</a></figcaption></figure>

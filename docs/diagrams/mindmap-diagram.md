@@ -81,6 +81,9 @@ Diagram::of($diagram)->saveSvg('mindmap.svg');
   | `$id` | `?string` | Child identifier; generated when omitted. |
   | `$shape` | `MindmapShape` | `Default`, `Square`, `Rounded`, `Circle` or `Hexagon`. |
 
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+
 `build()`
 : Assembles the immutable `MindmapDiagram`. A missing root throws.
 

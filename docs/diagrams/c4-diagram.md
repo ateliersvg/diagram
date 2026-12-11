@@ -158,6 +158,9 @@ Diagram::of($diagram)->saveSvg('out.svg');
   | `$label` | `string` | Non-empty relationship label. |
   | `$technology` | `?string` | Optional technology label. |
 
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+
 `build()`
 : Assembles the immutable `C4Diagram` in declaration order.
 
@@ -183,7 +186,7 @@ From the theme the layout also reads `fontFamily`, `fontSize`, `textColor`, and 
 
 <img src="../images/c4-diagram-theme.svg" alt="The same C4 view in the neutral preset">
 
-`Theme::neutral()` keeps the view legible by relying on element shapes and boundaries rather than hue.
+`Theme::neutral()` tells elements apart by shape and boundary rather than hue. Its relationship strokes (`#d8d2c8` on a `#f5f3ef` field) are faint; `default()` and `mono()` draw them in a dark stroke.
 
 ## Parse
 

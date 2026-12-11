@@ -22,10 +22,14 @@ echo Diagram::fromMermaid($source)->toSvg();
 ```
 
 <p align="center">
-  <img src="docs/images/state-diagram.svg" width="230" alt="A state diagram">
-  &nbsp;
-  <img src="docs/images/sequence-diagram.svg" width="230" alt="A sequence diagram">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/quick-start-dark.svg">
+    <img src="docs/images/readme/quick-start-light.svg" width="600"
+         alt="A state diagram: Draft goes to Review on submit, Review goes back to Draft on reject or on to Approved on approve">
+  </picture>
 </p>
+
+<p align="center"><sub>The <a href="#quick-start">Quick start</a> source, drawn with <code>Theme::default()</code>, or <code>Theme::dark()</code> on a dark page.</sub></p>
 
 The same model renders back to canonical Mermaid, and round-trip tests hold both directions to
 it. Backed by an extensive test suite and PHPStan at its highest level.
@@ -50,9 +54,12 @@ use Atelier\Diagram\Diagram;
 
 $source = <<<'MERMAID'
 stateDiagram-v2
+    direction LR
     [*] --> Draft
     Draft --> Review: submit
-    Review --> [*]: approve
+    Review --> Draft: reject
+    Review --> Approved: approve
+    Approved --> [*]
 MERMAID;
 
 file_put_contents('order.svg', Diagram::fromMermaid($source)->toSvg());
@@ -63,20 +70,28 @@ The grammar is detected from the first significant line. See
 
 ## Seventeen diagram types
 
-| Type | Mermaid header | Type | Mermaid header |
-|---|---|---|---|
-| [Flowchart](docs/diagrams/flowchart.md) | `flowchart` | [Mindmap](docs/diagrams/mindmap-diagram.md) | `mindmap` |
-| [State](docs/diagrams/state-diagram.md) | `stateDiagram-v2` | [Requirement](docs/diagrams/requirement-diagram.md) | `requirementDiagram` |
-| [Sequence](docs/diagrams/sequence-diagram.md) | `sequenceDiagram` | [Kanban](docs/diagrams/kanban-diagram.md) | `kanban` |
-| [Class](docs/diagrams/class-diagram.md) | `classDiagram` | [Block](docs/diagrams/block-diagram.md) | `block` |
-| [ER](docs/diagrams/er-diagram.md) | `erDiagram` | [Architecture](docs/diagrams/architecture-diagram.md) | `architecture` |
-| [Git graph](docs/diagrams/git-graph.md) | `gitGraph` | [C4](docs/diagrams/c4-diagram.md) | `C4Context` |
-| [Timeline](docs/diagrams/timeline-diagram.md) | `timeline` | [Venn](docs/diagrams/venn-diagram.md) | builder only |
-| [Journey](docs/diagrams/journey-diagram.md) | `journey` | [Pie](docs/diagrams/pie-chart.md) | `pie` |
-| [Gantt](docs/diagrams/gantt-chart.md) | `gantt` | | |
+| To show | Type | Mermaid header |
+|---|---|---|
+| steps and decisions | [Flowchart](docs/diagrams/flowchart.md) | `flowchart` |
+| states and the transitions between them | [State](docs/diagrams/state-diagram.md) | `stateDiagram-v2` |
+| messages between participants, in order | [Sequence](docs/diagrams/sequence-diagram.md) | `sequenceDiagram` |
+| classes, their members and relations | [Class](docs/diagrams/class-diagram.md) | `classDiagram` |
+| entities, attributes and cardinalities | [ER](docs/diagrams/er-diagram.md) | `erDiagram` |
+| requirements and what satisfies or verifies them | [Requirement](docs/diagrams/requirement-diagram.md) | `requirementDiagram` |
+| people, systems, containers and components | [C4](docs/diagrams/c4-diagram.md) | `C4Context` |
+| services and their links, grouped | [Architecture](docs/diagrams/architecture-diagram.md) | `architecture` |
+| blocks on a grid, joined by arrows | [Block](docs/diagrams/block-diagram.md) | `block` |
+| tasks on a time axis, with dependencies | [Gantt](docs/diagrams/gantt-chart.md) | `gantt` |
+| events by period, in sections | [Timeline](docs/diagrams/timeline-diagram.md) | `timeline` |
+| commits, branches and merges | [Git graph](docs/diagrams/git-graph.md) | `gitGraph` |
+| a user's tasks, each scored | [Journey](docs/diagrams/journey-diagram.md) | `journey` |
+| shares of a whole | [Pie](docs/diagrams/pie-chart.md) | `pie` |
+| how two or three sets overlap | [Venn](docs/diagrams/venn-diagram.md) | builder only |
+| ideas branching from one root | [Mindmap](docs/diagrams/mindmap-diagram.md) | `mindmap` |
+| cards in columns | [Kanban](docs/diagrams/kanban-diagram.md) | `kanban` |
 
-Each page shows the same diagram three ways: its Mermaid source, the equivalent PHP, and the
-rendered result. Venn diagrams have no text form in this package.
+Each page gives the Mermaid syntax, the PHP builder, the options and the theme fields, with
+rendered figures. Venn diagrams have no text form in this package.
 
 ## Build from PHP
 
@@ -124,8 +139,10 @@ silently rendering something else.
 ```php
 $diagram = Diagram::fromMermaid($source);   // throws on anything unsupported
 $maybe   = Diagram::tryFromMermaid($source); // a ParseResult instead of an exception
-$lenient = Diagram::fromMermaid($source, strict: false); // drops classDef, style, click and renders the structure
+$lenient = Diagram::fromMermaid($source, strict: false); // drops the presentation statements it cannot draw
 ```
+
+`strict: false` drops the presentation statements listed under [Lenient mode](docs/mermaid.md#lenient-mode), such as `click` or a style statement with a property outside the supported set, and `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()`; the styles a grammar reads are drawn in both modes.
 
 Frontmatter titles, `accTitle` / `accDescr` and `%%` comment lines are read for every grammar.
 
@@ -161,7 +178,7 @@ $diagram->toSvg(Theme::dark());
 ## Documentation
 
 - [Getting started](docs/getting-started.md): install, first diagram, first render.
-- [Every diagram type](docs/diagrams/overview.md): compare the seventeen and pick one.
+- [Every diagram type](docs/diagrams/overview.md): the seventeen side by side.
 - [Theming](docs/theming.md): presets, and the fields each one sets.
 - [Renderers](docs/renderers.md): SVG, Markdown, and canonical Mermaid.
 - [Mermaid support](docs/mermaid.md): the accepted subset, grammar by grammar.

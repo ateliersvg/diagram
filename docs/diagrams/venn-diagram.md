@@ -99,6 +99,9 @@ Diagram::of($diagram)->saveSvg('skills.svg');
   |---|---|---|
   | `$strokeWidth` | `float` | Stroke width in SVG units. |
 
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()` or `saveSvg()`.
+
 `build()`
 : Assembles the immutable `VennDiagram`. Fewer than two sets or labels that reference undeclared sets throw.
 

@@ -7,6 +7,9 @@ declare(strict_types=1);
  * Intro previews omit optional titles because the page heading already names
  * the type. Adaptive figures keep a semantic canvas colour for label halos and
  * badge text, then make only the outermost SVG canvas transparent for embedding.
+ * The README figures draw the README Quick start source with Theme::default()
+ * and Theme::dark(): plain colours and an opaque canvas, because an <img>
+ * never resolves the CSS variables of the page around it.
  */
 
 use Atelier\Diagram\Diagram;
@@ -90,7 +93,7 @@ $figures = [
     'c4-diagram' => $previewSvg(Diagram::of(buildC4Diagram()), $base),
     'state-diagram-direction' => $adaptiveSvg(Diagram::of(buildStateMachineDiagram(Direction::LeftToRight, 'Order lifecycle')), $marked),
     'venn-diagram-two-sets' => $adaptiveSvg(Diagram::of(buildVenn2()), $marked),
-    'git-graph-no-title' => $adaptiveSvg(Diagram::of(buildGitHistory()), $marked),
+    'git-graph-title' => $adaptiveSvg(Diagram::of(buildGitHistory('Release history')), $base),
     'class-diagram-theme' => Diagram::of(buildClassDiagram())->toSvg(Theme::blueprint()),
     'er-diagram-theme' => Diagram::of(buildErDiagram())->toSvg(Theme::blueprint()),
     'sequence-diagram-theme' => Diagram::of(buildSequenceWorkflow())->toSvg(Theme::mono()),
@@ -121,7 +124,17 @@ foreach ([
     $figures['theme-'.$name] = Diagram::of(buildStateMachineDiagram(Direction::LeftToRight))->toSvg($preset);
 }
 
+$readme = (string) file_get_contents(dirname(__DIR__).'/README.md');
+if (1 !== preg_match('/^## Quick start$.*?<<<\'MERMAID\'\R(.*?)\RMERMAID;/ms', $readme, $quickStart)) {
+    throw new RuntimeException('Could not find the Quick start source in README.md.');
+}
+$figures['readme/quick-start-light'] = Diagram::fromMermaid($quickStart[1])->toSvg(Theme::default());
+$figures['readme/quick-start-dark'] = Diagram::fromMermaid($quickStart[1])->toSvg(Theme::dark());
+
 $output = dirname(__DIR__).'/docs/images';
+if (!is_dir($output.'/readme') && !mkdir($output.'/readme', 0o755, true)) {
+    throw new RuntimeException('Could not create docs/images/readme.');
+}
 foreach ($figures as $slug => $svg) {
     $target = $output.'/'.$slug.'.svg';
     if (false === file_put_contents($target, $svg)) {
