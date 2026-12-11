@@ -17,6 +17,11 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `ArrowHead::Cross`
 - `LayeredGraph`, which ranks the nodes of a directed graph and orders each rank to reduce crossings
 - `RankRouter`, orthogonal routing that sends an edge around the nodes in its way
+- State: composite states at any depth, `<<choice>>`, `<<fork>>`, `<<join>>`, notes, the four directions; `composite()`, `choice()`, `fork()`, `join()`, `noteRightOf()`, `noteLeftOf()`
+- Class: `ClassRelationKind` (inheritance, realization, composition, aggregation, dependency, links), class blocks, stereotypes, multiplicities; `extends()`, `implements()`, `title()`
+- ER: key markers, attribute comments, non-identifying relationships, hyphenated entity names, `title()`
+- `RankRouter::spread()`, one port per relation where several meet the same side of a box
+- `GroupNode` translation
 
 ### Changed
 
@@ -24,14 +29,22 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `LineParserRunner::parseWithHeader()` accepts a null header and reports it as missing
 - Flowchart titles are written as a frontmatter block, the form Mermaid reads; a `title` line in the body still parses
 - Flowchart labels holding syntax characters, or starting with `/` or `\\`, are quoted instead of rejected; a double quote is written as Mermaid's `#quot;` and read back
-- `GitGraphBuilder::direction()` and `StateDiagramBuilder::direction()` refuse `BottomToTop` and `RightToLeft`, which they cannot draw
+- `GitGraphBuilder::direction()` refuses `BottomToTop` and `RightToLeft`, which a git graph cannot draw
 - Flowchart ranks are ordered to reduce crossings
 - `A[(DB)]` is a cylinder, where it used to be a rectangle labelled `(DB)`
+- State, class and ER titles are written as a frontmatter block; state titles used to be dropped
+- A class diagram stacks a parent above its children
+- An ER relationship label holding a double quote, other than one quoted string, is rejected instead of kept with stray quotes
+- A choice, fork or join takes no label: giving one to such a state, or turning a labelled state into one, is rejected
+- Class and ER relations that meet the same side of a box are spread along it, so markers and multiplicities stay apart
 - `FlowchartBuilder::subgraph()` takes `$nodes`, a list or a closure, in place of `$nodeIds`: a call naming `nodeIds:` must be updated
 
 ### Fixed
 
 - A flowchart edge sent around a node in its way ran along the borders of its source and target, and ended in a sideways arrowhead
+- ER relationships serialized with a left-hand token Mermaid rejects: `A o{--|| B` is now `A }o--|| B`; the mirrored spelling still parses
+- A state diagram read back from Mermaid kept its states in another order when a transition reached a labelled state declared after it
+- A class relation detouring inside one row could run above the drawing, and a widened class diagram left its title off-centre
 
 ## 0.8.0 - 2026-09-19
 

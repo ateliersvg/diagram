@@ -30,12 +30,14 @@ final readonly class StateDiagram implements DiagramModel
     /**
      * @param list<State>      $states      declared states, in declaration order
      * @param list<Transition> $transitions transitions, in declaration order
+     * @param list<StateNote>  $notes       notes beside states of this diagram
      */
     public function __construct(
         public Direction $direction,
         public array $states,
         public array $transitions,
         public ?Title $title = null,
+        public array $notes = [],
     ) {
     }
 }

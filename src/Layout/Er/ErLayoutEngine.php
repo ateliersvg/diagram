@@ -8,6 +8,9 @@ use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Er\ErRelationship;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\RankRouter;
+use Atelier\Diagram\Layout\Support\TitleArtist;
+use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\PathNode;
@@ -38,11 +41,14 @@ final class ErLayoutEngine
 
     private readonly ConnectionLabelArtist $connectionLabels;
 
+    private readonly TitleArtist $titles;
+
     public function __construct(
         private readonly TextMeasurerInterface $measurer = new CharWidthTextMeasurer(heightFactor: 1.4, ascentFactor: 0.92),
     ) {
         $this->connector = new OrthogonalConnector();
         $this->connectionLabels = new ConnectionLabelArtist($this->measurer);
+        $this->titles = new TitleArtist($this->measurer);
     }
 
     public function layout(ErDiagram $diagram, Theme $theme): Scene
@@ -63,6 +69,9 @@ final class ErLayoutEngine
                 // Name sits left, type right; reserve a real gap between them
                 // so long names like "trackingNumber" never collide the type.
                 $nameWidth = $this->measurer->measureLine($attribute->name, 0.9 * $theme->fontSize)->width;
+                if ([] !== $attribute->keys) {
+                    $nameWidth += 0.75 * $su + $this->measurer->measureLine(implode(',', $attribute->keys), 0.72 * $theme->fontSize, FontWeight::Bold)->width;
+                }
                 $typeWidth = $this->measurer->measureLine($attribute->type, 0.82 * $theme->fontSize)->width;
                 // Browser font metrics are wider than the deliberately cheap
                 // character-width estimator. Keep a small safety factor so
@@ -90,7 +99,8 @@ final class ErLayoutEngine
         $gridWidth = $columns * $cellWidth + max(0, $columns - 1) * $gap;
         $gridHeight = $rows * $cellHeight + max(0, $rows - 1) * $gap;
         $width = max(420.0, $gridWidth + 2.0 * $margin);
-        $height = max(240.0, $gridHeight + 2.0 * $margin + 3.0 * $su);
+        $titleHeight = $this->titles->blockHeight($diagram->title, $theme);
+        $height = max(240.0, $gridHeight + 2.0 * $margin + 3.0 * $su) + $titleHeight;
 
         $grid = Grid::columns('entities', $columns)
             ->gap($gap)
@@ -99,7 +109,7 @@ final class ErLayoutEngine
             $grid = $grid->add(Frame::preferred('entity.'.$entity->id, $sizes[$entity->id]['w'], $sizes[$entity->id]['h']));
         }
 
-        $result = (new LayoutSolver(new LayoutContext(snapStep: 0.5)))->solve($grid, new Rect($margin, $margin, $width - 2.0 * $margin, $height - 2.0 * $margin));
+        $result = (new LayoutSolver(new LayoutContext(snapStep: 0.5)))->solve($grid, new Rect($margin, $margin + $titleHeight, $width - 2.0 * $margin, $height - 2.0 * $margin - $titleHeight));
 
         $frames = [];
         foreach ($diagram->entities as $entity) {
@@ -116,9 +126,20 @@ final class ErLayoutEngine
         /** @var list<NodeInterface> $relationshipLabelNodes */
         $relationshipLabelNodes = [];
         $relationshipIndex = 0;
+        // Relationships that meet one side of an entity each get their own
+        // port, so their cardinalities stay apart.
+        $connections = [];
+        $edges = [];
         foreach ($diagram->relationships as $relationship) {
-            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $frames, $labelAvoidIndex, $theme, false)];
-            $labels = $this->relationshipNodes($relationship, $frames, $labelAvoidIndex, $theme, true, $relationshipIndex);
+            $connections[] = $this->connector->connect($frames[$relationship->from], $frames[$relationship->to]);
+            $edges[] = [$relationship->from, $relationship->to];
+        }
+        $connections = (new RankRouter($this->connector))->spread($connections, $edges, $frames);
+
+        foreach ($diagram->relationships as $position => $relationship) {
+            $connection = $connections[$position];
+            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $connection, $labelAvoidIndex, $theme, false)];
+            $labels = $this->relationshipNodes($relationship, $connection, $labelAvoidIndex, $theme, true, $relationshipIndex);
             $relationshipLabelNodes = [...$relationshipLabelNodes, ...$labels];
             foreach ($labels as $index => $labelNode) {
                 if ($labelNode instanceof RectNode) {
@@ -156,26 +177,31 @@ final class ErLayoutEngine
                 $typeMetrics = $this->measurer->measureLine($attribute->type, $typeStyle->fontSize);
                 $baseline = $rowTop + ($rowHeight - $metrics->height) / 2.0 + $metrics->ascent;
                 $nodes[] = new TextNode($frame->x + $paddingX, $baseline, $attribute->name, $attributeStyle);
+                if ([] !== $attribute->keys) {
+                    // Browser fonts run wider than the estimate, hence the same safety factor as the row width.
+                    $nodes[] = new TextNode($frame->x + $paddingX + 1.25 * $metrics->width + 0.75 * $su, $baseline, implode(',', $attribute->keys), new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor));
+                }
                 $nodes[] = new TextNode($frame->right() - $paddingX, $baseline - ($typeMetrics->ascent - $metrics->ascent), $attribute->type, $typeStyle);
             }
         }
 
-        return new Scene($width, $height, $theme->backgroundColor, [...$nodes, ...$relationshipLabelNodes]);
+        if (null !== $diagram->title) {
+            $nodes[] = $this->titles->node($diagram->title, $theme, $width / 2.0, $margin);
+        }
+
+        return new Scene($width, $height, $theme->backgroundColor, [...$nodes, ...$relationshipLabelNodes], title: $diagram->title?->text);
     }
 
     /**
-     * @param array<string, Rect> $frames
-     *
      * @return list<NodeInterface>
      */
-    private function relationshipNodes(ErRelationship $relationship, array $frames, RectIndex $labelAvoidIndex, Theme $theme, bool $labelsOnly, int $relationshipIndex = 0): array
+    private function relationshipNodes(ErRelationship $relationship, OrthogonalConnection $connection, RectIndex $labelAvoidIndex, Theme $theme, bool $labelsOnly, int $relationshipIndex = 0): array
     {
-        $from = $frames[$relationship->from];
-        $to = $frames[$relationship->to];
-        $connection = $this->connector->connect($from, $to);
         $start = $connection->startPoint();
         $end = $connection->endPoint();
-        $style = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
+        $style = $relationship->identifying
+            ? ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth)
+            : new ShapeStyle(stroke: $theme->nodeStrokeColor, strokeWidth: $theme->strokeWidth, lineStyle: LineStyle::Dashed);
         $nodes = [];
 
         if ($labelsOnly) {
@@ -184,8 +210,8 @@ final class ErLayoutEngine
             $toCardinality = $this->cardinalityPosition($connection, false, $theme);
             $nodes = [
                 ...$nodes,
-                ...$this->cardinalityNodes($relationship->fromCardinality->value, $fromCardinality['x'], $fromCardinality['baseline'], $theme, $cardinalityStyle),
-                ...$this->cardinalityNodes($relationship->toCardinality->value, $toCardinality['x'], $toCardinality['baseline'], $theme, $cardinalityStyle),
+                ...$this->cardinalityNodes($relationship->fromCardinality->left(), $fromCardinality['x'], $fromCardinality['baseline'], $theme, $cardinalityStyle),
+                ...$this->cardinalityNodes($relationship->toCardinality->right(), $toCardinality['x'], $toCardinality['baseline'], $theme, $cardinalityStyle),
             ];
 
             if (null !== $relationship->label) {

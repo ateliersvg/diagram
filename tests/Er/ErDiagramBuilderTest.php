@@ -45,7 +45,7 @@ final class ErDiagramBuilderTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Unsupported ER cardinality');
 
-        (new ErDiagramBuilder())->relationship('A', '}o', 'B', '||');
+        (new ErDiagramBuilder())->relationship('A', '>>', 'B', '||');
     }
 
     public function testRejectsEmptyDiagram(): void

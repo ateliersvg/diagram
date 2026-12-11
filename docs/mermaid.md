@@ -63,15 +63,20 @@ Header: `stateDiagram-v2` (or `stateDiagram`). Then, in any order:
 
 | Statement | Meaning |
 |---|---|
-| `direction TB` / `direction LR` | flow direction (TB is the default) |
+| `direction TB` / `LR` / `BT` / `RL` | flow direction (TB is the default); also valid inside a composite |
 | `A --> B` | transition; endpoints are auto-declared |
 | `A --> B : label` | labeled transition (label must be non-empty) |
 | `[*] --> A` | transition from the initial pseudo-state |
 | `A --> [*]` | transition to the final pseudo-state |
 | `state "Long label" as A` | declare a state with a display label |
+| `state A` | declare a state |
 | `A : description` | set/override the label of A |
+| `state A {` ... `}` | composite state holding a diagram of its own; `state "Label" as A {` adds a label; nesting is supported |
+| `state A <<choice>>` / `<<fork>>` / `<<join>>` | routing pseudo-state |
+| `note right of A: text` / `note left of A: text` | note beside a state |
+| `note right of A` ... `end note` | multi-line note |
 
-State ids match `[A-Za-z_][A-Za-z0-9_]*`. Everything else is rejected, never skipped: composite `state { }` blocks, forks, joins, notes, concurrency, and `-->` annotations beyond a plain label.
+State ids match `[A-Za-z_][A-Za-z0-9_]*`. A state id belongs to one scope: a transition that names a state declared inside another composite is a semantic error. Concurrency regions (`--`) are rejected, never skipped.
 
 ## Git graph subset
 
@@ -137,11 +142,19 @@ Header: `classDiagram`. Then:
 | Statement | Meaning |
 |---|---|
 | `class User` | declare a class |
+| `class User {` ... `}` | declare a class with one member per line |
 | `User : +id int` | add a member row; class is auto-declared if needed |
-| `User --> Order` | directed relation; endpoints are auto-declared |
-| `User --> Order : places` | labeled directed relation |
+| `<<interface>> User` | stereotype; also a `<<interface>>` line inside the class block |
+| `User --> Order` | association; endpoints are auto-declared |
+| `Dog --\|> Animal` / `Animal <\|-- Dog` | inheritance |
+| `Circle ..\|> Shape` / `Shape <\|.. Circle` | realization |
+| `OrderLine --* Order` / `Order *-- OrderLine` | composition |
+| `Player --o Team` / `Team o-- Player` | aggregation |
+| `Order ..> Clock` / `Clock <.. Order` | dependency |
+| `A -- B` / `A .. B` | solid and dashed link |
+| `Order "1" --> "0..*" Item : holds` | multiplicities and a label |
 
-Class ids match `[A-Za-z_][A-Za-z0-9_]*`. The supported subset does not include inheritance arrows, visibility parsing, methods as structured members, annotations, namespaces, or class blocks.
+Class ids match `[A-Za-z_][A-Za-z0-9_]*`. The marker may sit on either side; the canonical output writes it on the target. Namespaces, generics (`List~T~`), notes and visibility parsing are outside the grammar.
 
 ## ER diagram subset
 
@@ -149,11 +162,15 @@ Header: `erDiagram`. Then:
 
 | Statement | Meaning |
 |---|---|
-| `CUSTOMER \|\|--o{ ORDER : places` | relationship with a cardinality on each side and an optional label |
+| `CUSTOMER \|\|--o{ ORDER : places` | identifying relationship with a cardinality on each side and an optional label |
+| `ORDER }\|..\|{ ITEM : "is made of"` | non-identifying relationship (`..`), quoted label |
 | `ORDER {` ... `}` | entity block |
+| `ORDER` | entity without attributes |
 | `int id` | attribute row (`type name`) inside an entity block |
+| `int id PK` / `int ref FK, UK` | key markers |
+| `int id PK "surrogate key"` | comment |
 
-Cardinality tokens are `\|o` (zero or one), `\|\|` (exactly one), `o{` (zero or more), and `\|{` (one or more); the pair is written `<left>--<right>`. Entity ids match `[A-Za-z_][A-Za-z0-9_]*`. The supported subset does not include identifying/non-identifying styling, attribute keys and comments, quoted labels, or alias blocks.
+Cardinality tokens are written per side, as in Mermaid: `\|o` / `o\|` (zero or one), `\|\|` (exactly one), `}o` / `o{` (zero or more), and `}\|` / `\|{` (one or more). The mirrored spelling of earlier versions (`o{` on the left) still parses, and the canonical output is Mermaid's. Entity ids match `[A-Za-z_][A-Za-z0-9_-]*`. Quoted attribute names, composite attributes and entity aliases are outside the grammar.
 
 ## Timeline subset
 

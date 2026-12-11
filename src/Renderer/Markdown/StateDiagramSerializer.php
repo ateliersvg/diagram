@@ -8,6 +8,7 @@ use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\State\State;
 use Atelier\Diagram\State\StateDiagram;
+use Atelier\Diagram\State\StateKind;
 use Atelier\Diagram\State\Transition;
 
 /**
@@ -20,8 +21,8 @@ use Atelier\Diagram\State\Transition;
  * order, or when a state is never referenced by a transition. The
  * `id : description` form is never emitted (normalized to `state ... as`).
  *
- * The title is not serialized: the supported grammar has no title
- * statement. A diagram that cannot be expressed in the parser subset
+ * The title travels in a frontmatter block, the form Mermaid reads for
+ * state diagrams. A diagram that cannot be expressed in the parser grammar
  * (state id outside `[A-Za-z_][A-Za-z0-9_]*`, label containing a quote or
  * newline, ...) throws an InvalidArgumentException.
  *
@@ -36,10 +37,26 @@ final class StateDiagramSerializer
 
     public function serialize(StateDiagram $diagram): string
     {
-        $lines = ['stateDiagram-v2'];
+        $lines = [...MermaidSerializable::frontmatter($diagram->title, 'state diagram'), 'stateDiagram-v2'];
+        foreach ($this->body($diagram, Direction::TopToBottom) as $line) {
+            $lines[] = '    '.$line;
+        }
 
-        if (Direction::LeftToRight === $diagram->direction) {
-            $lines[] = '    direction LR';
+        return implode("\n", $lines)."\n";
+    }
+
+    /**
+     * Statements of one scope: the root diagram, or the inside of a composite.
+     *
+     * @param Direction $inherited direction the scope has when it states none
+     *
+     * @return list<string>
+     */
+    private function body(StateDiagram $diagram, Direction $inherited): array
+    {
+        $lines = [];
+        if ($inherited !== $diagram->direction) {
+            $lines[] = 'direction '.$diagram->direction->keyword();
         }
 
         $position = [];
@@ -50,7 +67,6 @@ final class StateDiagramSerializer
 
         /** @var array<string, true> $declared */
         $declared = [];
-
         foreach ($diagram->transitions as $transition) {
             $this->declareEndpoints($diagram, $transition, $position, $declared, $lines);
             $lines[] = $this->transitionLine($transition);
@@ -59,7 +75,33 @@ final class StateDiagramSerializer
         // States never referenced by a transition.
         $this->declareStatesBefore($diagram, \count($diagram->states), $declared, $lines);
 
-        return implode("\n", $lines)."\n";
+        foreach ($diagram->notes as $note) {
+            if (!isset($position[$note->state])) {
+                throw new InvalidArgumentException(\sprintf('Cannot render state diagram to Mermaid: note references unknown state "%s".', $note->state));
+            }
+            $side = $note->left ? 'left' : 'right';
+            $text = preg_split('/\R/u', $note->text) ?: [$note->text];
+            if (1 === \count($text)) {
+                $lines[] = \sprintf('note %s of %s: %s', $side, $note->state, trim($note->text));
+                continue;
+            }
+            $lines[] = \sprintf('note %s of %s', $side, $note->state);
+            foreach ($text as $row) {
+                // A blank row cannot be read back; a comment or `end note`
+                // row would be read as such.
+                $row = trim($row);
+                if ('' === $row) {
+                    continue;
+                }
+                if ('end note' === $row || str_starts_with($row, '%%')) {
+                    throw new InvalidArgumentException(\sprintf('Cannot render state diagram to Mermaid: note of state "%s" holds a row Mermaid reads as "%s".', $note->state, 'end note' === $row ? 'end note' : 'a comment'));
+                }
+                $lines[] = '    '.$row;
+            }
+            $lines[] = 'end note';
+        }
+
+        return $lines;
     }
 
     /**
@@ -90,29 +132,31 @@ final class StateDiagramSerializer
 
         if (1 === \count($endpoints)) {
             $this->declareStatesBefore($diagram, $position[$endpoints[0]], $declared, $lines);
-            $this->markOrDeclare($diagram->states[$position[$endpoints[0]]], $declared, $lines);
+            $this->markOrDeclare($diagram, $diagram->states[$position[$endpoints[0]]], $declared, $lines);
 
             return;
         }
 
         [$first, $second] = $endpoints;
 
-        if ($position[$first] < $position[$second] && !$this->hasUndeclaredBetween($diagram, $position[$first], $position[$second], $declared)) {
+        $secondState = $diagram->states[$position[$second]];
+        if ($position[$first] < $position[$second] && !self::needsDeclaration($secondState) && !$this->hasUndeclaredBetween($diagram, $position[$first], $position[$second], $declared)) {
             // The transition auto-declares $first then $second, matching
             // the model order; both may be left to auto-declaration.
             $this->declareStatesBefore($diagram, $position[$first], $declared, $lines);
-            $this->markOrDeclare($diagram->states[$position[$first]], $declared, $lines);
-            $this->markOrDeclare($diagram->states[$position[$second]], $declared, $lines);
+            $this->markOrDeclare($diagram, $diagram->states[$position[$first]], $declared, $lines);
+            $this->markOrDeclare($diagram, $secondState, $declared, $lines);
 
             return;
         }
 
         // Auto-declaring both endpoints would misplace the lower-positioned
-        // one: declare everything up to the highest position explicitly,
-        // only the endpoint at that position may auto-declare.
+        // one, and so would a line declaring the second before the transition:
+        // declare everything up to the highest position explicitly, only the
+        // endpoint at that position may auto-declare.
         $highest = max($position[$first], $position[$second]);
         $this->declareStatesBefore($diagram, $highest, $declared, $lines);
-        $this->markOrDeclare($diagram->states[$highest], $declared, $lines);
+        $this->markOrDeclare($diagram, $diagram->states[$highest], $declared, $lines);
     }
 
     /**
@@ -126,7 +170,7 @@ final class StateDiagramSerializer
         for ($index = 0; $index < $limit; ++$index) {
             $state = $diagram->states[$index];
             if (!isset($declared[$state->id])) {
-                $this->declareState($state, $declared, $lines);
+                $this->declareState($diagram, $state, $declared, $lines);
             }
         }
     }
@@ -146,36 +190,63 @@ final class StateDiagramSerializer
     }
 
     /**
-     * Emits an explicit declaration when the label differs from the id,
-     * otherwise leaves the state to transition auto-declaration.
+     * Emits an explicit declaration when the state is more than a bare id
+     * (a label, a pseudo-state kind, a nested diagram), otherwise leaves it
+     * to transition auto-declaration.
      *
      * @param array<string, true> $declared
      * @param list<string>        $lines
      */
-    private function markOrDeclare(State $state, array &$declared, array &$lines): void
+    private function markOrDeclare(StateDiagram $diagram, State $state, array &$declared, array &$lines): void
     {
-        if ($state->label !== $state->id) {
-            $this->declareState($state, $declared, $lines);
+        if (self::needsDeclaration($state)) {
+            $this->declareState($diagram, $state, $declared, $lines);
         } else {
             $declared[$state->id] = true;
         }
     }
 
     /**
+     * Whether the state is more than a bare id, which only a line of its own declares.
+     */
+    private static function needsDeclaration(State $state): bool
+    {
+        return $state->label !== $state->id || StateKind::State !== $state->kind || null !== $state->composite;
+    }
+
+    /**
      * @param array<string, true> $declared
      * @param list<string>        $lines
      */
-    private function declareState(State $state, array &$declared, array &$lines): void
+    private function declareState(StateDiagram $diagram, State $state, array &$declared, array &$lines): void
     {
-        $lines[] = \sprintf('    state "%s" as %s', $state->label, $state->id);
         $declared[$state->id] = true;
+        $name = $state->label !== $state->id ? \sprintf('"%s" as %s', $state->label, $state->id) : $state->id;
+
+        if (StateKind::State !== $state->kind) {
+            $lines[] = \sprintf('state %s <<%s>>', $state->id, $state->kind->value);
+
+            return;
+        }
+
+        if (null === $state->composite) {
+            $lines[] = \sprintf('state "%s" as %s', $state->label, $state->id);
+
+            return;
+        }
+
+        $lines[] = 'state '.$name.' {';
+        foreach ($this->body($state->composite, $diagram->direction) as $line) {
+            $lines[] = '    '.$line;
+        }
+        $lines[] = '}';
     }
 
     private function transitionLine(Transition $transition): string
     {
         $from = StateDiagram::INITIAL === $transition->from ? '[*]' : $transition->from;
         $to = StateDiagram::FINAL === $transition->to ? '[*]' : $transition->to;
-        $line = \sprintf('    %s --> %s', $from, $to);
+        $line = \sprintf('%s --> %s', $from, $to);
 
         if (null !== $transition->label) {
             $text = $transition->label->text;

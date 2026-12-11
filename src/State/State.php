@@ -19,6 +19,8 @@ final readonly class State
     public function __construct(
         public string $id,
         ?string $label = null,
+        public StateKind $kind = StateKind::State,
+        public ?StateDiagram $composite = null,
     ) {
         if ('' === trim($id)) {
             throw new InvalidArgumentException('State id must be a non-empty string.');
@@ -27,6 +29,9 @@ final readonly class State
             throw new InvalidArgumentException(\sprintf('State "%s" label must be a non-empty string.', $id));
         }
 
+        if (null !== $composite && StateKind::State !== $kind) {
+            throw new InvalidArgumentException(\sprintf('State "%s" cannot be both a %s and a composite.', $id, $kind->value));
+        }
         $this->label = $label ?? $id;
     }
 }

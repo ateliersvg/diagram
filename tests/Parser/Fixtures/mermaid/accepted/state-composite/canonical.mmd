@@ -1,0 +1,34 @@
+---
+title: Checkout session
+---
+stateDiagram-v2
+    direction LR
+    [*] --> Idle
+    state "Checking out" as Checkout {
+        [*] --> Cart
+        state Payment {
+            direction TB
+            [*] --> Card
+            Card --> [*]
+        }
+        Cart --> Payment : confirm
+        Payment --> [*]
+    }
+    Idle --> Checkout : add to cart
+    state ready <<choice>>
+    Checkout --> ready
+    ready --> Paid : authorized
+    ready --> Idle : declined
+    state split <<fork>>
+    Paid --> split
+    state merge <<join>>
+    split --> Pack
+    split --> Invoice
+    Pack --> merge
+    Invoice --> merge
+    merge --> [*]
+    note right of Idle: Waits for a visitor
+    note left of Paid
+        Money is captured
+        before packing
+    end note

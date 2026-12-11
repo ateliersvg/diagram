@@ -21,25 +21,31 @@ A state diagram is a set of named states and the labeled transitions between the
 
 ## Overview
 
-The model lives in `Atelier\Diagram\State\`: `StateDiagram`, `State` (`id`, `label` defaulting to the id), and `Transition` (`from`, `to`, optional label). All model classes are immutable.
+The model lives in `Atelier\Diagram\State\`: `StateDiagram`, `State` (`id`, `label` defaulting to the id, `kind`, and for a composite state the nested `StateDiagram`), `Transition` (`from`, `to`, optional label), and `StateNote`. `StateKind` tells a plain state from a choice, a fork and a join. All model classes are immutable.
 
 Reach for it to show a lifecycle or workflow where a subject moves between discrete states: an order moving from draft to fulfilled, a document through review, a connection through its handshake. Use a [flowchart](flowchart.md) instead when you are modeling process steps and decisions rather than the states of a single subject.
 
 ## Format
 
-State diagrams round-trip through a `stateDiagram-v2` subset:
+State diagrams round-trip through the Mermaid `stateDiagram-v2` grammar:
 
 ```mermaid
 stateDiagram-v2
     direction LR
-    state "In review" as Review
-    [*] --> Draft
-    Draft --> Review : submit
-    Review --> Approved : approve
-    Approved --> [*]
+    [*] --> Idle
+    Idle --> Checkout : add to cart
+    state "Checking out" as Checkout {
+        [*] --> Cart
+        Cart --> Paid : pay
+    }
+    state ready <<choice>>
+    Checkout --> ready
+    ready --> Shipped : authorized
+    ready --> Idle : declined
+    note right of Idle: Waits for a visitor
 ```
 
-State ids match `[A-Za-z_][A-Za-z0-9_]*`. Composite `state { }` blocks, forks, joins, notes, and concurrency are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#state-diagram-subset).
+State ids match `[A-Za-z_][A-Za-z0-9_]*`. A `state X { }` block is a composite state with a diagram of its own, at any depth, and its own `direction`. `<<choice>>`, `<<fork>>` and `<<join>>` declare the routing pseudo-states; a state already used in a transition may be declared one afterwards, but a pseudo-state keeps its kind and never becomes a composite. A note is one line (`note right of A: text`) or a block closed by `end note`. Transitions stay inside a composite or join composites as a whole: a state id belongs to one scope. Concurrency regions (`--`) are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#state-diagram-subset).
 
 ## Builder API
 
@@ -64,6 +70,25 @@ $diagram = Diagram::state()
 Diagram::of($diagram)->saveSvg('order.svg');
 ```
 
+Composite states take a closure that builds the nested diagram:
+
+```php
+use Atelier\Diagram\State\StateDiagramBuilder;
+
+Diagram::state()
+    ->initial('Idle')
+    ->composite('Checkout', fn (StateDiagramBuilder $checkout) => $checkout
+        ->initial('Cart')
+        ->transition('Cart', 'Paid', 'pay'), 'Checking out')
+    ->transition('Idle', 'Checkout', 'add to cart')
+    ->choice('ready')
+    ->transition('Checkout', 'ready')
+    ->transition('ready', 'Idle', 'declined')
+    ->noteRightOf('Idle', 'Waits for a visitor')
+    ->diagram()
+    ->saveSvg('checkout.svg');
+```
+
 `state()`
 : Declares a state. Re-declaring it with a label replaces that label; without one it is a no-op.
 
@@ -71,6 +96,30 @@ Diagram::of($diagram)->saveSvg('order.svg');
   |---|---|---|
   | `$id` | `string` | State identifier. |
   | `$label` | `?string` | Display label; defaults to `$id`. |
+
+`composite()`
+: Declares a composite state. Its content is a diagram of its own: transitions stay inside it, and its state ids are unique across the whole tree.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$id` | `string` | State identifier. |
+  | `$content` | `\Closure` or `StateDiagram` | A closure receiving a fresh `StateDiagramBuilder`, or a built nested diagram. |
+  | `$label` | `?string` | Display label; defaults to `$id`. |
+
+`choice()` / `fork()` / `join()`
+: Declares a routing pseudo-state: a decision diamond, or a bar that splits or merges concurrent transitions.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$id` | `string` | State identifier. |
+
+`noteRightOf()` / `noteLeftOf()`
+: Places a note beside a state. Line breaks in the text are kept.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$state` | `string` | State identifier; auto-declared when unknown. |
+  | `$text` | `string` | Note text. |
 
 `transition()`
 : Adds a transition and auto-declares unknown endpoints. Declaration order is the layout tie-breaker.
@@ -93,17 +142,20 @@ Diagram::of($diagram)->saveSvg('order.svg');
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$direction` | `Direction` | `TopToBottom` by default, or `LeftToRight`. |
+  | `$direction` | `Direction` | `TopToBottom` by default, `LeftToRight`, `BottomToTop` or `RightToLeft`. |
 
 `title()`
-: Sets a title. It is dropped during serialization because the Mermaid grammar has no place for it.
+: Sets a title, serialized as a frontmatter block in Mermaid output.
 
   | Argument | Type | Description |
   |---|---|---|
   | `$title` | `string` | Non-empty title. |
 
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+
 `build()`
-: Assembles the immutable `StateDiagram`. A diagram without states throws.
+: Assembles the immutable `StateDiagram`. A diagram without states throws, and so does a state id declared in two scopes.
 
 ## Options
 
@@ -115,7 +167,7 @@ Diagram::of($diagram)->saveSvg('order.svg');
 
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\State\StateLayoutEngine` ranks states by longest path from the initial/source states (breaking cycles by ignoring back edges), runs a few barycenter sweeps to reduce crossings, then places ranks as rows or columns. States render as rounded rectangles, the initial pseudo-state as a small filled circle, the final one as a double circle. Edges are straight between adjacent ranks, bowed for back edges and long spans, small arcs for self-loops, with labels over a background halo.
+`Layout\State\StateLayoutEngine` ranks states with `Layout\Support\LayeredGraph`: longest path from the initial/source states (breaking cycles by ignoring back edges), then a few barycenter sweeps to reduce crossings. Ranks are placed as rows or columns, in either order. States render as rounded rectangles, the initial pseudo-state as a small filled circle, the final one as a double circle, a choice as a diamond, a fork or join as a bar. A composite state is laid out on its own, then placed as one box with its label in a header band. A note sits beside its state, joined by a dashed line. Edges are straight between adjacent ranks, bowed for back edges and long spans, small arcs for self-loops, with labels over a background halo; a back edge whose arch would cut through a composite runs a lane beside it.
 
 <img src="../images/state-diagram-direction.svg" alt="The same state machine laid out from left to right">
 
@@ -136,7 +188,7 @@ $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
 ```
 
-`toMermaid()` / `toMarkdown()` serialize a built model back; titles are dropped because the grammar has no place for them. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#state-diagram-subset).
+`toMermaid()` / `toMarkdown()` serialize a built model back, composites, pseudo-states and notes included; the title travels in a frontmatter block. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#state-diagram-subset).
 
 ## Debug
 

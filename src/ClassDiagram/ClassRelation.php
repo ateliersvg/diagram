@@ -13,6 +13,9 @@ final readonly class ClassRelation
         public string $from,
         public string $to,
         public ?Label $label = null,
+        public ClassRelationKind $kind = ClassRelationKind::Association,
+        public ?string $fromCardinality = null,
+        public ?string $toCardinality = null,
     ) {
         if ('' === trim($from) || '' === trim($to)) {
             throw new InvalidArgumentException('Class relation endpoints must be non-empty.');

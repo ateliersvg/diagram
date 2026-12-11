@@ -8,12 +8,13 @@ use Atelier\Diagram\Er\ErAttribute;
 use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Er\ErEntity;
 use Atelier\Diagram\Er\ErRelationship;
+use Atelier\Diagram\Exception\InvalidArgumentException;
 
 final class ErDiagramSerializer
 {
     public function serialize(ErDiagram $diagram): string
     {
-        $lines = ['erDiagram'];
+        $lines = [...MermaidSerializable::frontmatter($diagram->title, 'ER diagram'), 'erDiagram'];
 
         foreach ($diagram->entities as $entity) {
             $lines = [...$lines, ...$this->entityLines($entity)];
@@ -49,9 +50,18 @@ final class ErDiagramSerializer
     private function attributeLine(ErAttribute $attribute): string
     {
         $this->assertSerializableToken($attribute->type, 'attribute type');
-        $this->assertSerializableId($attribute->name, 'attribute name');
+        MermaidSerializable::strictId($attribute->name, 'ER diagram', 'attribute name');
 
-        return $attribute->type.' '.$attribute->name;
+        $line = $attribute->type.' '.$attribute->name;
+        if ([] !== $attribute->keys) {
+            $line .= ' '.implode(', ', $attribute->keys);
+        }
+        if (null !== $attribute->comment) {
+            MermaidSerializable::text($attribute->comment, 'ER diagram', \sprintf('comment of attribute "%s"', $attribute->name), '/[\r\n"]/', 'contains a line break or a double quote');
+            $line .= ' "'.$attribute->comment.'"';
+        }
+
+        return $line;
     }
 
     private function relationshipLine(ErRelationship $relationship): string
@@ -66,12 +76,21 @@ final class ErDiagramSerializer
 
         $this->assertSerializableText($relationship->label->text, \sprintf('label of relationship "%s" to "%s"', $relationship->from, $relationship->to));
 
-        return $line.' : '.$relationship->label->text;
+        $label = $relationship->label->text;
+        if (1 !== preg_match('/^[A-Za-z0-9_-]+$/', $label)) {
+            // Mermaid reads a bare label as one word; anything longer travels in quotes.
+            MermaidSerializable::text($label, 'ER diagram', \sprintf('label of relationship "%s" to "%s"', $relationship->from, $relationship->to), '/"/', 'contains a double quote');
+            $label = '"'.$label.'"';
+        }
+
+        return $line.' : '.$label;
     }
 
     private function assertSerializableId(string $id, string $what): void
     {
-        MermaidSerializable::strictId($id, 'ER diagram', $what);
+        if (1 !== preg_match('/^[A-Za-z_][A-Za-z0-9_-]*$/', $id)) {
+            throw new InvalidArgumentException(\sprintf('Cannot render ER diagram to Mermaid: %s "%s" is not a supported identifier.', $what, $id));
+        }
     }
 
     private function assertSerializableToken(string $token, string $what): void

@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Er;
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Model\Label;
+use Atelier\Diagram\Model\Title;
 
 final class ErDiagramBuilder
 {
@@ -25,6 +26,8 @@ final class ErDiagramBuilder
      */
     private array $relationships = [];
 
+    private ?Title $title = null;
+
     public function entity(string $id): self
     {
         $this->ensureEntity($id);
@@ -32,15 +35,22 @@ final class ErDiagramBuilder
         return $this;
     }
 
-    public function attribute(string $entityId, string $type, string $name): self
+    /**
+     * @param list<string> $keys    key markers among PK, FK and UK
+     * @param string|null  $comment free text kept with the attribute
+     */
+    public function attribute(string $entityId, string $type, string $name, array $keys = [], ?string $comment = null): self
     {
         $this->ensureEntity($entityId);
-        $this->attributes[$entityId][] = new ErAttribute($type, $name);
+        $this->attributes[$entityId][] = new ErAttribute($type, $name, $keys, $comment);
 
         return $this;
     }
 
-    public function relationship(string $from, string|ErCardinality $fromCardinality, string $to, string|ErCardinality $toCardinality, ?string $label = null): self
+    /**
+     * @param bool $identifying false draws the dashed line of a relationship where neither entity depends on the other
+     */
+    public function relationship(string $from, string|ErCardinality $fromCardinality, string $to, string|ErCardinality $toCardinality, ?string $label = null, bool $identifying = true): self
     {
         $this->ensureEntity($from);
         $this->ensureEntity($to);
@@ -50,7 +60,15 @@ final class ErDiagramBuilder
             $to,
             \is_string($toCardinality) ? ErCardinality::fromToken($toCardinality) : $toCardinality,
             null !== $label ? new Label($label) : null,
+            $identifying,
         );
+
+        return $this;
+    }
+
+    public function title(string $title): self
+    {
+        $this->title = new Title($title);
 
         return $this;
     }
@@ -62,7 +80,7 @@ final class ErDiagramBuilder
             $entities[] = new ErEntity($id, $this->attributes[$id] ?? []);
         }
 
-        return new ErDiagram($entities, $this->relationships);
+        return new ErDiagram($entities, $this->relationships, $this->title);
     }
 
     /**
