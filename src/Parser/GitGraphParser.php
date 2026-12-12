@@ -23,12 +23,17 @@ use Atelier\Diagram\Parser\Support\StatementRules;
  *
  * Supported subset:
  *
- * - header: `gitGraph`, optionally suffixed `LR:` or `TB:`
- * - `commit`, with optional `id: "x"` and `tag: "v1"` in either order
- * - `branch <name>`, `checkout <name>` / `switch <name>`, `merge <name>`
+ * - header: `gitGraph` or `gitGraph:`, optionally suffixed `LR:`, `TB:` or `BT:`
+ * - `commit`, with optional `id: "x"`, `msg: "..."`, `tag: "v1"` and `type:`, in any order
+ * - `branch <name>` with an optional `order: <n>`, `checkout <name>` /
+ *   `switch <name>`, `merge <name>`, `cherry-pick id: "x"` with an optional
+ *   `parent: "y"`
+ * - the `gitGraph` settings `mainBranchName`, `mainBranchOrder`,
+ *   `showBranches` and `showCommitLabel`, from the frontmatter or an init
+ *   directive
  *
- * Anything else (cherry-pick, commit type:, options, ...) throws a
- * ParseException carrying the line number -- never a silent skip. Semantic
+ * Anything else throws a ParseException carrying the line number -- never
+ * a silent skip. Semantic
  * builder errors (merge of an unknown branch, duplicate commit id, ...)
  * are wrapped in a ParseException carrying the offending line, with the
  * original InvalidDiagramException as previous. The parser is a facade
@@ -40,6 +45,7 @@ final class GitGraphParser implements MermaidDiagramParserInterface
 {
     private const string HEADER = 'git.header';
     private const string COMMIT = 'git.commit';
+    private const string BRANCH = 'git.branch';
     private const string OPERATION = 'git.operation';
     private const string MERGE = 'git.merge';
     private const string CHERRY_PICK = 'git.cherry_pick';
@@ -60,6 +66,7 @@ final class GitGraphParser implements MermaidDiagramParserInterface
         }
         $headerLine = $header->line;
         $this->parseHeader($headerLine, $builder);
+        $this->applySettings($header->settings['gitGraph'] ?? [], $builder);
 
         foreach (new LineStream($source, $limits, $header->nextOffset, $headerLine->number + 1) as $line) {
             try {
@@ -74,13 +81,33 @@ final class GitGraphParser implements MermaidDiagramParserInterface
 
     private function parseHeader(Line $line, GitGraphBuilder $builder): void
     {
-        $match = StatementMatcher::for($line)->matchRule(self::rule(self::HEADER, '/^gitGraph(?:\s+(LR|TB):)?$/'));
+        $match = StatementMatcher::for($line)->matchRule(self::rule(self::HEADER, '/^gitGraph(?:\s*:|\s+(LR|TB|BT)\s*:)?$/'));
         if (null === $match) {
-            throw ParseErrors::expectedHeader($line, '"gitGraph"');
+            throw ParseErrors::expectedHeader($line, '"gitGraph", "gitGraph:", "gitGraph LR:", "gitGraph TB:" or "gitGraph BT:"');
         }
 
-        if ('TB' === $match->optional(1)) {
-            $builder->direction(Direction::TopToBottom);
+        match ($match->optional(1)) {
+            'TB' => $builder->direction(Direction::TopToBottom),
+            'BT' => $builder->direction(Direction::BottomToTop),
+            default => null,
+        };
+    }
+
+    /**
+     * The settings Preamble read for gitGraph, already checked there.
+     *
+     * @param array<string, string|int|bool> $settings
+     */
+    private function applySettings(array $settings, GitGraphBuilder $builder): void
+    {
+        if (isset($settings['mainBranchName']) || isset($settings['mainBranchOrder'])) {
+            $builder->mainBranch((string) ($settings['mainBranchName'] ?? GitGraphBuilder::INITIAL_BRANCH), isset($settings['mainBranchOrder']) ? (int) $settings['mainBranchOrder'] : null);
+        }
+        if (false === ($settings['showBranches'] ?? true)) {
+            $builder->withoutBranchNames();
+        }
+        if (false === ($settings['showCommitLabel'] ?? true)) {
+            $builder->withoutCommitLabels();
         }
     }
 
@@ -94,11 +121,15 @@ final class GitGraphParser implements MermaidDiagramParserInterface
             return;
         }
 
-        if (null !== $match = $matcher->matchRule(self::rule(self::OPERATION, '/^(branch|checkout|switch)\s+(\S+)$/'))) {
-            match ($match->get(1)) {
-                'branch' => $builder->branch($match->get(2)),
-                default => $builder->checkout($match->get(2)),
-            };
+        if (null !== $match = $matcher->matchRule(self::rule(self::BRANCH, '/^branch\s+(\S+)(?:\s+order:\s*(\d+))?$/'))) {
+            $order = $match->optional(2);
+            $builder->branch($match->get(1), null === $order ? null : (int) $order);
+
+            return;
+        }
+
+        if (null !== $match = $matcher->matchRule(self::rule(self::OPERATION, '/^(?:checkout|switch)\s+(\S+)$/'))) {
+            $builder->checkout($match->get(1));
 
             return;
         }
@@ -114,14 +145,14 @@ final class GitGraphParser implements MermaidDiagramParserInterface
             $parsed = QuotedAttributeList::parse(
                 $line,
                 trim($match->optional(1) ?? ''),
-                ['id', 'tag'],
-                'Invalid cherry-pick attribute, expected id: "..." or tag: "..."',
+                ['id', 'tag', 'parent'],
+                'Invalid cherry-pick attribute, expected id: "...", tag: "..." or parent: "..."',
                 'Duplicate cherry-pick attribute',
             );
             if (!isset($parsed['id'])) {
                 throw ParseErrors::syntax($line, 'A cherry-pick names the commit it copies with id: "..."');
             }
-            $builder->cherryPick($parsed['id'], $parsed['tag'] ?? null);
+            $builder->cherryPick($parsed['id'], $parsed['tag'] ?? null, $parsed['parent'] ?? null);
 
             return;
         }
@@ -132,13 +163,13 @@ final class GitGraphParser implements MermaidDiagramParserInterface
     private function parseCommit(Line $line, string $attributes, GitGraphBuilder $builder): void
     {
         [$parsed, $type] = $this->attributes($line, $attributes, 'commit');
-        $builder->commit($parsed['id'] ?? null, $parsed['tag'] ?? null, $type);
+        $builder->commit($parsed['id'] ?? null, $parsed['tag'] ?? null, $type, $parsed['msg'] ?? null);
     }
 
     /**
      * Parses the attribute list of a commit or merge statement: zero or more
-     * of `id: "..."`, `tag: "..."` and `type: NORMAL|REVERSE|HIGHLIGHT`, each
-     * at most once, in any order.
+     * of `id: "..."`, `tag: "..."`, `type: NORMAL|REVERSE|HIGHLIGHT` and, on a
+     * commit, `msg: "..."`, each at most once, in any order.
      *
      * @return array{0: array<string, string>, 1: CommitType}
      */
@@ -159,8 +190,8 @@ final class GitGraphParser implements MermaidDiagramParserInterface
         $parsed = QuotedAttributeList::parse(
             $line,
             $attributes,
-            ['id', 'tag'],
-            \sprintf('Invalid %s attribute, expected id: "...", tag: "..." or type: NORMAL, REVERSE or HIGHLIGHT', $statement),
+            'commit' === $statement ? ['id', 'msg', 'tag'] : ['id', 'tag'],
+            \sprintf('Invalid %s attribute, expected id: "...", %stag: "..." or type: NORMAL, REVERSE or HIGHLIGHT', $statement, 'commit' === $statement ? 'msg: "...", ' : ''),
             \sprintf('Duplicate %s attribute', $statement),
         );
 

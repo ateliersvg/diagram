@@ -40,7 +40,6 @@ final class ParserHintsTest extends TestCase
         yield 'a concurrency region' => ["stateDiagram-v2\n    A --> B\n    --\n", 'concurrency regions ("--") are not supported'];
         yield 'a created participant' => ["sequenceDiagram\n    destroy A\n", 'participant creation and destruction are not supported'];
         yield 'a box' => ["sequenceDiagram\n    box Aqua Group\n", '"box" groups are not supported'];
-        yield 'a branch order' => ["gitGraph\n    branch dev order: 2\n", '"order:" on a branch is not supported'];
         yield 'excluded days' => ["gantt\n    weekend friday\n    A : 2026-01-05, 1d\n", 'move task dates and are not supported'];
         yield 'a vertical marker' => ["gantt\n    A : crit, vert, 2026-01-05, 1d\n", 'the "vert" tag is not supported'];
         yield 'a block arrow' => ["block\n    a<[\"Next\"]>(right)\n", 'block arrows are not supported'];
@@ -50,6 +49,9 @@ final class ParserHintsTest extends TestCase
         yield 'a dash and an arrow in a bracket' => ["flowchart LR\n    A[x->y] --o B\n", 'circle-ended links are not supported'];
         yield 'a dash and an arrow in a state note' => ["stateDiagram-v2\n    note \"a->b\" as N\n", 'Unsupported state diagram syntax at line 2'];
         yield 'autonumber with three decimals' => ["sequenceDiagram\n    autonumber 1.125\n    A->>B: hi\n", 'Unsupported sequence diagram syntax at line 2'];
+        yield 'a semicolon right after an autonumber number' => ["sequenceDiagram\n    autonumber 10;\n    A->>B: hi\n", 'Mermaid reads no ";" right after an autonumber number'];
+        yield 'a semicolon right after an autonumber step' => ["sequenceDiagram\n    autonumber 10 5;\n    A->>B: hi\n", 'Mermaid reads no ";" right after an autonumber number'];
+        yield 'a group span before its label' => ["block-beta\n    block:g:2[\"Label\"]\n        a\n    end\n", 'Mermaid reads the span after the label, as in "block:id[\\"Label\\"]:2"'];
         yield 'an order in a branch name' => ["gitGraph\n    branch \"my order: 1\"\n", 'Unsupported gitGraph syntax at line 2'];
     }
 
@@ -70,7 +72,6 @@ final class ParserHintsTest extends TestCase
         yield 'a block class given before its block' => ["block-beta\n    class A hot\n    A\n"];
         yield 'a flowchart click' => ["flowchart LR\n    A --> B\n    click A call f()\n"];
         yield 'a flowchart style the grammar rejects' => ["flowchart LR\n    A --> B\n    style A fill:rgb(1,2,3)\n"];
-        yield 'a mindmap icon' => ["mindmap\n  root\n    ::icon(fa fa-book)\n"];
         yield 'a class css class on an unknown class' => ["classDiagram\n    class A\n    cssClass \"B\" hot\n"];
     }
 

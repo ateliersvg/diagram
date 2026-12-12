@@ -24,24 +24,26 @@ final class BlockDiagramSerializer
         foreach ($diagram->nodes as $node) {
             $nodes[$node->id] = $node;
         }
-        $renderedGroups = [];
-        foreach ($diagram->nodes as $node) {
-            if (null === $node->groupId) {
-                $lines[] = '    '.$this->blockToken($node->id, $node->label, 'block');
-                continue;
+        if (null !== $diagram->columns) {
+            $lines[] = '    columns '.$diagram->columns;
+        }
+        // The model checks that the order lists every block and group once.
+        foreach ($diagram->items() as $item) {
+            if (\is_int($item)) {
+                $lines[] = '    '.self::space($item);
+            } elseif (!isset($groups[$item])) {
+                $lines[] = '    '.$this->blockToken($item, $nodes[$item]->label, 'block', $nodes[$item]->width);
+            } else {
+                $group = $groups[$item];
+                $lines[] = '    block:'.$this->blockToken($group->id, $group->label, 'block group', $group->width);
+                if (null !== $group->columns) {
+                    $lines[] = '        columns '.$group->columns;
+                }
+                foreach ($group->items() as $groupItem) {
+                    $lines[] = '        '.(\is_int($groupItem) ? self::space($groupItem) : $this->blockToken($groupItem, $nodes[$groupItem]->label, 'block', $nodes[$groupItem]->width));
+                }
+                $lines[] = '    end';
             }
-            if (isset($renderedGroups[$node->groupId])) {
-                continue;
-            }
-
-            $group = $groups[$node->groupId];
-            $lines[] = '    block:'.$this->blockToken($group->id, $group->label, 'block group');
-            foreach ($group->nodeIds as $nodeId) {
-                $groupNode = $nodes[$nodeId];
-                $lines[] = '        '.$this->blockToken($groupNode->id, $groupNode->label, 'block');
-            }
-            $lines[] = '    end';
-            $renderedGroups[$node->groupId] = true;
         }
 
         foreach ($diagram->relationships as $relationship) {
@@ -63,12 +65,23 @@ final class BlockDiagramSerializer
         return implode("\n", $lines)."\n";
     }
 
-    private function blockToken(string $id, string $label, string $what): string
+    /**
+     * `id["Label"]:2`, the label before the span, as Mermaid reads a block
+     * and a group alike.
+     */
+    private function blockToken(string $id, string $label, string $what, int $width): string
     {
         $this->assertSerializableId($id, $what.' id');
         $this->assertSerializableText($label, $what.' label');
+        $span = 1 === $width ? '' : ':'.$width;
+        $text = '["'.MermaidSerializable::lineBreaks($label).'"]';
 
-        return $id.'["'.MermaidSerializable::lineBreaks($label).'"]';
+        return $id.$text.$span;
+    }
+
+    private static function space(int $width): string
+    {
+        return 1 === $width ? 'space' : 'space:'.$width;
     }
 
     /**

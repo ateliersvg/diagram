@@ -27,7 +27,7 @@ What surrounds a diagram body is read once, for every grammar, by `Parser\Suppor
 | Syntax | Meaning |
 |---|---|
 | `---` / `title: Text` / `---` | frontmatter block before the header; the `title` key sets the diagram title (mindmap and requirement diagrams have none) |
-| `config:` / `  theme: dark` | in the frontmatter, the diagram's theme (see [Theme](#theme)); every other `config` key, and `displayMode`, is reported as a warning |
+| `config:` / `  theme: dark` | in the frontmatter, the diagram's theme (see [Theme](#theme)); the `gitGraph` settings the [git graph](#git-graph-subset) reads, and the `mindmap` setting `colorBy` the [mindmap](#mindmap-subset) reads; every other `config` key, and `displayMode`, is reported as a warning |
 | `%%{init: {"theme": "dark"}}%%` | init directive, single or double quotes, on one line or several; its `theme` is read like the frontmatter's, and wins over it |
 | `accTitle: Text` | accessible name, emitted as the SVG `<title>` |
 | `accDescr: Text` or `accDescr { ... }` | accessible description, emitted as the SVG `<desc>`; the block form keeps its line breaks |
@@ -57,7 +57,7 @@ Mermaid settings other than the theme (`themeVariables`, `look`, `flowchart`, a 
 | Grammar | Labels that break |
 |---|---|
 | `flowchart`, `graph` | node, link and subgraph labels |
-| `sequenceDiagram` | messages, notes, participant and actor labels |
+| `sequenceDiagram` | messages, notes, participant and actor labels, the titles of `loop`, `alt`, `opt`, `par`, `critical` and `break` and of their branches |
 | `stateDiagram-v2` | state descriptions, composite labels, transition labels, notes |
 | `classDiagram` | relation labels |
 | `erDiagram` | relationship labels |
@@ -66,7 +66,7 @@ Mermaid settings other than the theme (`themeVariables`, `look`, `flowchart`, a 
 | `kanban` | card labels |
 | `block-beta`, `block` | block, group and link labels |
 
-Anywhere else, `<br>` stays text: titles, journey sections and tasks (Mermaid's journey draws the tag), sequence fragment labels, class members, and the pie, gantt, git graph, requirement, architecture and C4 grammars.
+Anywhere else, `<br>` stays text: titles, journey sections and tasks (Mermaid's journey draws the tag), class members, and the pie, gantt, git graph, requirement, architecture and C4 grammars.
 
 Long labels also wrap: flowchart nodes at 200px on the default theme (`25 * spacingUnit`, as Mermaid wraps them), diamonds narrower (`16 * spacingUnit`) and never more than 2.4 times as wide as they are tall, mindmap nodes at `25 * spacingUnit`, timeline events at `24 * spacingUnit`, and sequence messages to the distance between the lifelines they join, at most `24 * spacingUnit`.
 
@@ -91,7 +91,6 @@ foreach ($result->getWarnings() as $warning) {
 | `block-beta`, `block` | a `classDef`, `class` or `style` that a strict parse rejects |
 | `classDiagram` | `click`, `link`, `callback`, a `classDef`, `cssClass` or `style` that a strict parse rejects, and the `:::name` of a statement it rejects |
 | `sequenceDiagram` | `link`, `links`, `properties` |
-| `mindmap` | `::icon()` and `:::class` lines |
 | `C4Context`, `C4Container`, `C4Component` | `Update*()` macros |
 
 Only presentation is dropped. A statement that would change the structure of the diagram still fails, in either mode.
@@ -124,20 +123,22 @@ Styles take the properties of the [flowchart](#flowchart-subset), and a state ta
 
 ## Git graph subset
 
-Header: `gitGraph`, optionally suffixed `LR:` or `TB:` (LR is the default). Then:
+Header: `gitGraph` or `gitGraph:`, optionally suffixed `LR:`, `TB:` or `BT:` (LR is the default; `BT` runs the commits upwards). Then:
 
 | Statement | Meaning |
 |---|---|
 | `commit` | commit on the current branch, auto-generated id |
 | `commit id: "x"` | commit with an explicit id |
 | `commit tag: "v1"` | commit with a tag |
-| `commit type: HIGHLIGHT` | commit drawn as `NORMAL`, `REVERSE` or `HIGHLIGHT` (`id`, `tag` and `type` combine, in any order, each at most once) |
-| `cherry-pick id: "x"` | copy of a commit of another branch, with an optional `tag` |
+| `commit type: HIGHLIGHT` | commit drawn as `NORMAL`, `REVERSE` or `HIGHLIGHT` |
+| `commit msg: "Fix login"` | commit with a message, kept and written back but not drawn, as in Mermaid (`id`, `msg`, `tag` and `type` combine, in any order, each at most once) |
+| `cherry-pick id: "x"` | copy of a commit of another branch, with an optional `tag`; a merge commit is copied with `parent: "y"`, one of its parents |
 | `branch <name>` | create a branch at the current tip and check it out |
+| `branch <name> order: 2` | the same, its lane sorted by `order` as in Mermaid: a branch without one, or with `order: 0`, keeps its place after the first |
 | `checkout <name>` / `switch <name>` | switch the current branch |
 | `merge <name>` | merge the named branch into the current one, with the optional `id`, `tag` and `type` of a commit |
 
-Branch names are whitespace-free tokens. A title is read from the frontmatter. Everything else is rejected: `order:` on a branch, `parent:` on a cherry-pick, and options blocks.
+Branch names are whitespace-free tokens. A title is read from the frontmatter, and four `gitGraph` settings from the frontmatter's `config:` or an init directive: `mainBranchName`, `mainBranchOrder`, `showBranches` and `showCommitLabel`; the others (`rotateCommitLabel`, `parallelCommits`...) are reported as ignored, and so are `gitGraph` settings given to another diagram (`Ignored setting gitGraph`). A commit id is written once: Mermaid replaces a commit whose id comes again, this parser rejects it.
 
 ## Sequence diagram subset
 
@@ -146,7 +147,7 @@ Header: `sequenceDiagram`. Then:
 | Statement | Meaning |
 |---|---|
 | `title Text` | optional title |
-| `autonumber` / `autonumber off` / `autonumber 10 5` | number the messages that follow, stop, or restart at 10 counting by 5 (a start alone counts by 1); every message counts, numbered or not |
+| `autonumber` / `autonumber off` / `autonumber 10 5` | number the messages that follow, stop, or restart at 10 counting by 5 (a start alone counts by 1); every message counts, numbered or not. As in Mermaid, a `;` right after the number is an error: `autonumber 10;` is rejected, `autonumber 10 ;` is read |
 | `participant A` / `actor A` | declare a participant drawn as a box, or as a person |
 | `participant A as Alice` | declare with a display label (`actor` too) |
 | `A->>B: label` / `A-->>B: label` | message / dashed reply; endpoints are auto-declared |
@@ -304,10 +305,12 @@ Header: `mindmap`. Then:
 |---|---|
 | `Atelier` / `root((Atelier))` | the single root node, the least indented line |
 | `  Layout` | child of the closest node above that sits further left |
-| `  id[Square]` / `id(Rounded)` / `id((Circle))` / `id{{Hexagon}}` | shaped node |
+| `  id[Square]` / `id(Rounded)` / `id((Circle))` / `id))Bang((` / `id)Cloud(` / `id{{Hexagon}}` | shaped node; as in Mermaid, the opening delimiter decides, and `(` closed by anything but `)` is a cloud |
+| `  ::icon(fa fa-book)` / `  :::urgent large` | icon or classes of the node above; written back, not drawn |
 | `  id["Mermaid (in, out)"]` | quoted label, for text holding brackets |
+| `` id["`**Bold** text`"] `` | Markdown string on one line, read as its text: `Bold text`; written back plainly |
 
-Indentation is relative, in spaces. A shaped node keeps its written id, and a plain one gets a generated id. The bang and cloud shapes, `::icon()` and `:::class` lines, markdown labels, and multiple roots are rejected; lenient mode drops icons and classes.
+Indentation is relative, in spaces. A shaped node keeps its written id, and a plain one gets a generated id. A Markdown string over several lines, and multiple roots, are rejected. The `mindmap` setting `colorBy: depth`, from the frontmatter's `config:` or an init directive, colors the nodes by depth rather than by top-level branch, as in Mermaid, and is written back to the frontmatter.
 
 ## Requirement diagram subset
 
@@ -346,10 +349,10 @@ Two grammars, one model.
 | Statement | Meaning |
 |---|---|
 | `Solver` / `Solver["Layout solver"]` / `Solver[Solver]` | block declaration; several may share a line |
-| `block:Core` ... `end` / `block:Core["Core"]` | one-level group |
+| `block:Core` ... `end` / `block:Core["Core"]` / `block:Core["Core"]:2` | one-level group, spanning two columns with `:2` after the label (Mermaid rejects `block:Core:2["Core"]`); its label shows when it differs from its id |
 | `Solver --> Grid` / `Solver --- Grid` | relationship, kept in the order written |
 | `Solver -- "measures" --> Text` | labeled relationship |
-| `columns 3` / `space` / `Grid:2` | grid hints, read and left to the layout |
+| `columns 3` / `space` / `space:2` / `Grid:2` | the grid, laid out as Mermaid lays it out: `columns` of the diagram or of the group it stands in (one row without it), empty cells, and a block spanning two columns |
 | `classDef hot fill:#fee2e2` | class definition |
 | `class Solver,Grid hot` | gives blocks a class |
 | `style Solver fill:#fee2e2` | style of one block, on top of its classes; a later `style` of the same block replaces it |
@@ -379,11 +382,11 @@ Two grammars, one model.
 | `group api(cloud)[API]` | group; icon and label are optional |
 | `service db(database)[Database] in api` | node, optionally in a group; the icon picks the kind |
 | `service db(database)["Orders DB (pg)"]` | quoted label, for text holding more than words |
-| `db:L -- R:server` | relationship, kept in the order written |
-| `db:L --> R:server` / `db:L <-- R:server` | directed relationship |
+| `db:L -- R:server` | relationship without arrowhead, leaving `db` by its left side and entering `server` by its right: `server` sits left of `db` |
+| `db:L --> R:server` / `db:L <-- R:server` / `db:L <--> R:server` | arrowhead at `server`, at `db`, or at both |
 | `db:L -[reads]-> R:server` | labeled relationship |
 
-Icons map to node kinds: `database` and `disk` to database, `server` and `container` to container, `cloud` and `system` to system, `internet` and `external` to external, `queue` to queue, `user` and `person` to person, anything else to component. On the way out the kinds become `database`, `server`, `cloud`, `internet`, `queue` and `user`, and a component has no icon. Edge sides are read and left to the layout, and written as `from:R --> L:to`. Nodes outside any group are written before the groups. Nested groups (`in` on a group) and `junction` are rejected.
+Icons map to node kinds: `database` and `disk` to database, `server` and `container` to container, `cloud` and `system` to system, `internet` and `external` to external, `queue` to queue, `user` and `person` to person, anything else to component. On the way out the kinds become `database`, `server`, `cloud`, `internet`, `queue` and `user`, and a component has no icon. Edge sides and arrowheads are kept and written back; they place the services as Mermaid places them (`a:R -- L:b` puts `b` right of `a`, `a:B -- T:b` below it), and an edge built without sides is written, and placed, as `from:R --> L:to`. `{group}` after an id is read and dropped: the edge ends at the service. Nodes outside any group are written before the groups. Nested groups (`in` on a group), `junction` and `align` are rejected.
 
 `architecture` with these statements is the Atelier dialect of earlier releases, still read:
 

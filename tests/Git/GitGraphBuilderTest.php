@@ -34,7 +34,7 @@ final class GitGraphBuilderTest extends TestCase
 
         $this->assertSame('Release flow', $graph->title?->text);
         $this->assertSame(Direction::LeftToRight, $graph->direction);
-        $this->assertTrue($graph->showLegend);
+        $this->assertFalse($graph->showLegend);
 
         $this->assertSame(['main', 'feature'], array_map(static fn (Branch $b): string => $b->name, $graph->branches));
         $this->assertNull($graph->branches[0]->createdAt);
@@ -75,14 +75,10 @@ final class GitGraphBuilderTest extends TestCase
         $this->assertMatchesRegularExpression('/^[0-9a-f]{7}$/', $first[0]);
     }
 
-    public function testWithoutLegendDisablesLegend(): void
+    public function testALegendIsShownOnlyWhenAsked(): void
     {
-        $graph = (new GitGraphBuilder())
-            ->withoutLegend()
-            ->commit()
-            ->build();
-
-        $this->assertFalse($graph->showLegend);
+        $this->assertTrue((new GitGraphBuilder())->withLegend()->commit()->build()->showLegend);
+        $this->assertFalse((new GitGraphBuilder())->withLegend()->withoutLegend()->commit()->build()->showLegend);
     }
 
     public function testRejectsDuplicateExplicitCommitId(): void
@@ -236,5 +232,51 @@ final class GitGraphBuilderTest extends TestCase
         $this->expectExceptionMessage('Commit id "c1" is already used by another commit.');
 
         (new GitGraphBuilder())->commit('c1')->branch('feature')->commit('c2')->checkout('main')->merge('feature', 'c1');
+    }
+
+    public function testNamesAndSortsTheMainBranchAsMermaidDoes(): void
+    {
+        $graph = (new GitGraphBuilder())->mainBranch('trunk', 2)->commit(message: 'first')->branch('dev', 1)->commit()->build();
+
+        $this->assertSame(['trunk', 'dev'], array_map(static fn (Branch $branch): string => $branch->name, $graph->branches));
+        $this->assertSame([2, 1], array_map(static fn (Branch $branch): ?int => $branch->order, $graph->branches));
+        $this->assertSame('first', $graph->commits[0]->message);
+        $this->assertSame('trunk', $graph->commits[0]->branch);
+    }
+
+    public function testNamesTheMainBranchOnlyFirstAndWithoutWhitespace(): void
+    {
+        foreach (['after a commit' => static fn (): GitGraphBuilder => (new GitGraphBuilder())->commit()->mainBranch('trunk'), 'with whitespace' => static fn (): GitGraphBuilder => (new GitGraphBuilder())->mainBranch('my trunk')] as $case => $build) {
+            try {
+                $build();
+                $this->fail('Expected an InvalidDiagramException '.$case.'.');
+            } catch (InvalidDiagramException $exception) {
+                $this->assertStringContainsString('after a commit' === $case ? 'before any commit' : 'contain no whitespace', $exception->getMessage());
+            }
+        }
+    }
+
+    public function testShowsBranchNamesAndIdsUnlessAsked(): void
+    {
+        $shown = (new GitGraphBuilder())->commit()->build();
+        $hidden = (new GitGraphBuilder())->withoutBranchNames()->withoutCommitLabels()->commit()->build();
+
+        $this->assertTrue($shown->showBranches);
+        $this->assertTrue($shown->showCommitLabels);
+        $this->assertFalse($hidden->showBranches);
+        $this->assertFalse($hidden->showCommitLabels);
+    }
+
+    public function testCherryPicksAMergeAgainstOneOfItsParents(): void
+    {
+        $builder = (new GitGraphBuilder())->commit('c1')->branch('feature')->commit('fix')->checkout('main')->merge('feature', 'merged')->branch('release');
+
+        $graph = $builder->cherryPick('merged', parent: 'fix')->build();
+        $this->assertSame('merged', $graph->commits[3]->cherryPickOf);
+        $this->assertSame('fix', $graph->commits[3]->cherryPickParent);
+
+        $this->expectException(InvalidDiagramException::class);
+        $this->expectExceptionMessage('Cannot cherry-pick commit "merged" against "ghost": it is not one of its parents.');
+        $builder->cherryPick('merged', parent: 'ghost');
     }
 }

@@ -89,12 +89,12 @@ final class SequenceDiagramSerializer
             }
             foreach ($index < $count ? $branches[$index] ?? [] : [] as [$block, $branch]) {
                 $keyword = $block->kind->branchKeyword() ?? throw new InvalidArgumentException(\sprintf('Cannot render sequence diagram to Mermaid: a %s block has a single branch.', $block->kind->value));
-                $this->assertSerializableText($branch->label, \sprintf('label of %s branch', $block->kind->value));
-                $boundaries[] = $keyword.' '.$branch->label;
+                $this->assertSerializableTitle($branch->label, \sprintf('label of %s branch', $block->kind->value));
+                $boundaries[] = $keyword.' '.MermaidSerializable::lineBreaks($branch->label);
             }
             foreach ($index < $count ? $starts[$index] ?? [] : [] as [$block]) {
-                $this->assertSerializableText($block->label, \sprintf('label of %s block', $block->kind->value));
-                $boundaries[] = $block->kind->value.' '.$block->label;
+                $this->assertSerializableTitle($block->label, \sprintf('label of %s block', $block->kind->value));
+                $boundaries[] = $block->kind->value.' '.MermaidSerializable::lineBreaks($block->label);
             }
             $gap = $notes[$index - 1] ?? [];
             ksort($gap);
@@ -167,6 +167,14 @@ final class SequenceDiagramSerializer
     private function assertSerializableId(string $id, string $what): void
     {
         MermaidSerializable::strictId($id, 'sequence diagram', $what);
+    }
+
+    /**
+     * A fragment title may break lines, written as `<br/>`.
+     */
+    private function assertSerializableTitle(string $text, string $what): void
+    {
+        MermaidSerializable::text($text, 'sequence diagram', $what, '/\r/', 'must not contain a carriage return');
     }
 
     private function assertSerializableText(string $text, string $what): void

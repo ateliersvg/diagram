@@ -33,8 +33,9 @@ use Atelier\Diagram\Parser\Support\StatementRules;
  *         Cache
  *         Solver -- "fills" --> Cache
  *
- * `columns`, `space` and the `:2` width of a block are read and left to the
- * layout. `classDef`, `class` and `style` style the blocks declared above
+ * `columns` (of the diagram, or of the group it stands in), `space:2` and
+ * the `:2` width of a block or a group are kept and laid out as Mermaid
+ * lays them out. `classDef`, `class` and `style` style the blocks declared above
  * them, as Mermaid does. Shapes other than the rectangle and nested blocks
  * are rejected.
  *
@@ -109,8 +110,16 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
         $id = IdentifierPattern::STRICT;
         $label = '(?:\["([^"]*)"\]|\[([^\]"]*)\])?';
 
-        // Grid hints shape the Mermaid layout and have no part in the model.
-        if (null !== $matcher->matchRule(self::rule(self::BETA_HINT, '/^columns\s+(?:\d+|auto)$/'))) {
+        // `columns auto` is the default: every block on one row.
+        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_HINT, '/^columns\s+(?:(\d+)|auto)$/'))) {
+            $columns = $match->optional(1);
+            if (null !== $columns && '' !== $columns) {
+                if ((int) $columns < 1) {
+                    throw ParseErrors::syntax($line, 'A block grid has at least one column', ParserDiagnosticCode::SemanticError);
+                }
+                $builder->columns((int) $columns);
+            }
+
             return;
         }
 
@@ -118,7 +127,7 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
             return;
         }
 
-        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_GROUP, '/^block(?::('.$id.'))?(?::\d+)?'.$label.'$/'))) {
+        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_GROUP, '/^block(?::('.$id.'))?'.$label.'(?::(\d+))?$/'))) {
             if (null !== $groups->current()) {
                 throw ParseErrors::syntax($line, 'Nested block groups are not supported yet', ParserDiagnosticCode::NestedBlock);
             }
@@ -127,7 +136,7 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
                 throw ParseErrors::syntax($line, 'A block group needs an id, written "block:id"', ParserDiagnosticCode::UnsupportedSyntax);
             }
             $text = self::firstFilled($match->optional(2), $match->optional(3));
-            $builder->beginGroup($groupId, $text);
+            $builder->beginGroup($groupId, $text, self::width($line, $match->optional(4)));
             $known[$groupId] = true;
             $groups->begin('group', $groupId, $text ?? $groupId, $line);
 
@@ -159,14 +168,16 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
         $offset = 0;
         $length = \strlen($line->content);
         while ($offset < $length) {
-            if (1 !== preg_match('/\G('.$id.')'.$label.'(?::\d+)?(?:\s+|$)/', $line->content, $block, 0, $offset)) {
+            if (1 !== preg_match('/\G('.$id.')'.$label.'(?::(\d+))?(?:\s+|$)/', $line->content, $block, 0, $offset)) {
                 throw ParseErrors::unsupported($line, 'block diagram');
             }
             $offset += \strlen($block[0]);
+            $width = self::width($line, $block[4] ?? null);
             if ('space' === $block[1] && '' === ($block[2] ?? '') && '' === ($block[3] ?? '')) {
+                $builder->space($width);
                 continue;
             }
-            $builder->block($block[1], self::firstFilled($block[2] ?? null, $block[3] ?? null));
+            $builder->block($block[1], self::firstFilled($block[2] ?? null, $block[3] ?? null), $width);
             $known[$block[1]] = false;
         }
     }
@@ -220,6 +231,21 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
         if ($group) {
             throw ParseErrors::syntax($line, \sprintf('Group "%s" cannot take a class or a style: Mermaid draws a group\'s classes over its style', $id), ParserDiagnosticCode::UnsupportedSyntax);
         }
+    }
+
+    /**
+     * The `:2` written after a block, a group or a space; 1 without one.
+     */
+    private static function width(Line $line, ?string $written): int
+    {
+        if (null === $written || '' === $written) {
+            return 1;
+        }
+        if ((int) $written < 1) {
+            throw ParseErrors::syntax($line, 'A block spans at least one column', ParserDiagnosticCode::SemanticError);
+        }
+
+        return (int) $written;
     }
 
     /**

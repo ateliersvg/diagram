@@ -93,6 +93,15 @@ final class DiagramThemeTest extends TestCase
             Diagram::fromMermaid("---\ntitle: Flow\n---\n%%{init: {'theme': 'default'}}%%\nflowchart LR\n    A --> B\n"),
             "---\ntitle: Flow\nconfig:\n  theme: default\n---\nflowchart LR\n    A[A]\n    B[B]\n    A --> B\n",
         ];
+        // One config map holds the theme and the git graph settings: two would be a duplicated key Mermaid rejects.
+        yield 'beside git graph settings, from frontmatter' => [
+            Diagram::fromMermaid("---\ntitle: Release\nconfig:\n  theme: dark\n  gitGraph:\n    mainBranchName: trunk\n---\ngitGraph\n    commit\n"),
+            "---\ntitle: Release\nconfig:\n  theme: dark\n  gitGraph:\n    mainBranchName: \"trunk\"\n---\ngitGraph\n    commit\n",
+        ];
+        yield 'beside git graph settings, from an init directive' => [
+            Diagram::fromMermaid("%%{init: {\"theme\": \"dark\", \"gitGraph\": {\"showBranches\": false}}}%%\ngitGraph\n    commit\n"),
+            "---\nconfig:\n  theme: dark\n  gitGraph:\n    showBranches: false\n---\ngitGraph\n    commit\n",
+        ];
         yield 'set from PHP, with an accessible title' => [
             Diagram::of(Diagram::flowchart()->node('A')->build())->withTheme(Theme::neutral())->describedAs('Flow'),
             "---\nconfig:\n  theme: neutral\n---\nflowchart TD\n    accTitle: Flow\n    A[A]\n",

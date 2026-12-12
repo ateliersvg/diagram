@@ -158,4 +158,55 @@ final class SequenceLayoutEngineTest extends TestCase
         $this->assertLessThanOrEqual($pitch, $boxes[1]->width);
         $this->assertGreaterThan(2.0 * 1.16 * 0.88 * $theme->fontSize, $boxes[0]->height);
     }
+
+    public function testAFragmentTitleStandsOnAHaloOverTheLifelines(): void
+    {
+        $model = Diagram::fromMermaid("sequenceDiagram\n    participant A\n    participant B\n    participant C\n    loop Every minute while the queue is not empty\n        A->>C: Poll\n    end\n")->getModel();
+        $this->assertInstanceOf(SequenceDiagram::class, $model);
+        $theme = Theme::default();
+        $nodes = (new SequenceLayoutEngine())->layout($model, $theme)->nodes;
+
+        $title = array_values(array_filter($nodes, static fn ($node): bool => $node instanceof TextNode && str_starts_with($node->text, 'loop ')))[0];
+        $titleAt = array_search($title, $nodes, true);
+        $halos = array_filter($nodes, static fn ($node): bool => $node instanceof RectNode && $theme->backgroundColor === $node->style->fill && $node->x <= $title->x && $node->y <= $title->y && $node->y + $node->height >= $title->y);
+        $this->assertCount(1, $halos);
+        $haloAt = array_key_first($halos);
+        $halo = $halos[$haloAt];
+        $this->assertLessThan($titleAt, $haloAt);
+        // The title crosses B's lifeline, which is drawn before the halo.
+        $lifeline = array_values(array_filter($nodes, static fn ($node): bool => $node instanceof LineNode && $node->x1 === $node->x2 && $node->x1 > $halo->x && $node->x1 < $halo->x + $halo->width && $node->y1 < $halo->y));
+        $this->assertNotEmpty($lifeline);
+        $this->assertLessThan($haloAt, array_search($lifeline[0], $nodes, true));
+    }
+
+    public function testAFragmentTitleBrokenWithBrTakesTwoLinesAndPushesTheMessageDown(): void
+    {
+        $scene = static function (string $title): array {
+            $model = Diagram::fromMermaid("sequenceDiagram\n    A->>B: one\n    alt ".$title."\n        A->>B: Ping\n    else Other<br>case\n        B-->>A: Pong\n    end\n")->getModel();
+            self::assertInstanceOf(SequenceDiagram::class, $model);
+
+            return (new SequenceLayoutEngine())->layout($model, Theme::default())->nodes;
+        };
+        $texts = static function (array $nodes): array {
+            $found = [];
+            foreach ($nodes as $node) {
+                if ($node instanceof TextNode) {
+                    $found[$node->text] = $node->y;
+                }
+            }
+
+            return $found;
+        };
+        $broken = $texts($scene('Every minute<br/>until done'));
+        $flat = $texts($scene('Every minute'));
+
+        $this->assertArrayHasKey('alt Every minute', $broken);
+        $this->assertArrayHasKey('until done', $broken);
+        $this->assertGreaterThan($broken['alt Every minute'], $broken['until done']);
+        $this->assertArrayHasKey('Other', $broken);
+        $this->assertGreaterThan($broken['Other'], $broken['case']);
+        // The second line takes room: the message below the title moves down by one line.
+        $this->assertGreaterThan($flat['Ping'] + 10.0, $broken['Ping']);
+        $this->assertGreaterThan($broken['case'], $broken['Pong'] - 10.0);
+    }
 }

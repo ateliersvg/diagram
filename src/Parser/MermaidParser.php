@@ -70,7 +70,7 @@ final class MermaidParser
     {
         while (true) {
             $match = $this->registry->detect($preamble->source, $limits);
-            $header = new HeaderMatch($match->header->line, $match->header->nextOffset, $preamble->title);
+            $header = new HeaderMatch($match->header->line, $match->header->nextOffset, $preamble->title, $preamble->diagramSettings);
 
             try {
                 return [$match->grammar->parseWithHeader($preamble->source, $header, $limits), $preamble];

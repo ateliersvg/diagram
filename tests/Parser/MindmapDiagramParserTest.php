@@ -12,6 +12,7 @@ use Atelier\Diagram\Mindmap\MindmapNode;
 use Atelier\Diagram\Mindmap\MindmapShape;
 use Atelier\Diagram\Parser\MindmapDiagramParser;
 use Atelier\Diagram\Renderer\Markdown\MindmapDiagramSerializer;
+use Atelier\Diagram\Theme\Theme;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -180,32 +181,79 @@ final class MindmapDiagramParserTest extends TestCase
         $this->assertSame(['a', 'mindmap_node_3'], array_map(static fn (MindmapNode $node): string => $node->id, $diagram->root->children));
     }
 
-    public function testRejectsBangAndCloudShapes(): void
+    public function testReadsBangAndCloudShapesAsMermaidDoes(): void
     {
-        try {
-            (new MindmapDiagramParser())->parse("mindmap\n  root((Atelier))\n    Child))Nope((\n");
-            $this->fail('Expected a ParseException.');
-        } catch (ParseException $exception) {
-            $this->assertSame('Mindmap nodes are plain, square, rounded, circle or hexagon at line 3: "    Child))Nope(("', $exception->getMessage());
-            $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
-            $this->assertSame(3, $exception->getDiagnostic()->span->startLine);
+        $diagram = (new MindmapDiagramParser())->parse("mindmap\n  root((Atelier))\n    a))Bang((\n    b)Cloud(\n    c(Also a cloud((\n    d[Square)\n");
+
+        $this->assertSame(
+            [MindmapShape::Bang, MindmapShape::Cloud, MindmapShape::Cloud, MindmapShape::Square],
+            array_map(static fn (MindmapNode $node): MindmapShape => $node->shape, $diagram->root->children),
+        );
+        $this->assertSame(
+            "mindmap\n  root((Atelier))\n    a))Bang((\n    b)Cloud(\n    c)Also a cloud(\n    d[Square]\n",
+            (new MindmapDiagramSerializer())->serialize($diagram),
+        );
+    }
+
+    public function testKeepsIconsAndClassesOnTheNodeAbove(): void
+    {
+        $source = "mindmap\n  root((Atelier))\n    Layout\n  ::icon(fa fa-book)\n      :::urgent  large\n    Diagram\n";
+
+        $diagram = (new MindmapDiagramParser())->parse($source);
+
+        $layout = $diagram->root->children[0];
+        $this->assertSame(['fa fa-book', ['urgent', 'large']], [$layout->icon, $layout->classes]);
+        $this->assertSame(['Layout', 'Diagram'], array_map(static fn (MindmapNode $node): string => $node->label, $diagram->root->children));
+        $this->assertNull($diagram->root->icon);
+        $this->assertSame(
+            "mindmap\n  root((Atelier))\n    Layout\n      ::icon(fa fa-book)\n      :::urgent large\n    Diagram\n",
+            (new MindmapDiagramSerializer())->serialize($diagram),
+        );
+    }
+
+    public function testRejectsADecorationBeforeAnyNodeOrMisspelt(): void
+    {
+        foreach (["mindmap\n  ::icon(fa fa-book)\n  root\n" => [2, 'A mindmap icon or class line follows the node it decorates'], "mindmap\n  root\n  ::icon()\n" => [3, 'A mindmap decoration is "::icon(name)" or ":::class other-class"']] as $source => [$line, $message]) {
+            try {
+                (new MindmapDiagramParser())->parse($source);
+                $this->fail('Expected a ParseException.');
+            } catch (ParseException $exception) {
+                $this->assertSame([$line, $message], [$exception->getLineNumber(), $exception->getDiagnostic()->message]);
+            }
         }
     }
 
-    public function testRejectsIconsUnlessLenient(): void
+    public function testReadsAndWritesMermaidsColourByDepth(): void
     {
-        $source = "mindmap\n  root((Atelier))\n    Layout\n    ::icon(fa fa-book)\n";
-
-        try {
-            Diagram::fromMermaid($source);
-            $this->fail('Expected a ParseException.');
-        } catch (ParseException $exception) {
-            $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
-        }
-
-        $model = Diagram::fromMermaid($source, strict: false)->getModel();
+        $source = "---\nconfig:\n  mindmap:\n    colorBy: depth\n---\nmindmap\n  Root\n    A\n";
+        $diagram = Diagram::fromMermaid($source);
+        $model = $diagram->getModel();
         $this->assertInstanceOf(MindmapDiagram::class, $model);
-        $this->assertCount(1, $model->root->children);
+
+        $this->assertTrue($model->colorByDepth);
+        $this->assertSame($source, $diagram->toMermaid());
+        $this->assertFalse((new MindmapDiagramParser())->parse("%%{init: {\"mindmap\": {\"colorBy\": \"branch\"}}}%%\nmindmap\n  Root\n")->colorByDepth);
+        // One config map holds the theme and the setting.
+        $this->assertSame("---\nconfig:\n  theme: dark\n  mindmap:\n    colorBy: depth\n---\nmindmap\n  Root\n    A\n", $diagram->withTheme(Theme::dark())->toMermaid());
+        $warnings = Diagram::tryFromMermaid("%%{init: {\"mindmap\": {\"colorBy\": \"level\"}}}%%\nmindmap\n  Root\n")->getWarnings();
+        $this->assertSame(['Ignored setting mindmap.colorBy'], array_map(static fn ($warning): string => $warning->message, $warnings));
+    }
+
+    public function testReadsAMarkdownStringOnOneLineAsItsText(): void
+    {
+        $diagram = (new MindmapDiagramParser())->parse("mindmap\n  \"`The **root**`\"\n    id1[\"`**Bold** and *slanted* (text)`\"]\n    id2((\"`snake_case * 2`\"))\n");
+
+        $this->assertSame('The root', $diagram->root->label);
+        $this->assertSame(['Bold and slanted (text)', 'snake_case * 2'], array_map(static fn ($node): string => $node->label, $diagram->root->children));
+        $this->assertSame([MindmapShape::Square, MindmapShape::Circle], array_map(static fn ($node): MindmapShape => $node->shape, $diagram->root->children));
+        $this->assertSame("mindmap\n  The root\n    id1[\"Bold and slanted (text)\"]\n    id2((snake_case * 2))\n", (new MindmapDiagramSerializer())->serialize($diagram));
+    }
+
+    public function testRejectsMarkdownStringsOverSeveralLinesWithAPreciseMessage(): void
+    {
+        $this->expectExceptionMessage('Mindmap Markdown strings ("`...`") are read on one line only');
+
+        (new MindmapDiagramParser())->parse("mindmap\n    id1[\"`**Root** with\na second line`\"]\n");
     }
 
     public function testAGeneratedIdKeepsClearOfAWrittenOne(): void

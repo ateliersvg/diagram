@@ -74,7 +74,6 @@ final class ThemeColorsInLayoutsTest extends TestCase
         yield 'c4' => ["C4Context\n    Person(user, \"User\")\n    System(app, \"Application\")\n    Rel(user, app, \"uses\")\n"];
         yield 'architecture' => ["architecture-beta\n    service app(server)[App]\n    service db(database)[DB]\n    app:R --> L:db\n"];
         yield 'block' => ["block-beta\n    A B\n    A --> B\n"];
-        yield 'mindmap' => ["mindmap\n    root\n        child\n"];
     }
 
     #[DataProvider('connectedDiagrams')]

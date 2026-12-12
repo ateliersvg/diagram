@@ -49,7 +49,7 @@ Commit id "a1" is already used by another commit [parser.semantic_error] at line
   | ^^^^^^^^^^^^^^^
 
 # git-invalid-commit-attribute
-Invalid commit attribute, expected id: "...", tag: "..." or type: NORMAL, REVERSE or HIGHLIGHT [parser.syntax_error] at line 2
+Invalid commit attribute, expected id: "...", msg: "...", tag: "..." or type: NORMAL, REVERSE or HIGHLIGHT [parser.syntax_error] at line 2
 2 | commit type: "NORMAL"
   | ^^^^^^^^^^^^^^^^^^^^^
 
@@ -59,7 +59,7 @@ Duplicate commit attribute "id" [parser.syntax_error] at line 2
   | ^^^^^^^^^^^^^^^^^^^^^^^^
 
 # git-unclosed-commit-attribute
-Invalid commit attribute, expected id: "...", tag: "..." or type: NORMAL, REVERSE or HIGHLIGHT [parser.syntax_error] at line 2
+Invalid commit attribute, expected id: "...", msg: "...", tag: "..." or type: NORMAL, REVERSE or HIGHLIGHT [parser.syntax_error] at line 2
 2 | commit id: "a1
   | ^^^^^^^^^^^^^^
 
@@ -258,10 +258,10 @@ Journey section "Browse" must contain at least one task [parser.semantic_error] 
 2 | section Browse
   | ^^^^^^^^^^^^^^
 
-# mindmap-unsupported-shape
-Mindmap nodes are plain, square, rounded, circle or hexagon [parser.unsupported_syntax] at line 3
-3 |     Child))Bad((
-  | ^^^^^^^^^^^^^^^^
+# mindmap-markdown-string
+Mindmap Markdown strings ("`...`") are read on one line only: write the label plainly, with <br> for a line break [parser.unsupported_syntax] at line 3
+3 |     child["`**Bold** text
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 # mindmap-indentation-tabs
 Mindmap indentation must use spaces only [parser.indentation_tabs] at line 2

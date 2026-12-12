@@ -92,6 +92,14 @@ final class MermaidParserTest extends TestCase
         $this->assertInstanceOf(GitGraph::class, $graph);
     }
 
+    public function testDispatchesTheGitGraphHeaderWithAColon(): void
+    {
+        $graph = (new MermaidParser())->parse("gitGraph:\n    commit id: \"A\"\n");
+
+        $this->assertInstanceOf(GitGraph::class, $graph);
+        $this->assertSame('A', $graph->commits[0]->id);
+    }
+
     public function testDispatchesSequenceDiagramHeaderToSequenceDiagramParser(): void
     {
         $diagram = (new MermaidParser())->parse("sequenceDiagram\nA->>B: Hello");

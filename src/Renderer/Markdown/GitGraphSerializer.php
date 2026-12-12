@@ -28,11 +28,13 @@ use Atelier\Diagram\Model\Direction;
  * that re-parsing regenerates them; this also keeps the ids of merge
  * commits stable, since the `merge` statement cannot carry an explicit id.
  *
- * The title and the legend flag are not serialized: the supported grammar
- * has no statement for them. A graph that cannot be expressed in the
- * parser subset (initial branch not named "main", merge commit with a tag
- * or an id outside the auto-id sequence, parents inconsistent with replay
- * tips, ...) throws an InvalidArgumentException.
+ * The title goes in a frontmatter block, with the settings Mermaid reads
+ * from its `config:` block: the name and order of the initial branch
+ * when they are not the defaults, and `showBranches` / `showCommitLabel`
+ * when they are off. The legend flag is not serialized: Mermaid has no
+ * legend. A graph that cannot be expressed in the parser subset (initial
+ * branch created from a commit, parents inconsistent with replay tips,
+ * ...) throws an InvalidArgumentException.
  *
  * @internal used by MarkdownRenderer
  */
@@ -74,11 +76,18 @@ final class GitGraphSerializer
     public function serialize(GitGraph $graph): string
     {
         $initial = $graph->branches[0] ?? null;
-        if (null === $initial || GitGraphBuilder::INITIAL_BRANCH !== $initial->name || null !== $initial->createdAt) {
-            throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: the first branch must be the initial "%s" branch.', GitGraphBuilder::INITIAL_BRANCH));
+        if (null === $initial || null !== $initial->createdAt) {
+            throw new InvalidArgumentException('Cannot render git graph to Mermaid: the first branch must be the initial one, created from no commit.');
+        }
+        foreach ($graph->branches as $branch) {
+            $this->assertSerializableBranch($branch);
         }
 
-        $this->lines = [...MermaidSerializable::frontmatter($graph->title, 'git graph'), Direction::TopToBottom === $graph->direction ? 'gitGraph TB:' : 'gitGraph'];
+        $this->lines = [...$this->frontmatter($graph, $initial), match ($graph->direction) {
+            Direction::TopToBottom => 'gitGraph TB:',
+            Direction::BottomToTop => 'gitGraph BT:',
+            default => 'gitGraph',
+        }];
         $this->tips = [$initial->name => null];
         $this->pending = \array_slice($graph->branches, 1);
         $this->commitsById = [];
@@ -86,9 +95,6 @@ final class GitGraphSerializer
         $this->current = $initial->name;
         $this->autoIdCount = 0;
 
-        foreach ($graph->branches as $branch) {
-            $this->assertSerializableBranch($branch);
-        }
         foreach ($graph->commits as $commit) {
             $this->commitsById[$commit->id] = $commit;
         }
@@ -142,7 +148,7 @@ final class GitGraphSerializer
                 $this->checkout($this->findBranchWithTip($branch->createdAt, $branch->name));
             }
 
-            $this->lines[] = '    branch '.$branch->name;
+            $this->lines[] = '    branch '.$branch->name.(null === $branch->order ? '' : ' order: '.$branch->order);
             $this->tips[$branch->name] = $branch->createdAt;
             $this->current = $branch->name;
             array_shift($this->pending);
@@ -162,12 +168,55 @@ final class GitGraphSerializer
             }
             $this->assertSerializableValue($commit->cherryPickOf, \sprintf('source of cherry-pick commit "%s"', $commit->id));
             ++$this->autoIdCount;
-            $this->lines[] = \sprintf('    cherry-pick id: "%s"', $commit->cherryPickOf).$this->tagAndType($commit);
+            $parent = '';
+            if (null !== $commit->cherryPickParent) {
+                $this->assertSerializableValue($commit->cherryPickParent, \sprintf('parent of cherry-pick commit "%s"', $commit->id));
+                $parent = \sprintf(' parent: "%s"', $commit->cherryPickParent);
+            }
+            $this->lines[] = \sprintf('    cherry-pick id: "%s"', $commit->cherryPickOf).$parent.$this->tagAndType($commit);
 
             return;
         }
 
-        $this->lines[] = '    commit'.$this->id($commit).$this->tagAndType($commit);
+        $message = '';
+        if (null !== $commit->message) {
+            $this->assertSerializableValue($commit->message, \sprintf('message of commit "%s"', $commit->id));
+            $message = \sprintf(' msg: "%s"', $commit->message);
+        }
+        $this->lines[] = '    commit'.$this->id($commit).$message.$this->tagAndType($commit);
+    }
+
+    /**
+     * The title, and the settings that read back the same graph: the
+     * name and order of the initial branch, and the labels left out.
+     *
+     * @return list<string>
+     */
+    private function frontmatter(GitGraph $graph, Branch $initial): array
+    {
+        $settings = [];
+        if (GitGraphBuilder::INITIAL_BRANCH !== $initial->name) {
+            $settings[] = '    mainBranchName: "'.$initial->name.'"';
+        }
+        if (null !== $initial->order) {
+            $settings[] = '    mainBranchOrder: '.$initial->order;
+        }
+        if (!$graph->showBranches) {
+            $settings[] = '    showBranches: false';
+        }
+        if (!$graph->showCommitLabels) {
+            $settings[] = '    showCommitLabel: false';
+        }
+
+        $lines = MermaidSerializable::frontmatter($graph->title, 'git graph');
+        if ([] === $settings) {
+            return $lines;
+        }
+
+        // Opened by the title's block, or on its own; closed after the settings.
+        $head = [] === $lines ? ['---'] : \array_slice($lines, 0, -1);
+
+        return [...$head, 'config:', '  gitGraph:', ...$settings, '---'];
     }
 
     /**
@@ -249,8 +298,8 @@ final class GitGraphSerializer
 
     private function assertSerializableBranch(Branch $branch): void
     {
-        if ('' === $branch->name || 1 === preg_match('/\s/', $branch->name)) {
-            throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: branch name "%s" must be non-empty and contain no whitespace.', $branch->name));
+        if ('' === $branch->name || 1 === preg_match('/[\s"]/', $branch->name)) {
+            throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: branch name "%s" must be non-empty and contain no whitespace or double quote.', $branch->name));
         }
     }
 

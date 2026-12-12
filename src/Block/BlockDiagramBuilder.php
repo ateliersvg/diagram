@@ -21,9 +21,16 @@ final class BlockDiagramBuilder
     private array $nodes = [];
 
     /**
-     * @var array<string, array{label: string, nodeIds: list<string>}>
+     * @var array<string, array{label: string, nodeIds: list<string>, width: int, columns: int|null, order: list<string|int>}>
      */
     private array $groups = [];
+
+    private ?int $columns = null;
+
+    /**
+     * @var list<string|int> the root's blocks, groups and spaces
+     */
+    private array $order = [];
 
     /**
      * @var list<BlockRelationship>
@@ -31,6 +38,11 @@ final class BlockDiagramBuilder
     private array $relationships = [];
 
     private ?string $currentGroupId = null;
+
+    /**
+     * @var array<string, true> the blocks a relationship declared, which a group of the same id replaces
+     */
+    private array $implicit = [];
 
     /**
      * @var array<string, Style>
@@ -54,30 +66,94 @@ final class BlockDiagramBuilder
         return $this;
     }
 
-    public function block(string $id, ?string $label = null): self
+    /**
+     * Adds a block to the current row, in the current group if one is open.
+     *
+     * @param int $width the columns it spans, as Mermaid's `id:2`
+     */
+    public function block(string $id, ?string $label = null, int $width = 1): self
     {
-        if (isset($this->nodes[$id])) {
+        if (isset($this->nodes[$id]) || isset($this->groups[$id])) {
             throw new InvalidArgumentException(\sprintf('Duplicate block id "%s".', $id));
         }
-        $this->nodes[$id] = new BlockNode($id, $label ?? $id, $this->currentGroupId);
+        $this->nodes[$id] = new BlockNode($id, $label ?? $id, $this->currentGroupId, $width);
 
         if (null !== $this->currentGroupId) {
-            $this->groups[$this->currentGroupId]['nodeIds'][] = $id;
+            $group = $this->groups[$this->currentGroupId];
+            $group['nodeIds'][] = $id;
+            $group['order'][] = $id;
+            $this->groups[$this->currentGroupId] = $group;
+        } else {
+            $this->order[] = $id;
         }
 
         return $this;
     }
 
-    public function beginGroup(string $id, ?string $label = null): self
+    /**
+     * Leaves cells empty, as Mermaid's `space` and `space:2`.
+     */
+    public function space(int $width = 1): self
+    {
+        if ($width < 1) {
+            throw new InvalidArgumentException(\sprintf('A space spans at least one column, got %d.', $width));
+        }
+        if (null !== $this->currentGroupId) {
+            $group = $this->groups[$this->currentGroupId];
+            $group['order'][] = $width;
+            $this->groups[$this->currentGroupId] = $group;
+        } else {
+            $this->order[] = $width;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Sets the columns of the grid, or of the open group's: Mermaid's
+     * `columns 3`. Without it, the blocks sit on one row, as in Mermaid.
+     */
+    public function columns(int $columns): self
+    {
+        if ($columns < 1) {
+            throw new InvalidArgumentException(\sprintf('A block grid has at least one column, got %d.', $columns));
+        }
+        if (null !== $this->currentGroupId) {
+            $group = $this->groups[$this->currentGroupId];
+            $group['columns'] = $columns;
+            $this->groups[$this->currentGroupId] = $group;
+        } else {
+            $this->columns = $columns;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Opens a group, as Mermaid's `block:id["Label"]:2`.
+     *
+     * @param int $width the columns it spans
+     */
+    public function beginGroup(string $id, ?string $label = null, int $width = 1): self
     {
         if (null !== $this->currentGroupId) {
             throw new InvalidArgumentException('Nested block groups are not supported yet.');
         }
-        if (isset($this->groups[$id])) {
+        // A link written before the group made a block of its id: the group takes its place, as in Mermaid.
+        if (isset($this->implicit[$id]) && null === $this->nodes[$id]->groupId) {
+            unset($this->nodes[$id], $this->implicit[$id]);
+            $this->order = array_values(array_filter($this->order, static fn (string|int $item): bool => $item !== $id));
+        }
+        if (isset($this->groups[$id]) || isset($this->nodes[$id])) {
             throw new InvalidArgumentException(\sprintf('Duplicate block group id "%s".', $id));
         }
 
-        $this->groups[$id] = ['label' => $label ?? $id, 'nodeIds' => []];
+        if ($width < 1) {
+            throw new InvalidArgumentException(\sprintf('Block group "%s" must span at least one column, got %d.', $id, $width));
+        }
+
+        $this->groups[$id] = ['label' => $label ?? $id, 'nodeIds' => [], 'width' => $width, 'columns' => null, 'order' => []];
+        $this->order[] = $id;
         $this->currentGroupId = $id;
 
         return $this;
@@ -96,11 +172,12 @@ final class BlockDiagramBuilder
 
     public function relationship(string $from, string $to, ?string $label = null): self
     {
-        if (!isset($this->nodes[$from])) {
-            $this->block($from);
-        }
-        if (!isset($this->nodes[$to])) {
-            $this->block($to);
+        // A link may end at a group, as in Mermaid; any other id becomes a block.
+        foreach ([$from, $to] as $id) {
+            if (!isset($this->nodes[$id]) && !isset($this->groups[$id])) {
+                $this->block($id);
+                $this->implicit[$id] = true;
+            }
         }
 
         $this->relationships[] = new BlockRelationship($from, $to, null !== $label ? new Label($label) : null);
@@ -167,10 +244,10 @@ final class BlockDiagramBuilder
 
         $groups = [];
         foreach ($this->groups as $id => $group) {
-            $groups[] = new BlockGroup($id, $group['label'], $this->nonEmptyNodeIds($id, $group['nodeIds']));
+            $groups[] = new BlockGroup($id, $group['label'], $this->nonEmptyNodeIds($id, $group['nodeIds']), $group['width'], $group['columns'], $group['order']);
         }
 
-        return new BlockDiagram($this->nonEmptyNodes(), $groups, $this->relationships, $this->title, new StyleSheet($this->classDefs, $this->classes, $this->styles));
+        return new BlockDiagram($this->nonEmptyNodes(), $groups, $this->relationships, $this->title, new StyleSheet($this->classDefs, $this->classes, $this->styles), $this->columns, $this->order);
     }
 
     private function declare(string $id): void

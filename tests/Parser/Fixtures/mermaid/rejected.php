@@ -55,7 +55,7 @@ return [
     'journey-empty-actor-item' => ['code' => 'parser.empty_list_item', 'startLine' => 3, 'endLine' => 3, 'source' => 'Open product page: 5: Customer,'],
     'journey-invalid-score' => ['code' => 'parser.semantic_error', 'startLine' => 3, 'endLine' => 3, 'source' => 'Open product page: 6: Customer'],
     'journey-empty-section' => ['code' => 'parser.semantic_error', 'startLine' => 2, 'endLine' => 2, 'source' => 'section Browse'],
-    'mindmap-unsupported-shape' => ['code' => 'parser.unsupported_syntax'],
+    'mindmap-markdown-string' => ['code' => 'parser.unsupported_syntax', 'startLine' => 3, 'endLine' => 3],
     'mindmap-indentation-tabs' => ['code' => 'parser.indentation_tabs', 'startLine' => 2, 'endLine' => 2],
     'mindmap-empty-diagram' => ['code' => 'parser.semantic_error', 'startLine' => 1, 'endLine' => 1, 'source' => 'mindmap'],
     'mindmap-duplicate-root' => ['code' => 'parser.semantic_error', 'startLine' => 3, 'endLine' => 3, 'source' => '  root((Other))'],

@@ -48,7 +48,7 @@ final class HeaderParser
         $preamble = Preamble::read($source, $limits);
         $match = self::find($preamble->source, $limits);
 
-        return [$preamble->source, null === $match ? null : new HeaderMatch($match->line, $match->nextOffset, $preamble->title)];
+        return [$preamble->source, null === $match ? null : new HeaderMatch($match->line, $match->nextOffset, $preamble->title, $preamble->diagramSettings)];
     }
 
     public static function firstSignificantLine(string $source, ?ParserInputLimits $limits = null): HeaderMatch

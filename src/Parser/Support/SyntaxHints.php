@@ -31,9 +31,7 @@ final class SyntaxHints
         'sequence diagram' => [
             '/^(?:create|destroy)\s/' => 'participant creation and destruction are not supported',
             '/^box\b/' => '"box" groups are not supported',
-        ],
-        'gitGraph' => [
-            '/\border\s*:/' => '"order:" on a branch is not supported',
+            '/^autonumber\b.*[0-9];$/' => 'Mermaid reads no ";" right after an autonumber number: end the line there, or put a space before the ";"',
         ],
         'gantt chart' => [
             '/^(?:(?:excludes|includes)\s|inclusiveEndDates\b|weekday\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|weekend\s+(?:friday|saturday)\b)/i' => 'excludes, includes, weekend, weekday and inclusiveEndDates move task dates and are not supported',
@@ -41,6 +39,7 @@ final class SyntaxHints
         ],
         'block diagram' => [
             '/<\[/' => 'block arrows are not supported',
+            '/^block:\w+:\d+\[/' => 'Mermaid reads the span after the label, as in "block:id[\"Label\"]:2"',
         ],
     ];
 

@@ -12,10 +12,11 @@ function buildBlockDiagram(): BlockDiagram
 {
     return (new BlockDiagramBuilder())
         ->title('Layout kernel')
-        ->block('Solver', 'LayoutSolver')
+        ->columns(3)
         ->block('Grid', 'Grid')
+        ->block('Solver', 'LayoutSolver')
         ->block('Text', 'TextBlock')
-        ->beginGroup('Primitives', 'Primitives')
+        ->beginGroup('primitives', 'Primitives', 3)
             ->block('Rect', 'Rect')
             ->block('Insets', 'Insets')
         ->endGroup()
@@ -34,7 +35,7 @@ function blockDiagramMermaid(): string
             block Solver [LayoutSolver]
             block Grid [Grid]
             block Text [TextBlock]
-            group Primitives [Primitives]
+            group primitives [Primitives]
                 block Rect [Rect]
                 block Insets [Insets]
             end

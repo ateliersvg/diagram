@@ -21,7 +21,7 @@ A mindmap is one rooted tree: a central idea, its branches, and the child nodes 
 
 ## Overview
 
-The model lives in `Atelier\Diagram\Mindmap\`: `MindmapDiagram` (wraps a single `root` node) and `MindmapNode` (`id`, `label`, a list of child `MindmapNode`s, and a `MindmapShape`). Both are immutable value objects. There is exactly one root, and every node reaches the root through its parents.
+The model lives in `Atelier\Diagram\Mindmap\`: `MindmapDiagram` (wraps a single `root` node) and `MindmapNode` (`id`, `label`, a list of child `MindmapNode`s, a `MindmapShape`, and the `icon` and `classes` Mermaid gives it). Both are immutable value objects. There is exactly one root, and every node reaches the root through its parents.
 
 Reach for it to decompose one idea into a hierarchy: a package surface, a product's capabilities, parser coverage, a roadmap. Use a [flowchart](flowchart.md) instead when you need edges between arbitrary nodes rather than a strict parent-child tree.
 
@@ -40,7 +40,7 @@ mindmap
       Timeline
 ```
 
-Indentation is semantic and relative, as in Mermaid: a node hangs under the closest node above it that sits further left, whatever the number of spaces (tabs are rejected), and there is exactly one root. A node is a plain label or an id followed by a shape: `id[Square]`, `id(Rounded)`, `id((Circle))` or `id{{Hexagon}}`, the label in double quotes when it holds brackets (`id["Mermaid (in, out)"]`). The bang and cloud shapes, icons and classes are rejected in strict mode; [lenient mode](../mermaid.md#lenient-mode) drops icons and classes. Full grammar: [Mermaid support](../mermaid.md#mindmap-subset).
+Indentation is semantic and relative, as in Mermaid: a node hangs under the closest node above it that sits further left, whatever the number of spaces (tabs are rejected), and there is exactly one root. A node is a plain label or an id followed by a shape: `id[Square]`, `id(Rounded)`, `id((Circle))`, `id))Bang((`, `id)Cloud(` or `id{{Hexagon}}`, the label in double quotes when it holds brackets (`id["Mermaid (in, out)"]`). A `::icon(fa fa-book)` or `:::urgent large` line gives the node above it an icon or classes: both are kept and written back, but not drawn, as they need the page's icon font and CSS. Full grammar: [Mermaid support](../mermaid.md#mindmap-subset).
 
 ## Builder API
 
@@ -69,7 +69,9 @@ Diagram::of($diagram)->saveSvg('mindmap.svg');
   |---|---|---|
   | `$label` | `string` | Root label. |
   | `$id` | `?string` | Root identifier; generated when omitted. |
-  | `$shape` | `MindmapShape` | `Default`, `Square`, `Rounded`, `Circle` or `Hexagon`. |
+  | `$shape` | `MindmapShape` | `Default`, `Square`, `Rounded`, `Circle`, `Hexagon`, `Bang` or `Cloud`. |
+  | `$icon` | `?string` | Icon font class, as `::icon(fa fa-book)`; written back, not drawn. |
+  | `$classes` | `list<string>` | CSS classes, as `:::urgent large`; written back, not drawn. |
 
 `child()`
 : Adds a node under an existing parent. Declaration order is the stacking order; invalid parents, labels, or duplicate ids throw.
@@ -79,7 +81,12 @@ Diagram::of($diagram)->saveSvg('mindmap.svg');
   | `$parentId` | `string` | Existing parent identifier. |
   | `$label` | `string` | Child label. |
   | `$id` | `?string` | Child identifier; generated when omitted. |
-  | `$shape` | `MindmapShape` | `Default`, `Square`, `Rounded`, `Circle` or `Hexagon`. |
+  | `$shape` | `MindmapShape` | `Default`, `Square`, `Rounded`, `Circle`, `Hexagon`, `Bang` or `Cloud`. |
+  | `$icon` | `?string` | Icon font class; written back, not drawn. |
+  | `$classes` | `list<string>` | CSS classes; written back, not drawn. |
+
+`colorByDepth()`
+: Colours the nodes by their depth, as Mermaid's `colorBy: depth`, rather than by their top-level branch; `false` goes back to the branches.
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
@@ -95,21 +102,21 @@ Diagram::of($diagram)->saveSvg('mindmap.svg');
 | `Theme::fontSize` | per preset | label size; the root renders at 1.12x |
 | `Theme::strokeWidth` | per preset | box and connector stroke |
 
-This type has no direction or title knob: the tree always lays out left to right.
+This type has no direction or title knob: the root sits in the middle, its branches on both sides.
 
-There is no direction or title knob: the tree always lays out left-to-right and the layout is deterministic (source order fixes child stacking, so the same model always yields the same SVG). Sizing follows `Theme`: `spacingUnit` drives the column gap, row gap, padding, node height, and corner radius; `fontSize` sizes labels (the root at 1.12x); `strokeWidth` sets box and connector stroke. Node width fits the measured label with a floor of `10 * spacingUnit`; a label breaks at `<br>` or `"\n"` and wraps at `25 * spacingUnit` (200px on the default theme, as Mermaid), and the node grows a line taller for each extra line. The canvas is at least 420 x 260.
+There is no direction or title knob: the root sits in the middle and the layout is deterministic (source order fixes child stacking, so the same model always yields the same SVG). Sizing follows `Theme`: `spacingUnit` drives the column gap, row gap, padding, node height, and corner radius; `fontSize` sizes labels (the root at 1.12x); `strokeWidth` sets box and connector stroke. Node width fits the measured label with a floor of `10 * spacingUnit`; a label breaks at `<br>` or `"\n"` and wraps at `25 * spacingUnit` (200px on the default theme, as Mermaid), and the node grows a line taller for each extra line. The canvas fits the content, with even margins.
 
-`Layout\Mindmap\MindmapLayoutEngine` assigns each depth a column, stacks children within their parent's subtree height, and draws cubic-curve connectors from each parent's right edge to each child's left edge. A node takes the outline of its shape, a rounded rectangle by default; the root renders larger and bold.
+`Layout\Mindmap\MindmapLayoutEngine` shares the root's branches between its right and its left side, the first ones going right, split where both sides come closest in height, as Mermaid spreads them. Each child sits one column gap beyond its own parent, children stack within their parent's subtree height, and cubic-curve connectors run from the parent's outer edge to the child's inner edge, the root's fanning out over its height. A node takes the outline of its shape, a rounded rectangle by default; the root renders larger and bold.
 
 ## Themes
 
-The root uses `accentColors[0]` for its fill and stroke, with its label in `inkOn()` of it. Deeper nodes use `nodeFillColor` and `nodeStrokeColor`, `textColor` labels, and `edgeColor` connectors.
+The root uses `accentColors[0]` for its fill and stroke, with its label in `inkOn()` of it. Each top-level branch takes a colour of its own, as Mermaid colours its eleven sections: the next accents, then lighter and darker versions of them, the twelfth branch starting the round again; with `colorBy: depth` (`MindmapDiagramBuilder::colorByDepth()`) each depth takes one instead, across the branches. A node is outlined in its colour and filled with it at 15% over the background, and the connector to it is drawn in it.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 
 <img src="../images/mindmap-diagram-theme.svg" alt="The same mindmap in the blueprint preset">
 
-`Theme::blueprint()` on the same tree. Branch colours cycle through `accentColors` by depth.
+`Theme::blueprint()` on the same tree. Branch colours follow `accentColors` by top-level branch.
 
 ## Parse
 
@@ -120,7 +127,7 @@ $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
 ```
 
-Indentation is relative and uses spaces only, with one root. The bang and cloud shapes, icons, classes, Markdown labels and multiple roots are rejected, never skipped; lenient mode drops icons and classes. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#mindmap-subset).
+Indentation is relative and uses spaces only, with one root. A Markdown string on one line is read as its text, its emphasis dropped; one over several lines, and multiple roots, are rejected, never skipped. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#mindmap-subset).
 
 ## Debug
 

@@ -89,12 +89,14 @@ final class SequenceLayoutEngine
         $messageRowHeaderReserves = array_fill(0, $rowCount, 0.0);
         $messageRowFooterReserves = array_fill(0, $rowCount, 0.0);
         $branchReserves = array_fill(0, $rowCount, 0.0);
+        // A title broken with `<br>` takes a line more for each break.
+        $titleLine = LabelLines::LINE_HEIGHT * 0.82 * $fontSize;
         /** @var array<int, array{depth: int, top: float, bottom: float}> $blockSlots */
         $blockSlots = [];
         foreach ($diagram->blocks as $block) {
             foreach ($block->branches as $branch) {
                 if ($branch->firstMessageIndex !== $block->firstMessageIndex) {
-                    $branchReserves[$branch->firstMessageIndex] = 2.5 * $su;
+                    $branchReserves[$branch->firstMessageIndex] = 2.5 * $su + substr_count($branch->label, "\n") * $titleLine;
                 }
             }
         }
@@ -110,7 +112,7 @@ final class SequenceLayoutEngine
                 }
                 ++$slot['depth'];
                 if ($other->firstMessageIndex === $block->firstMessageIndex) {
-                    $slot['top'] += $this->blockHeaderHeight($other, $su);
+                    $slot['top'] += $this->blockHeaderHeight($other, $su, $titleLine);
                 }
                 if ($other->lastMessageIndex === $block->lastMessageIndex) {
                     $slot['bottom'] += 0.9 * $su;
@@ -118,7 +120,7 @@ final class SequenceLayoutEngine
             }
             $blockSlots[$order] = $slot;
             $first = $block->firstMessageIndex;
-            $messageRowHeaderReserves[$first] = max($messageRowHeaderReserves[$first] ?? 0.0, $slot['top'] + $this->blockHeaderHeight($block, $su));
+            $messageRowHeaderReserves[$first] = max($messageRowHeaderReserves[$first] ?? 0.0, $slot['top'] + $this->blockHeaderHeight($block, $su, $titleLine));
             $messageRowFooterReserves[$block->lastMessageIndex] = max($messageRowFooterReserves[$block->lastMessageIndex] ?? 0.0, $slot['bottom'] + 2.2 * $su);
         }
         foreach ($branchReserves as $index => $reserve) {
@@ -304,9 +306,10 @@ final class SequenceLayoutEngine
             }
             [$blockX, $top, $blockWidth, $blockHeight] = $this->blockFrame($block, $blockSlots[$order], $messageTopEdges, $messageBottomEdges, $branchReserves, $margin, $width, $su);
             $nodes[] = new RectNode($blockX, $top, $blockWidth, $blockHeight, $blockStyle, 6.0);
-            $label = $block->kind->value.' '.$block->label;
-            $metrics = $this->measurer->measureLine($label, $blockTextStyle->fontSize, FontWeight::Bold);
-            $nodes[] = new TextNode($blockX + $su, $top + 0.6 * $su + $metrics->ascent, $label, $blockTextStyle);
+            // The title stands on a halo, as a branch title does, so no lifeline runs through it.
+            $titleLines = LabelLines::of($this->measurer, $block->kind->value.' '.$block->label, $blockTextStyle);
+            $nodes[] = new RectNode($blockX + 0.6 * $su, $top + 0.6 * $su, $titleLines->width + 0.8 * $su, $titleLines->height, ShapeStyle::filled($theme->backgroundColor));
+            array_push($nodes, ...$titleLines->nodes($blockX + $su, $top + 0.6 * $su, $blockTextStyle));
 
             foreach ($block->branches as $branch) {
                 if ($branch->firstMessageIndex === $block->firstMessageIndex) {
@@ -320,16 +323,17 @@ final class SequenceLayoutEngine
                     $separatorY,
                     new ShapeStyle(null, $theme->mutedTextColor, max(1.0, 0.75 * $theme->strokeWidth), LineStyle::Dashed),
                 );
-                $branchLabel = $branch->label;
-                $branchMetrics = $this->measurer->measureLine($branchLabel, $blockTextStyle->fontSize, FontWeight::Bold);
+                // The first line sits on the separator, the others below it.
+                $branchLines = LabelLines::of($this->measurer, $branch->label, $blockTextStyle);
+                $branchTop = $separatorY - ($branchLines->height - (\count($branchLines->lines) - 1) * $titleLine) / 2.0;
                 $nodes[] = new RectNode(
                     $blockX + $su - 0.4 * $su,
-                    $separatorY - $branchMetrics->height / 2.0,
-                    $branchMetrics->width + 0.8 * $su,
-                    $branchMetrics->height,
+                    $branchTop,
+                    $branchLines->width + 0.8 * $su,
+                    $branchLines->height,
                     ShapeStyle::filled($theme->backgroundColor),
                 );
-                $nodes[] = new TextNode($blockX + $su, $separatorY - $branchMetrics->height / 2.0 + $branchMetrics->ascent, $branchLabel, $blockTextStyle);
+                array_push($nodes, ...$branchLines->nodes($blockX + $su, $branchTop, $blockTextStyle));
             }
         }
 
@@ -432,9 +436,9 @@ final class SequenceLayoutEngine
         return LabelLines::of($this->measurer, $participant->label, new TextStyle($theme->fontFamily, $theme->fontSize));
     }
 
-    private function blockHeaderHeight(SequenceBlock $block, float $su): float
+    private function blockHeaderHeight(SequenceBlock $block, float $su, float $titleLine): float
     {
-        return (SequenceBlockKind::Rect === $block->kind ? 1.0 : 2.75) * $su;
+        return SequenceBlockKind::Rect === $block->kind ? $su : 2.75 * $su + substr_count($block->label, "\n") * $titleLine;
     }
 
     /**

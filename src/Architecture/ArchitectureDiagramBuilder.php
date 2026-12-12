@@ -117,7 +117,12 @@ final class ArchitectureDiagramBuilder
         return $this->node(ArchitectureNodeKind::External, $id, $label, $groupId);
     }
 
-    public function relationship(string $from, string $to, ?string $label = null): self
+    /**
+     * Adds an edge, by default with an arrowhead at $to and its sides left
+     * to the layout: Mermaid's `from:R --> L:to` is
+     * `relationship('from', 'to', fromSide: ArchitectureSide::Right, toSide: ArchitectureSide::Left)`.
+     */
+    public function relationship(string $from, string $to, ?string $label = null, ?ArchitectureSide $fromSide = null, ?ArchitectureSide $toSide = null, bool $arrowAtFrom = false, bool $arrowAtTo = true): self
     {
         $this->assertKnownNode($from);
         $this->assertKnownNode($to);
@@ -129,6 +134,10 @@ final class ArchitectureDiagramBuilder
             $from,
             $to,
             null !== $label ? new Label($label) : null,
+            $fromSide,
+            $toSide,
+            $arrowAtFrom,
+            $arrowAtTo,
         );
 
         return $this;

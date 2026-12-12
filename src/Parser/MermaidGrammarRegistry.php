@@ -137,10 +137,12 @@ final readonly class MermaidGrammarRegistry
         $header = HeaderParser::firstSignificantLine($source, $limits);
         $line = $header->line;
         $keyword = HeaderParser::keyword($line->content);
+        // Mermaid's git graph header takes a colon, as in `gitGraph:`.
+        $grammar = 'gitGraph:' === $keyword ? 'gitGraph' : $keyword;
 
-        if (isset($this->grammarByHeader[$keyword])) {
+        if (isset($this->grammarByHeader[$grammar])) {
             return new MermaidGrammarMatch(
-                $this->grammarByHeader[$keyword],
+                $this->grammarByHeader[$grammar],
                 $header,
             );
         }

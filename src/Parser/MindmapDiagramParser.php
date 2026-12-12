@@ -28,7 +28,6 @@ final class MindmapDiagramParser implements MermaidDiagramParserInterface
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): MindmapDiagram
     {
         $builder = new MindmapDiagramBuilder();
-        $rootSeen = false;
 
         /** @var list<array{0: int, 1: string}> $stack indentation and id of the open ancestors */
         $stack = [];
@@ -44,14 +43,37 @@ final class MindmapDiagramParser implements MermaidDiagramParserInterface
         if ('mindmap' !== $headerLine->content) {
             throw ParseErrors::expectedHeader($headerLine, '"mindmap"');
         }
+        // Read and checked by the preamble, from the frontmatter or an init directive.
+        if ('depth' === ($header->settings['mindmap']['colorBy'] ?? null)) {
+            $builder->colorByDepth();
+        }
 
         // A generated id keeps clear of the ids written in the source.
         preg_match_all('/^[ ]*([A-Za-z_][A-Za-z0-9_-]*)(?:\(|\[|\{\{|\))/m', $source, $written);
         $reserved = array_fill_keys($written[1], true);
 
+        /** @var list<array{SourceLine, ?string, string, string, MindmapShape, ?string, list<string>}> $nodes line, parent id, id, label, shape, icon, classes */
+        $nodes = [];
         foreach (new SourceLineStream($source, $limits, $header->nextOffset, $headerLine->number + 1) as $sourceLine) {
             if ($sourceLine->containsTab()) {
                 throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap indentation must use spaces only', ParserDiagnosticCode::IndentationTabs);
+            }
+
+            // An icon or classes dress up the node above, wherever they sit.
+            if (str_starts_with($sourceLine->trimmed, '::')) {
+                if ([] === $nodes) {
+                    throw ParseErrors::sourceSyntax($sourceLine, 'A mindmap icon or class line follows the node it decorates', ParserDiagnosticCode::SemanticError);
+                }
+                $last = array_key_last($nodes);
+                if (1 === preg_match('/^::icon\((?=[^)]*\S)([^)]+)\)$/', $sourceLine->trimmed, $icon)) {
+                    $nodes[$last][5] = trim($icon[1]);
+                } elseif (1 === preg_match('/^:::\s*([A-Za-z0-9_-]+(?:\s+[A-Za-z0-9_-]+)*)$/', $sourceLine->trimmed, $classes)) {
+                    $nodes[$last][6] = preg_split('/\s+/', $classes[1]) ?: [];
+                } else {
+                    throw ParseErrors::sourceSyntax($sourceLine, 'A mindmap decoration is "::icon(name)" or ":::class other-class"', ParserDiagnosticCode::UnsupportedSyntax);
+                }
+
+                continue;
             }
 
             // Indentation is relative: a node hangs under the closest node
@@ -68,20 +90,20 @@ final class MindmapDiagramParser implements MermaidDiagramParserInterface
             }
             $ids[$id] = true;
 
-            // Labels are non-empty, ids unique and the parent known, so the
-            // builder has nothing left to refuse here.
-            if ([] === $stack) {
-                if ($rootSeen) {
-                    throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap diagram must contain exactly one root', ParserDiagnosticCode::SemanticError);
-                }
-
-                $builder->root($label, $id, $shape);
-                $rootSeen = true;
-            } else {
-                $builder->child($stack[array_key_last($stack)][1], $label, $id, $shape);
+            if ([] === $stack && [] !== $nodes) {
+                throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap diagram must contain exactly one root', ParserDiagnosticCode::SemanticError);
             }
 
+            $nodes[] = [$sourceLine, [] === $stack ? null : $stack[array_key_last($stack)][1], $id, $label, $shape, null, []];
             $stack[] = [$sourceLine->indent, $id];
+        }
+
+        // Labels are non-empty, ids unique and the parent known, so the
+        // builder has nothing left to refuse here.
+        foreach ($nodes as [, $parent, $id, $label, $shape, $icon, $classes]) {
+            null === $parent
+                ? $builder->root($label, $id, $shape, $icon, $classes)
+                : $builder->child($parent, $label, $id, $shape, $icon, $classes);
         }
 
         try {
@@ -92,26 +114,29 @@ final class MindmapDiagramParser implements MermaidDiagramParserInterface
     }
 
     /**
-     * Reads `Label`, `id[Label]`, `id(Label)`, `id((Label))` or
-     * `id{{Label}}`, the label bare or in double quotes.
+     * Reads `Label`, `id[Label]`, `id(Label)`, `id((Label))`, `id))Label((`,
+     * `id)Label(` or `id{{Label}}`, the label bare or in double quotes.
      *
      * @return array{0: string, 1: MindmapShape, 2: string|null} label, shape and written id
      */
     private function nodeForLine(SourceLine $sourceLine): array
     {
         $content = $sourceLine->trimmed;
+
+        // A Markdown string on one line is read as its text, its emphasis dropped; one over several lines is not read.
+        if (str_contains($content, '"`')) {
+            if (1 !== preg_match('/^(.*?)"`(.*?)`"(.*)$/', $content, $markdown)) {
+                throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap Markdown strings ("`...`") are read on one line only: write the label plainly, with <br> for a line break', ParserDiagnosticCode::UnsupportedSyntax);
+            }
+            $text = (string) preg_replace('/(\*\*?)(\S(?:.*?\S)?)\1/', '$2', $markdown[2]);
+            $content = '' === $markdown[1] ? $text : $markdown[1].'"'.$text.'"'.$markdown[3];
+            $sourceLine = new SourceLine($sourceLine->number, str_repeat(' ', $sourceLine->indent).$content);
+        }
         $matcher = SourceStatementMatcher::for($sourceLine);
 
-        // Icons and classes dress a node up and carry nothing of the tree.
-        if (str_starts_with($content, '::')) {
-            throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap icons and classes are not supported', ParserDiagnosticCode::UnsupportedSyntax);
-        }
-
         if (null !== ($match = $matcher->matchRule(self::rule(self::SHAPED, '/^([A-Za-z_][A-Za-z0-9_-]*)?(\(\(|\{\{|\[|\(|\)\)|\))(.*?)(\)\)|\}\}|\]|\)|\(\(|\()$/')))) {
-            $shape = MindmapShape::fromDelimiters($match->get(2), $match->get(4));
-            if (null === $shape) {
-                throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap nodes are plain, square, rounded, circle or hexagon', ParserDiagnosticCode::UnsupportedSyntax);
-            }
+            // The pattern only lets through delimiters Mermaid reads.
+            $shape = MindmapShape::fromDelimiters($match->get(2), $match->get(4)) ?? MindmapShape::Default;
 
             $label = trim($match->get(3));
             if (1 === preg_match('/^"([^"]*)"$/', $label, $quoted)) {

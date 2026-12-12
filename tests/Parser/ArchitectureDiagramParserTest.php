@@ -10,6 +10,7 @@ use Atelier\Diagram\Architecture\ArchitectureGroup;
 use Atelier\Diagram\Architecture\ArchitectureNode;
 use Atelier\Diagram\Architecture\ArchitectureNodeKind;
 use Atelier\Diagram\Architecture\ArchitectureRelationship;
+use Atelier\Diagram\Architecture\ArchitectureSide;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Parser\ArchitectureDiagramParser;
@@ -26,6 +27,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(ArchitectureNode::class)]
 #[CoversClass(ArchitectureRelationship::class)]
 #[CoversClass(ArchitectureNodeKind::class)]
+#[CoversClass(ArchitectureSide::class)]
 final class ArchitectureDiagramParserTest extends TestCase
 {
     public function testParsesArchitectureSubset(): void
@@ -368,5 +370,31 @@ final class ArchitectureDiagramParserTest extends TestCase
         $diagram = (new ArchitectureDiagramParser())->parse("architecture-beta\n    service a(server)['Tis the season]\n    service b(server)['it\\'s']\n");
 
         $this->assertSame(["'Tis the season", "it's"], array_map(static fn (ArchitectureNode $node): string => $node->label->text, $diagram->nodes));
+    }
+
+    public function testKeepsTheSidesAndArrowheadsOfAnEdge(): void
+    {
+        $source = <<<'MERMAID'
+            architecture-beta
+                service a(server)[A]
+                service b(server)[B]
+                service c(server)[C]
+                a:B -- T:b
+                b:R <-- L:c
+                c:T <-[syncs]-> R:a
+
+            MERMAID;
+        $diagram = (new ArchitectureDiagramParser())->parse($source);
+
+        $this->assertSame(
+            [['a', 'b', ArchitectureSide::Bottom, ArchitectureSide::Top, false, false], ['b', 'c', ArchitectureSide::Right, ArchitectureSide::Left, true, false], ['c', 'a', ArchitectureSide::Top, ArchitectureSide::Right, true, true]],
+            array_map(static fn (ArchitectureRelationship $edge): array => [$edge->from, $edge->to, $edge->fromSide, $edge->toSide, $edge->arrowAtFrom, $edge->arrowAtTo], $diagram->relationships),
+        );
+        $mermaid = (new ArchitectureDiagramSerializer())->serialize($diagram);
+        $this->assertStringContainsString("    a:B -- T:b\n    b:R <-- L:c\n    c:T <-[syncs]-> R:a\n", $mermaid);
+        $this->assertEquals($diagram, (new ArchitectureDiagramParser())->parse($mermaid));
+        $this->assertTrue(ArchitectureSide::Left->isHorizontal());
+        $this->assertFalse(ArchitectureSide::Top->isHorizontal());
+        $this->assertSame([[-1, 0], [1, 0], [0, -1], [0, 1]], array_map(static fn (ArchitectureSide $side): array => $side->direction(), ArchitectureSide::cases()));
     }
 }

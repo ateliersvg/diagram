@@ -8,6 +8,7 @@ use Atelier\Diagram\Architecture\ArchitectureDiagram;
 use Atelier\Diagram\Architecture\ArchitectureNode;
 use Atelier\Diagram\Architecture\ArchitectureNodeKind;
 use Atelier\Diagram\Architecture\ArchitectureRelationship;
+use Atelier\Diagram\Architecture\ArchitectureSide;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 
 /**
@@ -86,10 +87,14 @@ final class ArchitectureDiagramSerializer
         $this->assertSerializableId($relationship->to, 'relationship target id');
 
         $link = null === $relationship->label
-            ? '-->'
-            : '-'.$this->label($relationship->label->text, \sprintf('label of relationship "%s" to "%s"', $relationship->from, $relationship->to)).'->';
+            ? '--'
+            : '-'.$this->label($relationship->label->text, \sprintf('label of relationship "%s" to "%s"', $relationship->from, $relationship->to)).'-';
+        $link = ($relationship->arrowAtFrom ? '<' : '').$link.($relationship->arrowAtTo ? '>' : '');
+        // Mermaid needs a side; an edge without one leaves rightwards.
+        $fromSide = $relationship->fromSide ?? ArchitectureSide::Right;
+        $toSide = $relationship->toSide ?? ArchitectureSide::Left;
 
-        return $this->id($relationship->from).':R '.$link.' L:'.$this->id($relationship->to);
+        return $this->id($relationship->from).':'.$fromSide->value.' '.$link.' '.$toSide->value.':'.$this->id($relationship->to);
     }
 
     private function id(string $id): string
