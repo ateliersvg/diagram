@@ -279,4 +279,52 @@ final class C4LayoutEngineTest extends TestCase
         }
         $this->assertSame(['outside' => $theme->backgroundColor, 'inside' => '#fafaf0'], $halos);
     }
+
+    /**
+     * A relationship's label keeps off the dashed frame of a boundary, as
+     * it keeps off the elements.
+     */
+    public function testALabelKeepsOffTheFrameOfABoundary(): void
+    {
+        $theme = Theme::default();
+        $diagram = (new C4DiagramParser())->parse("C4Container\n  System_Boundary(b0, \"Boundary 0\") {\n    Container(e0, \"Element e0\")\n    Container(e1, \"Element e1\")\n    Container(e2, \"Element e2\")\n  }\n  Person(p3, \"Person p3\")\n  Person(p4, \"Person p4\")\n  Person(p5, \"Person p5\")\n  Rel(p3, p4, \"uses\")\n  Rel(e0, e1, \"sends data to\")\n  Rel(p5, e1, \"reads from\")\n  Rel(e0, p4, \"reads from\")\n  Rel(e2, e1, \"sends data to\")\n");
+        $scene = (new C4LayoutEngine())->layout($diagram, $theme);
+
+        $frame = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && LineStyle::Dashed === $node->style->lineStyle && $theme->nodeFillColor === $node->style->fill))[0];
+        $border = [
+            new Rect($frame->x, $frame->y, $frame->width, 0.0),
+            new Rect($frame->x, $frame->y + $frame->height, $frame->width, 0.0),
+            new Rect($frame->x, $frame->y, 0.0, $frame->height),
+            new Rect($frame->x + $frame->width, $frame->y, 0.0, $frame->height),
+        ];
+        foreach (['uses', 'sends data to', 'reads from'] as $label) {
+            $halo = self::boxOf($scene, $label);
+            foreach ($border as $side) {
+                $this->assertFalse($side->x < $halo->x + $halo->width && $side->x + $side->width > $halo->x && $side->y < $halo->y + $halo->height && $side->y + $side->height > $halo->y, \sprintf('The label "%s" sits on the boundary\'s frame.', $label));
+            }
+        }
+    }
+
+    /**
+     * The header band stops beside an arrow that crosses it, and the title
+     * keeps clear of the arrow.
+     */
+    public function testAnArrowCrossesABoundaryHeaderThroughAGapClearOfTheTitle(): void
+    {
+        $theme = Theme::default();
+        $su = $theme->spacingUnit;
+        $diagram = (new C4DiagramParser())->parse("C4Container\n    System_Boundary(shop, \"Shop Platform\") {\n        Container(web, \"Web App\", \"Symfony\", \"Checkout UI\")\n    }\n    Person(buyer, \"Buyer\", \"Places and tracks orders\")\n    Rel(buyer, web, \"orders\", \"HTTPS\")\n");
+        $scene = (new C4LayoutEngine())->layout($diagram, $theme);
+
+        $band = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && null === $node->style->stroke && 0.16 === $node->style->opacity));
+        $this->assertCount(2, $band);
+        $arrow = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => \count(self::pathPoints($path)) > 3))[0];
+        $points = self::pathPoints($arrow);
+        $x = $points[\count($points) - 1][0];
+        foreach ($band as $piece) {
+            $this->assertFalse($piece->x < $x && $x < $piece->x + $piece->width, 'The header band runs under the arrow.');
+        }
+        $title = self::textFrame($scene, 'Shop Platform');
+        $this->assertGreaterThanOrEqual(1.25 * $su, min(abs($title->x - $x), abs($title->x + $title->width - $x)));
+    }
 }

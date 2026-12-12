@@ -85,6 +85,7 @@ Entries marked **Breaking** can need a change to code, to Mermaid sources or to 
 
 ### Fixed
 
+- A C4 relationship label could sit on a boundary's dashed frame, and an arrow into a boundary ran across its header band next to the title; labels now keep off the frames, and the band stops beside an arrow that crosses it, the title clear of it
 - A sequence note beside the first or the last lifeline inside a fragment stayed as far out as one outside it and poked out of the fragment's frame; the diagram now makes room for the frames around it
 - A dashed ER or requirement relationship stops at its label, in pieces whose dashes start there, instead of running under the label's halo, which cut a dash into a stray stub and let the line show through
 - The search for the edges that close a cycle keeps its own stack, so a long chain of nodes no longer passes Xdebug's nesting limit; the layouts are unchanged

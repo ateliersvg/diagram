@@ -225,8 +225,8 @@ There is no direction: relationships run top to bottom.
 How it is drawn (`Layout\C4\C4LayoutEngine`):
 
 - Elements are ranked along the relationships, persons first, and placed by `Layout\Graph\GraphLayout`, which keeps a boundary's elements together and routes every relationship as an orthogonal arrow around the boxes.
-- An element is a box with up to three lines: its kind in brackets, with the technology of a container or component (`[Container: Symfony]`), its label in bold, and its description. The box widens to fit the longest line. A boundary is a dashed frame whose header holds the label and the type: `[SYSTEM]`, `[CONTAINER]` or `[system]`.
-- A relationship label reads `label / technology`, on a halo: the background outside boundaries, the boundary's fill inside one. Labels keep off the elements, the boundary titles and the other relationships.
+- An element is a box with up to three lines: its kind in brackets, with the technology of a container or component (`[Container: Symfony]`), its label in bold, and its description. The box widens to fit the longest line. A boundary is a dashed frame whose header holds the label and the type: `[SYSTEM]`, `[CONTAINER]` or `[system]`. An arrow crosses the header through a gap in its band, and the title keeps clear of it.
+- A relationship label reads `label / technology`, on a halo: the background outside boundaries, the boundary's fill inside one. Labels keep off the elements, the boundary titles and frames, and the other relationships.
 
 ## Themes
 
@@ -245,7 +245,7 @@ How it is drawn (`Layout\C4\C4LayoutEngine`):
 
 An index past the end of `accentColors` wraps round.
 
-`Theme::neutral()` on the example: warm paper, rust outlines for the buyer and the containers, a plum database, and a grey dashed outline for Stripe. The `orders / HTTPS` arrow enters the boundary through its header, beside the title.
+`Theme::neutral()` on the example: warm paper, rust outlines for the buyer and the containers, a plum database, and a grey dashed outline for Stripe. The `orders / HTTPS` arrow enters the boundary through a gap in its header, beside the title.
 
 <img src="../images/gallery/c4-diagram-neutral.svg" alt="The shop platform C4 view in the neutral preset: rust and plum boxes on warm paper, the boundary dashed">
 

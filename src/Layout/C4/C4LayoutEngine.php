@@ -32,6 +32,7 @@ use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Connection\OrthogonalConnection;
+use Atelier\Layout\Geometry\Point;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\Size;
 use Atelier\Layout\Text\FontWeight;
@@ -107,7 +108,8 @@ final class C4LayoutEngine
             // As in Mermaid, the label, then the type under it.
             $label = LabelLines::of($this->measurer, $boundary->label->text, $boundaryStyle);
             $type = $this->measurer->measureLine($boundary->kind->typeLine(), 0.76 * $theme->fontSize);
-            $titles[$boundary->id] = new Size(max($label->width, $type->width), $label->height + 0.25 * $su + $type->height);
+            // With room to stand clear of an arrow that crosses the band beside it.
+            $titles[$boundary->id] = new Size(max($label->width, $type->width) + $su, $label->height + 0.25 * $su + $type->height);
         }
         $placed = $this->graphs->arrange(
             new Graph($sizes, $edges, labels: $labelRoom, clusters: GraphClusters::of(array_keys($sizes), $clusters), titles: $titles, nodeGap: 6.0 * $su, rankGap: 8.0 * $su),
@@ -127,15 +129,26 @@ final class C4LayoutEngine
             $nodes[] = $this->titleArtist->node($diagram->title, $theme, $width / 2.0, $margin);
         }
 
-        // Labels keep off the elements, the boundary titles and the other relationships.
+        // Labels keep off the elements, the boundary titles and frames, and the other relationships.
         // A label in a boundary takes the boundary's fill.
         $space = LabelSpace::of($elementFrames, 8.0 * $su)->within(new Rect(0.0, 0.0, $width, $height));
         $grounds = [];
-        foreach ($diagram->boundaries as $boundary) {
+        foreach ($diagram->boundaries as $index => $boundary) {
             if (isset($placed->clusters[$boundary->id])) {
-                $grounds[] = [$placed->clusters[$boundary->id], $theme->nodeFillColor];
-                $nodes = [...$nodes, ...$this->boundaryNodes($placed->clusters[$boundary->id], $placed->clusterTitles[$boundary->id], $boundary, $theme, $boundaryStyle)];
-                $space->add($placed->clusterTitles[$boundary->id]);
+                $frame = $placed->clusters[$boundary->id];
+                $grounds[] = [$frame, $theme->nodeFillColor];
+                $title = $placed->clusterTitles[$boundary->id];
+                $gaps = self::headerGaps($frame, $title->bottom() - $frame->y + 0.25 * $su, $placed->connections, $su);
+                // A title next to a gap keeps clear of the arrow in it, in
+                // the room kept for that beside the text.
+                foreach ($gaps as [$low, $high]) {
+                    if ($high + 0.75 * $su > $title->x && $low < $title->right() && $high + 0.75 * $su + $title->width - $su <= $frame->right()) {
+                        $title = new Rect($high + 0.75 * $su, $title->y, $title->width - $su, $title->height);
+                    }
+                }
+                $nodes = [...$nodes, ...$this->boundaryNodes($frame, $title, $boundary, $theme, $boundaryStyle, $gaps)];
+                $space->add($title);
+                $space->addPath([new Point($frame->x, $frame->y), new Point($frame->right(), $frame->y), new Point($frame->right(), $frame->bottom()), new Point($frame->x, $frame->bottom()), new Point($frame->x, $frame->y)], -1 - $index);
             }
         }
         foreach ($placed->connections as $position => $connection) {
@@ -175,11 +188,15 @@ final class C4LayoutEngine
     }
 
     /**
-     * A dashed frame with its title on a band across the top.
+     * A dashed frame with its title on a band across the top. The band
+     * and the line under it stop beside each relationship that crosses
+     * them, so that no arrow seems to point at the title.
+     *
+     * @param list<array{float, float}> $gaps
      *
      * @return list<NodeInterface>
      */
-    private function boundaryNodes(Rect $frame, Rect $title, C4Boundary $boundary, Theme $theme, TextStyle $textStyle): array
+    private function boundaryNodes(Rect $frame, Rect $title, C4Boundary $boundary, Theme $theme, TextStyle $textStyle, array $gaps): array
     {
         $style = new ShapeStyle($theme->nodeFillColor, $this->c4Blue($theme), 1.15 * $theme->strokeWidth, LineStyle::Dashed, opacity: 0.92);
         $headerStyle = new ShapeStyle($this->c4Blue($theme), null, 0.0, opacity: 0.16);
@@ -189,13 +206,47 @@ final class C4LayoutEngine
         $type = $this->measurer->measureLine($boundary->kind->typeLine(), $typeStyle->fontSize);
         $headerHeight = $title->bottom() - $frame->y + 0.25 * $theme->spacingUnit;
 
+        $header = [];
+        $from = $frame->x;
+        foreach ([...$gaps, [$frame->right(), $frame->right()]] as [$low, $high]) {
+            $to = min($low, $frame->right());
+            if ($to - $from > 0.5) {
+                $header[] = new RectNode($from, $frame->y, $to - $from, $headerHeight, $headerStyle, [] === $gaps ? 2.0 : 0.0);
+                $header[] = new LineNode($from, $frame->y + $headerHeight, $to, $frame->y + $headerHeight, $separatorStyle);
+            }
+            $from = max($from, $high);
+        }
+
         return [
             new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $style, 2.0),
-            new RectNode($frame->x, $frame->y, $frame->width, $headerHeight, $headerStyle, 2.0),
-            new LineNode($frame->x, $frame->y + $headerHeight, $frame->right(), $frame->y + $headerHeight, $separatorStyle),
+            ...$header,
             ...$label->nodes($title->x, $title->y, $textStyle),
             new TextNode($title->x, $title->bottom() - $type->height + $type->ascent, $boundary->kind->typeLine(), $typeStyle),
         ];
+    }
+
+    /**
+     * Where relationships cross a boundary's header band, from left to
+     * right, with room on each side.
+     *
+     * @param array<int, OrthogonalConnection> $connections
+     *
+     * @return list<array{float, float}>
+     */
+    private static function headerGaps(Rect $frame, float $headerHeight, array $connections, float $su): array
+    {
+        $gaps = [];
+        foreach ($connections as $connection) {
+            foreach ($connection->segments as $segment) {
+                if (min($segment->start->y, $segment->end->y) < $frame->y + $headerHeight && max($segment->start->y, $segment->end->y) > $frame->y
+                    && min($segment->start->x, $segment->end->x) < $frame->right() && max($segment->start->x, $segment->end->x) > $frame->x) {
+                    $gaps[] = [min($segment->start->x, $segment->end->x) - 0.6 * $su, max($segment->start->x, $segment->end->x) + 0.6 * $su];
+                }
+            }
+        }
+        sort($gaps);
+
+        return $gaps;
     }
 
     /**
