@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Renderer\Svg;
 
 use Atelier\Diagram\Exception\RuntimeException;
-use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Renderer\RendererInterface;
 use Atelier\Diagram\Scene\BackgroundPattern;
 use Atelier\Diagram\Scene\CircleNode;
@@ -282,11 +281,7 @@ final class SvgRenderer implements RendererInterface
                 $builder->attr('stroke-linejoin', $style->strokeLineJoin->value);
             }
 
-            $dash = match ($style->lineStyle) {
-                LineStyle::Solid => null,
-                LineStyle::Dashed => [6.0, 4.0],
-                LineStyle::Dotted => [2.0, 3.0],
-            };
+            $dash = $style->lineStyle->dashes();
             if (null !== $dash) {
                 $builder->attr('stroke-dasharray', \sprintf(
                     '%s %s',

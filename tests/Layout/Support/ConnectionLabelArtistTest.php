@@ -10,9 +10,11 @@ use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Connection\ConnectionLabelPlacement;
+use Atelier\Layout\Connection\OrthogonalConnection;
 use Atelier\Layout\Connection\OrthogonalConnector;
 use Atelier\Layout\Connection\Port;
 use Atelier\Layout\Connection\PortSide;
+use Atelier\Layout\Geometry\Point;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\RectIndex;
 use Atelier\Layout\Text\CharWidthTextMeasurer;
@@ -76,5 +78,29 @@ final class ConnectionLabelArtistTest extends TestCase
         // Nowhere free: the preferred spot.
         $full = LabelSpace::of([new Rect(-500.0, -500.0, 1000.0, 1000.0)]);
         $this->assertEquals($free['frame'], $artist->place('label', $connection, $full, $theme, $style)['frame']);
+    }
+
+    public function testOffBendsALabelKeepsClearOfTheBendsWhenItCan(): void
+    {
+        $theme = Theme::default();
+        $style = new TextStyle($theme->fontFamily, 12.0, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
+        $artist = new ConnectionLabelArtist(new CharWidthTextMeasurer());
+        // Down, a short jog across, down: the middle of the line is on the jog.
+        $points = [new Point(50.0, 40.0), new Point(50.0, 120.0), new Point(70.0, 120.0), new Point(70.0, 200.0)];
+        $connection = new OrthogonalConnection(Port::on(new Rect(0.0, 0.0, 100.0, 40.0), PortSide::Bottom), Port::on(new Rect(20.0, 200.0, 100.0, 40.0), PortSide::Top), $points, OrthogonalConnection::segmentsForPoints($points), $points[1], new Point(0.0, 1.0));
+
+        $onBend = $artist->place('label', $connection, new LabelSpace(), $theme, $style)['frame'];
+        $this->assertTrue(self::holds($onBend, $points[1], 0.0) || self::holds($onBend, $points[2], 0.0));
+        $clear = $artist->place('label', $connection, new LabelSpace(), $theme, $style, offBends: true)['frame'];
+        foreach ([$points[1], $points[2]] as $bend) {
+            $this->assertFalse(self::holds($clear, $bend, $theme->spacingUnit));
+        }
+        // Nowhere clear of them: as without.
+        $this->assertEquals($onBend, $artist->place('label', $connection, (new LabelSpace())->within(new Rect(0.0, 100.0, 200.0, 40.0)), $theme, $style, offBends: true)['frame']);
+    }
+
+    private static function holds(Rect $rect, Point $point, float $margin): bool
+    {
+        return $point->x >= $rect->x - $margin && $point->x <= $rect->right() + $margin && $point->y >= $rect->y - $margin && $point->y <= $rect->bottom() + $margin;
     }
 }

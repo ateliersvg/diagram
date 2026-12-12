@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Layout\Er;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Er\ErAttribute;
 use Atelier\Diagram\Er\ErCardinality;
 use Atelier\Diagram\Er\ErDiagram;
@@ -326,18 +327,53 @@ final class ErLayoutEngineTest extends TestCase
      * A dashed line stops at its label's halo, in pieces that start there:
      * the halo cuts no dash, and no line shows through it.
      */
-    public function testADashedLineStopsAtItsLabel(): void
+    public function testADashedLineRunsFromEachEntityToItsLabelWithNoFleckOfADash(): void
     {
         $theme = Theme::default();
         $scene = (new ErLayoutEngine())->layout((new ErDiagramBuilder())->entity('CUSTOMER')->entity('ORDER')->relationship('CUSTOMER', ErCardinality::ExactlyOne, 'ORDER', ErCardinality::ZeroOrMore, 'places an order', false)->build(), $theme);
 
         $halo = self::boxOf($scene, 'places an order');
+        $customer = self::boxOf($scene, 'CUSTOMER');
+        $order = self::boxOf($scene, 'ORDER');
         $dashed = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => LineStyle::Dashed === $path->style->lineStyle));
         $this->assertCount(2, $dashed);
         self::assertPathsClearOf($dashed, [$halo]);
-        foreach ($dashed as $path) {
-            [$x, $y] = self::pathPoints($path)[0];
-            $this->assertTrue(abs($y - $halo->y) < 0.01 || abs($y - $halo->y - $halo->height) < 0.01 || abs($x - $halo->x) < 0.01 || abs($x - $halo->x - $halo->width) < 0.01, \sprintf('The piece starting at %s,%s starts off the halo.', $x, $y));
+        [$dash, $gap] = [6.0 * $theme->strokeWidth, 4.0 * $theme->strokeWidth];
+        foreach ($dashed as $index => $path) {
+            $points = self::pathPoints($path);
+            // From the entity, so that a whole dash runs under its marker.
+            $this->assertEqualsWithDelta(0 === $index ? $customer->bottom() : $order->y, $points[0][1], 0.01);
+            $length = 0.0;
+            for ($k = 1; $k < \count($points); ++$k) {
+                $length += hypot($points[$k][0] - $points[$k - 1][0], $points[$k][1] - $points[$k - 1][1]);
+            }
+            // To the label, ending in a gap or on at least half a dash.
+            $over = fmod($length, $dash + $gap);
+            $this->assertFalse($over > 0.02 && $over < $dash / 2.0, \sprintf('A piece %s long ends on a fleck of a dash.', $length));
+            [$x, $y] = $points[\count($points) - 1];
+            $this->assertLessThanOrEqual($dash + $gap + 0.02, min(abs($y - $halo->y), abs($y - $halo->bottom())));
+        }
+    }
+
+    public function testADashedLineCutAtItsLabelKeepsItsBendInSight(): void
+    {
+        $theme = Theme::default();
+        $scene = (new ErLayoutEngine())->layout(Diagram::fromMermaid("erDiagram\n  CUSTOMER ||..o{ ORDER : \"places many orders over a long period\"\n  ORDER ||..|{ LINE_ITEM : \"contains a variety of line items\"\n  CUSTOMER }|..|{ DELIVERY_ADDRESS : \"uses one or more addresses\"\n")->getModel(), $theme);
+
+        $dashed = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => LineStyle::Dashed === $path->style->lineStyle));
+        foreach (['places many orders', 'uses one or more'] as $text) {
+            $halo = self::boxOf($scene, $text);
+            // The two pieces ending at the label, either side of it.
+            $ends = [];
+            foreach ($dashed as $path) {
+                $points = self::pathPoints($path);
+                [$x, $y] = $points[\count($points) - 1];
+                if ($x >= $halo->x && $x <= $halo->right() && min(abs($y - $halo->y), abs($y - $halo->bottom())) < 16.0) {
+                    $ends[] = $x;
+                }
+            }
+            $this->assertCount(2, $ends, $text);
+            $this->assertEqualsWithDelta($ends[0], $ends[1], 0.01, "The line through \"{$text}\" goes on in line.");
         }
     }
 }

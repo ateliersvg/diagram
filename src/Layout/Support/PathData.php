@@ -61,19 +61,24 @@ final class PathData
 
     /**
      * The connection without the stretch under a label's halo, in pieces
-     * that start at the halo: a dashed line then shows a whole dash on each
-     * side of its label, not a dash the halo cuts. One piece, the whole
-     * connection, when the halo covers none of it.
+     * drawn from the ends of the connection towards the halo: a dashed line
+     * then starts on a whole dash at each node, under its marker, and any
+     * cut dash goes beside the label. Given the $dashes of the line, [dash,
+     * gap], each piece ends on a whole dash: none is cut short beside the
+     * label. One piece, the whole connection, when the halo covers none of
+     * it.
+     *
+     * @param array{0: float, 1: float}|null $dashes
      *
      * @return non-empty-list<string>
      */
-    public static function around(OrthogonalConnection $connection, ?Rect $halo): array
+    public static function around(OrthogonalConnection $connection, ?Rect $halo, ?array $dashes = null): array
     {
         if (null === $halo) {
             return [self::connection($connection)];
         }
 
-        /** @var list<array{points: non-empty-list<Point>, fromHalo: bool}> $pieces */
+        /** @var list<non-empty-list<Point>> $pieces */
         $pieces = [];
         $current = null;
         $points = $connection->points;
@@ -81,33 +86,113 @@ final class PathData
             [$a, $b] = [$points[$index - 1], $points[$index]];
             $inside = self::inside($a, $b, $halo);
             if (null === $inside) {
-                $current ??= ['points' => [$a], 'fromHalo' => false];
-                $current['points'][] = $b;
+                $current ??= [$a];
+                $current[] = $b;
                 continue;
             }
             [$in, $out] = $inside;
             if ($in > 0.0) {
-                $current ??= ['points' => [$a], 'fromHalo' => false];
-                $current['points'][] = self::at($a, $b, $in);
+                $current ??= [$a];
+                $current[] = self::at($a, $b, $in);
             }
             if (null !== $current) {
-                // Drawn from the halo, so that its dashes start there.
-                $pieces[] = ['points' => $current['fromHalo'] ? $current['points'] : array_reverse($current['points']), 'fromHalo' => true];
+                $pieces[] = $current;
             }
-            $current = $out < 1.0 ? ['points' => [self::at($a, $b, $out), $b], 'fromHalo' => true] : null;
+            $current = $out < 1.0 ? [self::at($a, $b, $out), $b] : null;
         }
         if (null !== $current) {
-            $pieces[] = $current;
+            // The last piece ends at the target: drawn from there, unless it is the whole line.
+            $pieces[] = [] === $pieces && $current[0] === $points[0] ? $current : array_reverse($current);
         }
 
         $paths = [];
         foreach ($pieces as $piece) {
-            if (\count($piece['points']) > 1) {
-                $paths[] = self::polyline($piece['points']);
+            if (\count($piece) > 1) {
+                $paths[] = self::polyline(null === $dashes || [] === $paths && 1 === \count($pieces) && $piece[0] === $points[0] ? $piece : self::onWholeDash($piece, $dashes));
             }
         }
 
         return [] !== $paths ? $paths : [self::connection($connection)];
+    }
+
+    /**
+     * The connection with its jog moved out from under a label's halo: when
+     * it runs in three legs and the halo hides the middle one, or all of it
+     * but $gap at either end, the jog goes
+     * just past the halo, by $gap, where both ends keep $keep of straight
+     * line for their markers. One leg then runs on through the label, its
+     * two sides in line, and the bend shows. The connection unchanged when
+     * there is no such room, or nothing to move.
+     */
+    public static function jogBeside(OrthogonalConnection $connection, Rect $halo, float $keep, float $gap): OrthogonalConnection
+    {
+        if (4 !== \count($connection->points)) {
+            return $connection;
+        }
+        [$a, $b, $c, $d] = $connection->points;
+        $vertical = abs($a->x - $b->x) < 0.01 && abs($c->x - $d->x) < 0.01;
+        if (!$vertical && (abs($a->y - $b->y) >= 0.01 || abs($c->y - $d->y) >= 0.01)) {
+            return $connection;
+        }
+        foreach ([$b, $c] as $bend) {
+            if ($bend->x < $halo->x - $gap || $bend->x > $halo->right() + $gap || $bend->y < $halo->y - $gap || $bend->y > $halo->bottom() + $gap) {
+                return $connection;
+            }
+        }
+        // Along the legs, and across them.
+        $along = static fn (Point $point): float => $vertical ? $point->y : $point->x;
+        $across = static fn (Point $point): float => $vertical ? $point->x : $point->y;
+        [$low, $high] = $vertical ? [$halo->y, $halo->bottom()] : [$halo->x, $halo->right()];
+        [$side, $otherSide] = $vertical ? [$halo->x, $halo->right()] : [$halo->y, $halo->bottom()];
+        $sign = $along($d) > $along($a) ? 1.0 : -1.0;
+        $best = null;
+        // Before the halo, the last leg runs through it; after it, the first.
+        foreach ([[$sign > 0 ? $low - $gap : $high + $gap, $across($d)], [$sign > 0 ? $high + $gap : $low - $gap, $across($a)]] as [$jog, $through]) {
+            if (($jog - $along($a)) * $sign >= $keep && ($along($d) - $jog) * $sign >= $keep && $through > $side + $gap && $through < $otherSide - $gap
+                && (null === $best || abs($jog - $along($b)) < abs($best - $along($b)))) {
+                $best = $jog;
+            }
+        }
+        if (null === $best) {
+            return $connection;
+        }
+        $points = $vertical
+            ? [$a, new Point($a->x, $best), new Point($d->x, $best), $d]
+            : [$a, new Point($best, $a->y), new Point($best, $d->y), $d];
+
+        return new OrthogonalConnection($connection->start, $connection->end, $points, OrthogonalConnection::segmentsForPoints($points), $connection->labelPoint, $connection->tipTangent);
+    }
+
+    /**
+     * $points, with a bit of a dash at their end cut back to the middle of
+     * the gap before it: a line then ends on a dash at least half long, or
+     * in a gap, never on a fleck, nor where a round cap would draw the next
+     * dash as a dot. As they are when that would reach back past their last
+     * bend.
+     *
+     * @param non-empty-list<Point>     $points
+     * @param array{0: float, 1: float} $dashes
+     *
+     * @return non-empty-list<Point>
+     */
+    private static function onWholeDash(array $points, array $dashes): array
+    {
+        [$dash, $gap] = $dashes;
+        $length = 0.0;
+        for ($index = 1, $count = \count($points); $index < $count; ++$index) {
+            $length += hypot($points[$index]->x - $points[$index - 1]->x, $points[$index]->y - $points[$index - 1]->y);
+        }
+        $over = fmod($length, $dash + $gap);
+        $last = $points[\count($points) - 1];
+        $before = $points[\count($points) - 2];
+        $stretch = hypot($last->x - $before->x, $last->y - $before->y);
+        $cut = $over + $gap / 2.0;
+        if ($length < $dash || $over >= $dash / 2.0 || $stretch <= $cut) {
+            return $points;
+        }
+        $points[\count($points) - 1] = self::at($last, $before, $cut / $stretch);
+
+        return $points;
     }
 
     /**

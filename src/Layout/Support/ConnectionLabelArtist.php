@@ -17,6 +17,7 @@ use Atelier\Layout\Connection\ConnectionSegment;
 use Atelier\Layout\Connection\OrthogonalConnection;
 use Atelier\Layout\Element\TextBlock;
 use Atelier\Layout\Geometry\Insets;
+use Atelier\Layout\Geometry\Point;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\RectIndex;
 use Atelier\Layout\Geometry\Size;
@@ -119,6 +120,8 @@ final readonly class ConnectionLabelArtist
      * frame does not join the space: the caller adds it once kept. A halo
      * in one of the $grounds, areas filled in another colour than the page
      * such as a cluster, takes the colour of the innermost holding it.
+     * With $offBends, a free spot that hides no bend of the edge comes
+     * first: a line cut at its label then reads as one on either side.
      *
      * @param list<array{0: Rect, 1: string}> $grounds innermost last
      *
@@ -133,10 +136,12 @@ final readonly class ConnectionLabelArtist
         ConnectionLabelPlacement $placement = ConnectionLabelPlacement::Centered,
         ?int $owner = null,
         array $grounds = [],
+        bool $offBends = false,
     ): array {
         $unit = $theme->spacingUnit;
         [$size, $metrics, $safeTextWidth] = $this->measured($text, $unit, $textStyle);
         $padding = self::AVOID_PADDING_UNITS * $unit;
+        $bends = $offBends ? \array_slice($connection->points, 1, -1) : [];
         $order = match ($placement) {
             ConnectionLabelPlacement::Above => [ConnectionLabelPlacement::Above, ConnectionLabelPlacement::Centered, ConnectionLabelPlacement::Below],
             ConnectionLabelPlacement::Below => [ConnectionLabelPlacement::Below, ConnectionLabelPlacement::Centered, ConnectionLabelPlacement::Above],
@@ -156,14 +161,16 @@ final readonly class ConnectionLabelArtist
             }
         }
         $candidates = [];
-        foreach ($segments as $index) {
-            foreach ($order as $candidate) {
-                foreach (self::ALONG as $along) {
-                    $frame = self::frameOn($connection->segmentAt($index), $candidate, $size, $padding, $along);
-                    if ($space->isFree($frame, $owner)) {
-                        return $this->drawn($text, $frame, $metrics, $safeTextWidth, $theme, $textStyle, $grounds);
+        foreach ([] === $bends ? [false] : [true, false] as $clearOfBends) {
+            foreach ($segments as $index) {
+                foreach ($order as $candidate) {
+                    foreach (self::ALONG as $along) {
+                        $frame = self::frameOn($connection->segmentAt($index), $candidate, $size, $padding, $along);
+                        if ($space->isFree($frame, $owner) && !($clearOfBends && self::hidesAny($frame, $bends, $unit))) {
+                            return $this->drawn($text, $frame, $metrics, $safeTextWidth, $theme, $textStyle, $grounds);
+                        }
+                        $candidates[] = $frame;
                     }
-                    $candidates[] = $frame;
                 }
             }
         }
@@ -176,6 +183,22 @@ final readonly class ConnectionLabelArtist
         }
 
         return $this->drawn($text, $best[1], $metrics, $safeTextWidth, $theme, $textStyle, $grounds);
+    }
+
+    /**
+     * Whether $frame, grown by a spacing unit, holds one of $points.
+     *
+     * @param list<Point> $points
+     */
+    private static function hidesAny(Rect $frame, array $points, float $unit): bool
+    {
+        foreach ($points as $point) {
+            if ($point->x > $frame->x - $unit && $point->x < $frame->right() + $unit && $point->y > $frame->y - $unit && $point->y < $frame->bottom() + $unit) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

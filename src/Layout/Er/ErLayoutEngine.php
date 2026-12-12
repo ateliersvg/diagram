@@ -139,12 +139,14 @@ final class ErLayoutEngine
         foreach ($diagram->relationships as $position => $relationship) {
             $halo = null;
             if (null !== $relationship->label) {
-                $label = $this->connectionLabels->place($relationship->label->text, $connections[$position], $labelSpace, $theme, $labelStyle, $relationship->from === $relationship->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered, $position);
+                $label = $this->connectionLabels->place($relationship->label->text, $connections[$position], $labelSpace, $theme, $labelStyle, $relationship->from === $relationship->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered, $position, offBends: !$relationship->identifying);
                 $labelSpace->add($label['frame']);
                 $relationshipLabelNodes = [...$relationshipLabelNodes, ...$label['nodes']];
                 $halo = $label['frame'];
             }
-            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $connections[$position], $theme, $halo)];
+            // A dashed line cut at its label keeps its bend in sight, past the markers.
+            $connection = null === $halo || $relationship->identifying ? $connections[$position] : PathData::jogBeside($connections[$position], $halo, $reach, 2.0 * $su);
+            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $connection, $theme, $halo)];
         }
 
         $boxStyle = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
@@ -234,7 +236,7 @@ final class ErLayoutEngine
 
         // A dashed line stops at its label, so no cut dash shows beside it.
         return [
-            ...array_map(static fn (string $path): PathNode => new PathNode($path, $style), PathData::around($connection, $relationship->identifying ? null : $halo)),
+            ...array_map(static fn (string $path): PathNode => new PathNode($path, $style), PathData::around($connection, $relationship->identifying ? null : $halo, $style->lineStyle->dashes($style->strokeWidth))),
             ...self::marker($relationship->fromCardinality, $connection->startPoint(), $first->end->x - $first->start->x, $first->end->y - $first->start->y, $theme),
             ...self::marker($relationship->toCardinality, $connection->endPoint(), $last->start->x - $last->end->x, $last->start->y - $last->end->y, $theme),
         ];
