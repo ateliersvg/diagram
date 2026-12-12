@@ -77,6 +77,10 @@ Entries marked **Breaking** can need a change to code, to Mermaid sources or to 
 - Gantt done bars keep their section colour, faded, and critical ones are ringed
 - Pie slices, and the sections of gantt, timeline and journey diagrams, take derived colours past the accents, each distinct from the ones before
 
+### Deprecated
+
+- `ParserDiagnosticCode` cases no parser raises: `ExpectedBlockKind`, `ExpectedOpenBlock`, `IndentationExpected`, `IndentationSkip`, `IndentationStep`, `UnsupportedBranch` and `UnsupportedModel`
+
 ### Removed
 
 - The 420 x 260 minimum canvas of mindmaps and the 680 x 220 one of timelines: both fit their content

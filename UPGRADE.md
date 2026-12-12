@@ -34,8 +34,6 @@ $diagram = Diagram::git()->commit()->branch('dev')->commit()->withLegend()->diag
 
 **New enum cases.** A `match` that lists every case of these enums needs an arm for the new ones: `Model\Direction::BottomToTop` and `RightToLeft`; `Model\ArrowHead::Cross`; `Sequence\MessageArrow::SolidLine`, `DashedLine`, `SolidCross`, `DashedCross`, `SolidAsync` and `DashedAsync`; `Sequence\SequenceBlockKind::Critical`, `Break` and `Rect`; `Parser\Support\ParserDiagnosticCode::IgnoredStatement`.
 
-**Removed diagnostic codes.** `ParserDiagnosticCode` no longer has `IndentationExpected`, `IndentationSkip`, `IndentationStep`, `UnsupportedBranch`, `UnsupportedModel`, `ExpectedBlockKind` and `ExpectedOpenBlock`. No grammar raised them; `BlockScanner` reports the last two as `parser.unexpected_block_end`. Drop any comparison with them.
-
 ### Mermaid sources
 
 **Timeline lines read `period : event`**, as in Mermaid. 0.8.0 read `event : period`. A source written for 0.8.0 still parses, with its two sides swapped: swap them back. The PHP builder is unchanged: `event($label, $date)` takes the event first, as before.
