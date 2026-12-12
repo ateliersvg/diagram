@@ -15,6 +15,7 @@ use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\LabelLines;
 use Atelier\Diagram\Layout\Support\LabelSpace;
+use Atelier\Diagram\Layout\Support\Outline;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
@@ -463,64 +464,32 @@ final class FlowchartLayoutEngine
     private function onOutlines(OrthogonalConnection $connection, ?FlowShape $fromShape, ?Rect $from, ?FlowShape $toShape, ?Rect $to, float $su): OrthogonalConnection
     {
         // An end on a subgraph's frame stays there.
-        $start = null === $fromShape || null === $from ? $connection->start->point : self::inward($connection->start, $fromShape, $from, $su);
-        $end = null === $toShape || null === $to ? $connection->end->point : self::inward($connection->end, $toShape, $to, $su);
-        $points = [$start, ...\array_slice($connection->points, 1, -1), $end];
-
-        return new OrthogonalConnection(
-            new Port($start, $connection->start->side),
-            new Port($end, $connection->end->side),
-            $points,
-            OrthogonalConnection::segmentsForPoints($points),
-            $connection->labelPoint,
-            $connection->tipTangent,
+        return Outline::clipped(
+            $connection,
+            null === $fromShape || null === $from ? null : static fn (Port $port): float => self::inset($port, $fromShape, $from, $su),
+            null === $toShape || null === $to ? null : static fn (Port $port): float => self::inset($port, $toShape, $to, $su),
         );
     }
 
     /**
-     * Where a port on the frame meets the outline of the shape drawn in it.
+     * How far inside the frame the outline of the shape drawn in it lies
+     * at a port.
      */
-    private static function inward(Port $port, FlowShape $shape, Rect $frame, float $su): Point
+    private static function inset(Port $port, FlowShape $shape, Rect $frame, float $su): float
     {
-        $vertical = PortSide::Top === $port->side || PortSide::Bottom === $port->side;
-        // Half the side the port is on, half the frame across it, and how far the port is off the side's middle.
-        [$half, $depth, $offset] = $vertical
-            ? [$frame->width / 2.0, $frame->height / 2.0, abs($port->point->x - $frame->x - $frame->width / 2.0)]
-            : [$frame->height / 2.0, $frame->width / 2.0, abs($port->point->y - $frame->y - $frame->height / 2.0)];
-        $offset = min($offset, $half);
+        [$half, $depth, $offset, $vertical] = Outline::measured($port, $frame);
 
-        $inset = match ($shape) {
-            FlowShape::Diamond => $depth * $offset / $half,
-            FlowShape::Circle => self::arcInset($half, $offset),
+        return match ($shape) {
+            FlowShape::Diamond => Outline::diamond($port, $frame),
+            FlowShape::Circle => Outline::arc($half, $offset),
             FlowShape::Stadium => $vertical
-                ? self::arcInset($depth, max(0.0, $offset - ($half - $depth)))
-                : self::arcInset($half, $offset),
+                ? Outline::arc($depth, max(0.0, $offset - ($half - $depth)))
+                : Outline::arc($half, $offset),
             // The slanted sides span a quarter of the height across and half of it down.
             FlowShape::Hexagon => $vertical ? max(0.0, $offset - ($half - $depth / 2.0)) * 2.0 : $offset / 2.0,
-            FlowShape::Cylinder => $vertical ? self::ellipseInset($half, min($su, $frame->height / 5.0), $offset) : 0.0,
+            FlowShape::Cylinder => $vertical ? Outline::ellipse($half, min($su, $frame->height / 5.0), $offset) : 0.0,
             default => 0.0,
         };
-
-        return match ($port->side) {
-            PortSide::Top => new Point($port->point->x, $port->point->y + $inset),
-            PortSide::Bottom => new Point($port->point->x, $port->point->y - $inset),
-            PortSide::Left => new Point($port->point->x + $inset, $port->point->y),
-            PortSide::Right => new Point($port->point->x - $inset, $port->point->y),
-        };
-    }
-
-    /**
-     * How far a circular arc of the given radius lies inside the line it
-     * touches, at the given distance from the touching point.
-     */
-    private static function arcInset(float $radius, float $offset): float
-    {
-        return $radius - sqrt(max(0.0, $radius * $radius - $offset * $offset));
-    }
-
-    private static function ellipseInset(float $rx, float $ry, float $offset): float
-    {
-        return $ry * (1.0 - sqrt(max(0.0, 1.0 - ($offset / $rx) ** 2)));
     }
 
     private static function clusterTextStyle(Theme $theme): TextStyle

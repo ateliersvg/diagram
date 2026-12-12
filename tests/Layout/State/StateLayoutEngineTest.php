@@ -8,6 +8,8 @@ use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Layout\State\StateLayoutEngine;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
+use Atelier\Diagram\Scene\CircleNode;
+use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\State\State;
 use Atelier\Diagram\State\StateDiagram;
@@ -125,6 +127,56 @@ final class StateLayoutEngineTest extends TestCase
         $this->assertEqualsWithDelta($a->y + $a->height, $loop[\count($loop) - 1][1], 0.01);
         $this->assertGreaterThan($a->y + $a->height + 8.0, max(array_column($loop, 1)));
         self::assertClearOf(self::boxOf($scene, 'retry'), [$a]);
+    }
+
+    public function testEdgesMeetTheCirclesOfTheStartAndEndAndTheChoiceDiamond(): void
+    {
+        $diagram = (new StateDiagramBuilder())
+            ->choice('pick')
+            ->transition(StateDiagram::INITIAL, 'A')
+            ->transition(StateDiagram::INITIAL, 'B')
+            ->transition(StateDiagram::INITIAL, 'C')
+            ->transition('A', 'pick')
+            ->transition('pick', 'X')
+            ->transition('pick', 'Y')
+            ->transition('pick', 'Z')
+            ->transition('X', StateDiagram::FINAL)
+            ->transition('Y', StateDiagram::FINAL)
+            ->transition('Z', StateDiagram::FINAL)
+            ->build();
+        $theme = Theme::default();
+        $su = $theme->spacingUnit;
+        $scene = (new StateLayoutEngine())->layout($diagram, $theme);
+
+        $circles = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof CircleNode));
+        $start = array_values(array_filter($circles, static fn (CircleNode $circle): bool => abs($circle->r - 0.75 * $su) < 0.01))[0];
+        $end = array_values(array_filter($circles, static fn (CircleNode $circle): bool => abs($circle->r - $su) < 0.01))[0];
+        // The diamond, unlike an arrowhead, is as wide as it is high.
+        $corners = array_values(array_filter(array_map(static fn ($node): array => $node instanceof PathNode && str_ends_with($node->data, 'Z') ? self::pathPoints($node) : [], $scene->nodes), static fn (array $points): bool => 4 === \count($points) && abs($points[0][0] - $points[2][0]) < 0.01 && abs(($points[1][0] - $points[3][0]) - ($points[2][1] - $points[0][1])) < 0.01))[0];
+        [$cx, $cy] = [$corners[0][0], $corners[1][1]];
+        [$rx, $ry] = [$corners[1][0] - $cx, $corners[2][1] - $cy];
+
+        $ends = [];
+        foreach (self::paths($scene->nodes, $theme->edgeColor) as $edge) {
+            $points = self::pathPoints($edge);
+            if (\count($points) > 1 && !str_ends_with($edge->data, 'Z')) {
+                $ends = [...$ends, $points[0], $points[\count($points) - 1]];
+            }
+        }
+        $onStart = $onEnd = $onDiamond = 0;
+        foreach ($ends as [$x, $y]) {
+            if (hypot($x - $start->cx, $y - $start->cy) < 2.0 * $su) {
+                $this->assertEqualsWithDelta($start->r, hypot($x - $start->cx, $y - $start->cy), 0.01);
+                ++$onStart;
+            } elseif (hypot($x - $end->cx, $y - $end->cy) < 2.0 * $su) {
+                $this->assertEqualsWithDelta($end->r, hypot($x - $end->cx, $y - $end->cy), 0.01);
+                ++$onEnd;
+            } elseif (abs($x - $cx) <= $rx + 0.01 && abs($y - $cy) <= $ry + 0.01) {
+                $this->assertEqualsWithDelta(1.0, abs($x - $cx) / $rx + abs($y - $cy) / $ry, 0.001);
+                ++$onDiamond;
+            }
+        }
+        $this->assertSame([3, 3, 4], [$onStart, $onEnd, $onDiamond]);
     }
 
     public function testPureCycleWithoutASourceStateIsLaidOut(): void

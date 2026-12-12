@@ -12,6 +12,7 @@ use Atelier\Diagram\Layout\Support\ElementStyle;
 use Atelier\Diagram\Layout\Support\LabelLines;
 use Atelier\Diagram\Layout\Support\LabelSpace;
 use Atelier\Diagram\Layout\Support\LayeredGraph;
+use Atelier\Diagram\Layout\Support\Outline;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
@@ -35,6 +36,7 @@ use Atelier\Diagram\State\StateKind;
 use Atelier\Diagram\State\StateNote;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Connection\ConnectionLabelPlacement;
+use Atelier\Layout\Connection\Port;
 use Atelier\Layout\Geometry\Point;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\Size;
@@ -228,6 +230,23 @@ final class StateLayoutEngine
             $top,
         );
         $frames = $placed->frames;
+        // An edge at a choice, or at the start or end, stops on the diamond
+        // or the circle drawn in the frame, not on the frame.
+        $outlines = [];
+        for ($i = 0; $i < $count; ++$i) {
+            if (StateDiagram::INITIAL === $ids[$i] || StateDiagram::FINAL === $ids[$i]) {
+                $frame = $frames['v'.$i];
+                $outlines[$ids[$i]] = static fn (Port $port): float => Outline::circle($port, $frame);
+            } elseif (isset($states[$i]) && StateKind::Choice === $states[$i]->kind) {
+                $frame = $frames['v'.$i];
+                $outlines[$ids[$i]] = static fn (Port $port): float => Outline::diamond($port, $frame);
+            }
+        }
+        $connections = [];
+        foreach ($placed->connections as $position => $connection) {
+            $transition = $diagram->transitions[$position];
+            $connections[$position] = Outline::clipped($connection, $outlines[$transition->from] ?? null, $outlines[$transition->to] ?? null);
+        }
 
         $edgeStyle = new ShapeStyle(stroke: $theme->edgeColor, strokeWidth: $theme->strokeWidth, strokeLineJoin: StrokeLineJoin::Round);
         /** @var list<NodeInterface> $edgeNodes */
@@ -235,7 +254,7 @@ final class StateLayoutEngine
         /** @var list<NodeInterface> $labelNodes */
         $labelNodes = [];
         $space = LabelSpace::of($frames, 8.0 * $su)->within(new Rect(0.0, 0.0, $placed->width, $placed->height));
-        foreach ($placed->connections as $position => $connection) {
+        foreach ($connections as $position => $connection) {
             $space->addPath($connection->points, $position);
             $end = $connection->endPoint();
             $edgeNodes[] = new PathNode(self::roundedPolyline(array_map(static fn (Point $point): array => [$point->x, $point->y], $connection->points), 0.75 * $su), $edgeStyle);
@@ -243,7 +262,7 @@ final class StateLayoutEngine
         }
         foreach ($diagram->transitions as $position => $transition) {
             if (null !== $transition->label) {
-                $label = $this->connectionLabels->place($transition->label->text, $placed->connections[$position], $space, $theme, $labelStyle, $transition->from === $transition->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered, $position);
+                $label = $this->connectionLabels->place($transition->label->text, $connections[$position], $space, $theme, $labelStyle, $transition->from === $transition->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered, $position);
                 $space->add($label['frame']);
                 $labelNodes = [...$labelNodes, ...$label['nodes']];
             }
