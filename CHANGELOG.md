@@ -84,6 +84,7 @@ Entries marked **Breaking** can need a change to code, to Mermaid sources or to 
 
 ### Fixed
 
+- A gantt chart with fine ticks, such as `tickInterval 1hour` over a week, drew a grid line at every tick, a hatch behind the bars; ticks under two spacing units apart keep only the lines of their labels, and the dates of an axis without a format go on midnights, not on the hour the chart starts
 - `toMermaid()` wrote `accTitle` / `accDescr` into block diagrams and mindmaps, which Mermaid rejects, and into kanban boards, where Mermaid reads them as a card; these three grammars have none in Mermaid, so they are left out there, a strict parse rejects them with a hint and a lenient one drops them with a warning
 - State notes: a note with no transition of its own could be packed away from its state; an edge could run between a state and its note, its label on the note's link; and a note's link crossed the state's self-loops on the note's side. A note stays beside its state as one obstacle, labels keep off its link, and the loops keep to the far half of the side, the link leaving from the near end
 - A relationship label inside a C4 boundary, or an edge label inside a flowchart subgraph with a `fill` style, sat on a patch of the page colour; its halo takes the fill of the innermost boundary or subgraph holding it

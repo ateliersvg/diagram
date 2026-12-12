@@ -203,6 +203,33 @@ final class GanttLayoutEngineTest extends TestCase
         $this->assertCount(6, $this->tickLabels($some, $theme));
     }
 
+    /**
+     * Hourly ticks over a week stand half a spacing unit apart: a grid line
+     * at each would hatch the plot, so only the labelled ones keep theirs,
+     * and the dates go on midnights though the chart starts at 08:00.
+     */
+    public function testTicksTooCloseForAGridLineEachKeepOnlyTheLinesOfTheirLabels(): void
+    {
+        $theme = Theme::default();
+        $source = "gantt\n    dateFormat YYYY-MM-DD HH:mm\n    tickInterval 1hour\n    section S\n    One :one, 2026-03-02 08:00, 70h\n    Two :after one, 94h\n";
+        $scene = $this->scene($source, $theme);
+        [$left, $right] = $this->axis($scene);
+        $grid = array_map(static fn (LineNode $line): float => $line->x1, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode && null !== $node->style->opacity)));
+        $labels = $this->tickLabels($source, $theme);
+        $first = (new \DateTimeImmutable('2026-03-02 08:00 UTC'))->getTimestamp();
+        $last = $first + 164 * 3_600;
+
+        $this->assertSame(array_map(static fn (TextNode $label): float => $label->x, $labels), $grid);
+        for ($index = 1; $index < \count($grid); ++$index) {
+            $this->assertGreaterThanOrEqual(2.0 * $theme->spacingUnit, $grid[$index] - $grid[$index - 1]);
+        }
+        $this->assertSame(['2026-03-03', '2026-03-04', '2026-03-05', '2026-03-06', '2026-03-07', '2026-03-08', '2026-03-09'], array_map(static fn (TextNode $label): string => $label->text, $labels));
+        foreach ($labels as $label) {
+            $tick = (int) round($first + ($label->x - $left) / ($right - $left) * ($last - $first));
+            $this->assertSame($label->text.' 00:00', gmdate('Y-m-d H:i', $tick));
+        }
+    }
+
     public function testAFormatCoarserThanTheTicksWritesEachLabelOnceAndKeepsEveryGridLine(): void
     {
         $source = "gantt\n    dateFormat YYYY-MM-DD\n    axisFormat %Y-%m\n    section S\n    Long :2024-01-20, 30d\n";

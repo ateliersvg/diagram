@@ -201,7 +201,7 @@ How it is drawn (`Layout\Gantt\GanttLayoutEngine`):
 
 - One row per task, in source order; each section is a tinted band named in a left column, with the axis below grid lines across the rows. No today line is drawn, so the same chart always gives the same SVG.
 - Durations: `ms`, `s`, `m` and `h` add exact time; `d` and `w` add whole days; `M` and `y` add whole months or years. Dates are in UTC.
-- Ticks fall where d3 puts about ten of them, weeks starting on Sunday. When labels would not clear each other only every second (third…) tick is labelled, the axis widening from 64 to at most 96 spacing units when fewer than five labels would be left. With an `axisFormat`, a tick whose label would repeat the one before keeps its grid line only. A task label sits inside its bar when it fits, to the right otherwise; a milestone's label is always to its right.
+- Ticks fall where d3 puts about ten of them, weeks starting on Sunday. When labels would not clear each other only every second (third…) tick is labelled, the axis widening from 64 to at most 96 spacing units when fewer than five labels would be left. Every tick keeps a grid line, unless the ticks stand under two spacing units apart: then only the labelled ones do, and the dates start on a midnight. With an `axisFormat`, a tick whose label would repeat the one before keeps its grid line only. A task label sits inside its bar when it fits, to the right otherwise; a milestone's label is always to its right.
 
 ## Themes
 
