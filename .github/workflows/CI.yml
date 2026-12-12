@@ -33,10 +33,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.3', '8.4', '8.5']
+        php: ['8.3', '8.4', '8.5', '8.6']
+        dependencies: ['high']
+        include:
+          - php: '8.3'
+            dependencies: 'low'
     uses: ateliersvg/.github/.github/workflows/tests.yml@main
     with:
       php-version: ${{ matrix.php }}
+      dependencies: ${{ matrix.dependencies }}
       # phpunit-args: '--colors=never'
 
   mermaid:
