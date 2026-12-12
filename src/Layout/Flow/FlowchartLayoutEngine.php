@@ -585,10 +585,15 @@ final class FlowchartLayoutEngine
                 $rx = $w / 2.0;
                 $ry = min($su, $h / 5.0);
 
-                return [new PathNode(\sprintf(
-                    'M %1$s %2$s A %3$s %4$s 0 0 1 %5$s %2$s A %3$s %4$s 0 0 1 %1$s %2$s V %6$s A %3$s %4$s 0 0 0 %5$s %6$s V %2$s',
-                    $n($x), $n($y + $ry), $n($rx), $n($ry), $n($x + $w), $n($y + $h - $ry),
-                ), $style)];
+                // The body, top of the lid included, in one filled outline;
+                // then the front rim of the lid over it.
+                return [
+                    new PathNode(\sprintf(
+                        'M %1$s %2$s V %6$s A %3$s %4$s 0 0 0 %5$s %6$s V %2$s A %3$s %4$s 0 0 0 %1$s %2$s Z',
+                        $n($x), $n($y + $ry), $n($rx), $n($ry), $n($x + $w), $n($y + $h - $ry),
+                    ), $style),
+                    new PathNode(\sprintf('M %1$s %2$s A %3$s %4$s 0 0 0 %5$s %2$s', $n($x), $n($y + $ry), $n($rx), $n($ry), $n($x + $w)), new ShapeStyle(null, $style->stroke, $style->strokeWidth, $style->lineStyle)),
+                ];
         }
     }
 }
