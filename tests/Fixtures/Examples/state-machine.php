@@ -11,7 +11,7 @@ use Atelier\Diagram\State\StateDiagramBuilder;
  * transitions, a self-loop (Review), a back edge (Rejected -> Draft) and
  * a rank holding two states (Approved, Rejected).
  *
- * Shared between examples/state.php and tests. The builder calls mirror
+ * A test fixture. The builder calls mirror
  * stateMachineMermaid() line by line, so both entry points produce the exact
  * same model.
  */

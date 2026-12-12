@@ -2,11 +2,8 @@
 
 declare(strict_types=1);
 
-use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Er\ErDiagramBuilder;
-
-require_once dirname(__DIR__).'/vendor/autoload.php';
 
 function buildErDiagram(): ErDiagram
 {
@@ -71,27 +68,4 @@ function erDiagramMermaid(): string
             ORDER ||--o{ PAYMENT : paid by
             ORDER ||--|o SHIPMENT : ships as
         MERMAID;
-}
-
-$scriptFilename = $_SERVER['SCRIPT_FILENAME'] ?? '';
-if (\is_string($scriptFilename) && __FILE__ === realpath($scriptFilename)) {
-    $outputDir = __DIR__.'/output';
-    if (!is_dir($outputDir) && !mkdir($outputDir, 0o755, true)) {
-        throw new RuntimeException(sprintf('Cannot create output directory: %s', $outputDir));
-    }
-
-    $targets = [
-        'er-builder.svg' => Diagram::of(buildErDiagram()),
-        'er-parsed.svg' => Diagram::fromMermaid(erDiagramMermaid()),
-    ];
-
-    foreach ($targets as $name => $diagram) {
-        $target = $outputDir.'/'.$name;
-        $diagram->saveSvg($target);
-        echo 'Wrote '.$target.\PHP_EOL;
-    }
-
-    $target = $outputDir.'/er.md';
-    file_put_contents($target, Diagram::of(buildErDiagram())->toMarkdown());
-    echo 'Wrote '.$target.\PHP_EOL;
 }

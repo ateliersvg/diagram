@@ -20,7 +20,7 @@ use Atelier\Layout\Text\FontWeight;
  * Builds the renderer smoke Scene: every node type, both style kinds,
  * all three line styles, all three text anchors, both font weights.
  *
- * Shared between examples/render-smoke.php and the renderer snapshot test.
+ * A fixture of the renderer snapshot test.
  */
 function buildSmokeScene(): Scene
 {

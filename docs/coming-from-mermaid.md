@@ -94,6 +94,8 @@ diagrams/flow.mmd: Ignored setting look [parser.ignored_statement] at line 3
   | ^^^^^^^^^^^^^^^
 ```
 
+[`examples/check-sources.php`](../examples/check-sources.php) is this loop as a script: `php examples/check-sources.php path/to/diagrams`.
+
 Then decide per source: rewrite what fails (the type pages list what to write instead), and keep `strict: false` if the dropped statements do not matter to you. For sources from outside, see [Untrusted input](guides/untrusted-input.md).
 
 ## Themes and directives

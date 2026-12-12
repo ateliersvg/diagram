@@ -10,7 +10,7 @@ use Atelier\Diagram\Venn\VennDiagramBuilder;
  * addressable regions labeled and the opt-in set legend, and a 3-set Venn
  * with title and all seven regions labeled (no legend).
  *
- * Shared between examples/venn.php and the layout snapshot test.
+ * A fixture of the layout snapshot test.
  */
 function buildVenn2(): VennDiagram
 {

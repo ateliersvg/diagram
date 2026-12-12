@@ -85,3 +85,4 @@ try {
 - [Embedding](guides/embedding.md): put the SVG in a page.
 - [Untrusted input](guides/untrusted-input.md): draw Mermaid that users write.
 - [API](reference/api.md): every public class.
+- [Examples](../examples/README.md): runnable scripts, such as one that draws every type's example.
