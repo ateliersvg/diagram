@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Tests\Parser;
 
 use Atelier\Diagram\ClassDiagram\ClassDiagram;
 use Atelier\Diagram\ClassDiagram\ClassDiagramBuilder;
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Parser\ClassDiagramParser;
 use Atelier\Diagram\Parser\Support\HeaderParser;
@@ -32,6 +33,18 @@ final class ClassDiagramParserTest extends TestCase
         $this->assertSame('+id int', $diagram->classes[0]->members[0]->text);
         $this->assertSame('Order', $diagram->classes[1]->id);
         $this->assertSame('places', $diagram->relations[0]->label?->text);
+    }
+
+    /**
+     * Mermaid reads `classDiagram-v2` as `classDiagram`; it is written back
+     * as `classDiagram`, lenient mode included.
+     */
+    public function testReadsTheV2Header(): void
+    {
+        $diagram = Diagram::fromMermaid("classDiagram-v2\n    class A\n    click A href \"https://example.com\"\n", strict: false);
+
+        $this->assertInstanceOf(ClassDiagram::class, $diagram->getModel());
+        $this->assertSame("classDiagram\n    class A\n", $diagram->toMermaid());
     }
 
     public function testParsesWithPreMatchedHeader(): void
@@ -108,7 +121,7 @@ final class ClassDiagramParserTest extends TestCase
             (new ClassDiagramParser())->parse("stateDiagram-v2\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Expected "classDiagram" header at line 1: "stateDiagram-v2"', $exception->getMessage());
+            $this->assertSame('Expected "classDiagram" or "classDiagram-v2" header at line 1: "stateDiagram-v2"', $exception->getMessage());
             $this->assertSame('parser.expected_header', $exception->getDiagnostic()->code);
             $this->assertSame('stateDiagram-v2', $exception->getDiagnostic()->source?->content);
             $this->assertSame(1, $exception->getDiagnostic()->span->startLine);

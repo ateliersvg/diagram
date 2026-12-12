@@ -35,6 +35,7 @@ final readonly class Preamble
         'flowchart' => '/^(?:click\s|direction\s+(?:TB|TD|BT|LR|RL)$)/',
         'graph' => '/^(?:click\s|direction\s+(?:TB|TD|BT|LR|RL)$)/',
         'classDiagram' => '/^(?:click\s|link\s|callback\s)/',
+        'classDiagram-v2' => '/^(?:click\s|link\s|callback\s)/',
         'sequenceDiagram' => '/^(?:links?\s|properties\s)/',
         'gantt' => '/^(?:(?i:click)\s|(?i:todayMarker)\s(?!off$)|(?i:topAxis)$)/',
         'C4Context' => '/^Update[A-Za-z]+\(.*\)$/',
@@ -74,6 +75,7 @@ final readonly class Preamble
         'stateDiagram' => '/^(?:classDef|class|style)\s/',
         'stateDiagram-v2' => '/^(?:classDef|class|style)\s/',
         'classDiagram' => '/^(?:classDef|cssClass|style)\s/',
+        'classDiagram-v2' => '/^(?:classDef|cssClass|style)\s/',
         'erDiagram' => '/^(?:classDef|class|style)\s/',
         'block' => '/^(?:classDef|class|style)\s/',
         'block-beta' => '/^(?:classDef|class|style)\s/',
@@ -83,7 +85,7 @@ final readonly class Preamble
      * Grammars whose `:::name` a lenient parse strips from a statement the
      * parser rejects, and reads the rest.
      */
-    private const array INLINE_CLASS_GRAMMARS = ['stateDiagram', 'stateDiagram-v2', 'classDiagram', 'erDiagram'];
+    private const array INLINE_CLASS_GRAMMARS = ['stateDiagram', 'stateDiagram-v2', 'classDiagram', 'classDiagram-v2', 'erDiagram'];
 
     /**
      * @param list<ParserDiagnostic>                        $warnings

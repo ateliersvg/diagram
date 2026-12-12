@@ -28,7 +28,7 @@ The parser tests run every example of Mermaid's syntax pages (Mermaid 12.4.1, 37
 | [Flowchart](../diagrams/flowchart.md#mermaid-syntax) | `flowchart`, `graph` | 44 | 4 | 68 | `@{ shape: … }` (50 of the rejected examples), Markdown strings, slanted, asymmetric and double-circle shapes, circle-ended, two-headed and invisible links, edge ids |
 | [State](../diagrams/state-diagram.md#mermaid-syntax) | `stateDiagram-v2`, `stateDiagram` | 16 | 3 | 3 | concurrency regions (`--`), a state id alone on a line, a `%%` comment after a statement |
 | [Sequence](../diagrams/sequence-diagram.md#mermaid-syntax) | `sequenceDiagram` | 22 | 2 | 14 | participant types (`@{ "type": … }`), `create` / `destroy`, `box`, central connections |
-| [Class](../diagrams/class-diagram.md#mermaid-syntax) | `classDiagram` | 20 | 3 | 15 | namespaces, notes, generics, class labels, lollipop interfaces, `direction` |
+| [Class](../diagrams/class-diagram.md#mermaid-syntax) | `classDiagram`, `classDiagram-v2` | 20 | 3 | 15 | namespaces, notes, generics, class labels, lollipop interfaces, `direction` |
 | [ER](../diagrams/er-diagram.md#mermaid-syntax) | `erDiagram` | 10 | 0 | 15 | word cardinalities (`one to many`), entity aliases, quoted entity names, a relationship without spaces, `direction`, subgraphs |
 | [Requirement](../diagrams/requirement-diagram.md#mermaid-syntax) | `requirementDiagram` | 1 | 0 | 8 | requirement subtypes (`functionalRequirement`…), quoted names, styles, `direction` |
 | [C4](../diagrams/c4-diagram.md#mermaid-syntax) | `C4Context`, `C4Container`, `C4Component` | 0 | 0 | 6 | `Enterprise_Boundary`, `ContainerDb_Ext` and the other macros not read, `Rel_Back` and the other directed relations, `C4Dynamic`, `C4Deployment` |
@@ -62,7 +62,7 @@ The first significant line names the grammar: the line after the frontmatter, bl
 | `flowchart`, `graph` | [flowchart](../diagrams/flowchart.md) |
 | `stateDiagram-v2`, `stateDiagram` | [state](../diagrams/state-diagram.md) |
 | `sequenceDiagram` | [sequence](../diagrams/sequence-diagram.md) |
-| `classDiagram` | [class](../diagrams/class-diagram.md) |
+| `classDiagram`, `classDiagram-v2` | [class](../diagrams/class-diagram.md) |
 | `erDiagram` | [ER](../diagrams/er-diagram.md) |
 | `requirementDiagram` | [requirement](../diagrams/requirement-diagram.md) |
 | `C4Context`, `C4Container`, `C4Component` | [C4](../diagrams/c4-diagram.md) |
