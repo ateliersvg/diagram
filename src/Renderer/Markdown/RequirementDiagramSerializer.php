@@ -79,7 +79,9 @@ final class RequirementDiagramSerializer
     private function value(string $value, string $what): string
     {
         MermaidSerializable::text($value, 'requirement diagram', $what, '/[\r\n]/', 'contains a line break');
-        $keyword = 1 === preg_match('/^(?:'.self::KEYWORDS.')\b|^title\s|^acc(?:Title|Descr)|direction\s+(?:TB|BT|RL|LR)/i', $value);
+        // Mermaid's lexer reads a line holding "direction LR" (or TB, BT, RL) as a direction, quoted or not.
+        MermaidSerializable::text($value, 'requirement diagram', $what, '/direction\s+(?:TB|BT|RL|LR)/i', 'holds "direction" and a direction, such as "direction LR", which Mermaid reads as a direction statement, quoted or not');
+        $keyword = 1 === preg_match('/^(?:'.self::KEYWORDS.')\b|^title\s|^acc(?:Title|Descr)/i', $value);
         if (!str_contains($value, '"')) {
             return !$keyword && 1 === preg_match('/^[A-Za-z0-9_. ]+$/', $value) ? $value : '"'.$value.'"';
         }

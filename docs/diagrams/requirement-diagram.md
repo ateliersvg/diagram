@@ -255,7 +255,7 @@ requirementDiagram
 - A relationship written the other way round, `checkout <- satisfies - cart`, is written `cart - satisfies -> checkout`.
 - Two blocks of one node become one. A `;` at the end of a statement is dropped.
 - A title is written as frontmatter.
-- `toMermaid()` rejects a field value that holds a line break, or a double quote where Mermaid cannot read it bare.
+- `toMermaid()` rejects a field value that holds a line break, a double quote where Mermaid cannot read it bare, or `direction` followed by `TB`, `BT`, `RL` or `LR` (in any case), which Mermaid reads as a direction statement, quoted or not.
 
 ## Errors
 

@@ -113,5 +113,5 @@ Every SVG changes. The layouts of flowchart, state, class, ER, requirement and C
 - `toMermaid()` throws `Exception\InvalidArgumentException` for a model Mermaid would misread, where 0.8.0 wrote it:
   - a mindmap label that reads as a shaped node, such as `f(x)`: `Cannot render mindmap to Mermaid: node label reads as a shaped node; give the node that shape.`
   - a block id that is a Mermaid keyword: `Cannot render block diagram to Mermaid: block id "end" is a Mermaid keyword.`
-  - a requirement field holding a double quote where Mermaid cannot read it bare (a line break already threw in 0.8.0).
+  - a requirement field holding a double quote where Mermaid cannot read it bare, or `direction LR` (or TB, BT, RL, in any case), which Mermaid reads as a direction (a line break already threw in 0.8.0).
 - The builders reject what Mermaid would not read, where 0.8.0 accepted it: `GitGraphBuilder` a branch name with a line break or with both a double and a single quote, an empty commit id, and a merge of two branches with the same head; `RequirementDiagramBuilder::field()` a field, risk or verify method Mermaid does not read. `StateDiagramBuilder::style()` replaces a state's style instead of merging into it, and `transition('[*]', …)` means the start or the end, as in the parser.

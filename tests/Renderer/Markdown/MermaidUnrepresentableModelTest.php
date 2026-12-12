@@ -178,6 +178,13 @@ final class MermaidUnrepresentableModelTest extends TestCase
             'field name "bad-name" is not a supported identifier',
         ];
 
+        yield 'requirement value reads as a direction' => [
+            static fn (): string => (new RequirementDiagramSerializer())->serialize(new RequirementDiagram([
+                new RequirementNode('checkout', RequirementNodeKind::Requirement, ['text' => 'Sort the direction LR first']),
+            ])),
+            'holds "direction" and a direction, such as "direction LR", which Mermaid reads as a direction statement, quoted or not',
+        ];
+
         yield 'kanban label contains bracket' => [
             static fn (): string => (new KanbanDiagramSerializer())->serialize(new KanbanDiagram([
                 new KanbanColumn('todo', 'Todo]', []),

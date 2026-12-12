@@ -194,6 +194,22 @@ final class RequirementDiagramParserTest extends TestCase
         $this->assertSame("requirementDiagram\n    requirement r {\n        id: 1\n        text: say \"hi\" now\n        verifyMethod: Test\n    }\n    element e {\n        type: \"test suite\"\n        docref: \"Low cost\"\n    }\n    e - satisfies -> r\n", (new RequirementDiagramSerializer())->serialize($diagram));
     }
 
+    /**
+     * Mermaid's lexer reads a line holding "direction LR", in any case, as
+     * a direction, quoted or not: such a value cannot be written; one where
+     * "directions" goes on is written as it is.
+     */
+    public function testAValueThatReadsAsADirectionIsNotWritten(): void
+    {
+        $other = (new RequirementDiagramBuilder())->requirement('r', ['text' => 'say directions LR'])->build();
+        $this->assertStringContainsString("        text: say directions LR\n", (new RequirementDiagramSerializer())->serialize($other));
+
+        $diagram = (new RequirementDiagramBuilder())->requirement('r', ['text' => 'go Direction  rl now'])->build();
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('field "text" of node "r" holds "direction" and a direction');
+        (new RequirementDiagramSerializer())->serialize($diagram);
+    }
+
     public function testAValueWithAQuoteMermaidCannotReadIsNotWritten(): void
     {
         $diagram = (new RequirementDiagramBuilder())->requirement('r', ['text' => 'x-"y"'])->build();
