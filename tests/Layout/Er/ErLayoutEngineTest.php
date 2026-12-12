@@ -12,6 +12,7 @@ use Atelier\Diagram\Er\ErEntity;
 use Atelier\Diagram\Er\ErRelationship;
 use Atelier\Diagram\Layout\Er\ErLayoutEngine;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
+use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\TextNode;
@@ -19,6 +20,7 @@ use Atelier\Diagram\Tests\Layout\Support\SceneGeometry;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Geometry\Rect;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(ErLayoutEngine::class)]
@@ -49,7 +51,9 @@ final class ErLayoutEngineTest extends TestCase
         $scene = (new ErLayoutEngine())->layout($diagram, $theme);
 
         $boxes = array_map(static fn (string $entity): Rect => self::boxOf($scene, $entity), ['EMPLOYEE', 'DEPARTMENT', 'PROJECT', 'MILESTONE', 'DELIVERABLE', 'CONTRACT']);
-        $edges = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && $theme->edgeColor === $node->style->stroke && null === $node->style->fill));
+        // Markers are strokes of several pieces; an edge is one.
+        $paths = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && $theme->edgeColor === $node->style->stroke && null === $node->style->fill));
+        $edges = array_values(array_filter($paths, static fn (PathNode $path): bool => 1 === substr_count($path->data, 'M ')));
         $this->assertCount(7, $edges);
         self::assertPathsClearOf($edges, $boxes);
         self::assertNoSharedStretch($edges);
@@ -60,6 +64,80 @@ final class ErLayoutEngineTest extends TestCase
         $loop = self::pathPoints($edges[0]);
         $this->assertEqualsWithDelta($boxes[0]->x + $boxes[0]->width, $loop[0][0], 0.01);
         $this->assertEqualsWithDelta($boxes[0]->x + $boxes[0]->width, $loop[3][0], 0.01);
+    }
+
+    /**
+     * @return iterable<string, array{string, list<float>, ?float, bool}>
+     */
+    public static function markers(): iterable
+    {
+        // Mermaid's markers in px out from the entity: bars, the circle's
+        // centre, and whether a crow's foot spreads at the border.
+        yield 'exactly one' => ['||', [9.0, 15.0], null, false];
+        yield 'zero or one' => ['|o', [9.0], 21.0, false];
+        yield 'one or more' => ['|{', [24.0], null, true];
+        yield 'zero or more' => ['o{', [], 30.0, true];
+    }
+
+    /**
+     * @param list<float> $bars
+     */
+    #[DataProvider('markers')]
+    public function testACardinalityIsDrawnAsMermaidsCrowsFootMarker(string $token, array $bars, ?float $circle, bool $foot): void
+    {
+        $theme = Theme::default();
+        $px = $theme->spacingUnit / 8.0;
+        $scene = (new ErLayoutEngine())->layout((new ErDiagramBuilder())->relationship('A', '||', 'B', $token)->build(), $theme);
+        $b = self::boxOf($scene, 'B');
+        $paths = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && $theme->edgeColor === $node->style->stroke && null === $node->style->fill));
+        $edge = self::pathPoints($paths[0]);
+        [$x, $border] = $edge[\count($edge) - 1];
+        $this->assertEqualsWithDelta($b->y, $border, 0.01);
+
+        // The marker at B's end, above its top border.
+        $marker = self::pathPoints($paths[2]);
+        $across = [];
+        foreach ($marker as [$mx, $my]) {
+            $across[(string) round(($border - $my) / $px, 2)][] = round(($mx - $x) / $px, 2);
+        }
+        foreach ($bars as $at) {
+            $this->assertSame([-9.0, 9.0], $across[(string) $at] ?? null, "a bar {$at} px out");
+        }
+        if ($foot) {
+            // Three prongs spread at the border and meet 18 px out.
+            $prongs = array_map(static fn (float $value): float => $value + 0.0, array_values(array_unique($across['0'], \SORT_REGULAR)));
+            sort($prongs);
+            $this->assertEquals([-9.0, 0.0, 9.0], $prongs);
+            $this->assertContains(0.0, $across['18']);
+        }
+        $circles = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof CircleNode));
+        if (null === $circle) {
+            $this->assertSame([], $circles);
+        } else {
+            $this->assertCount(1, $circles);
+            $this->assertEqualsWithDelta($border - $circle * $px, $circles[0]->cy, 0.01);
+            $this->assertEqualsWithDelta(6.0 * $px, $circles[0]->r, 0.01);
+            $this->assertSame($theme->backgroundColor, $circles[0]->style->fill);
+        }
+    }
+
+    public function testAnEntityHasAHeaderThenRowsThatAlternateAsInMermaid(): void
+    {
+        $theme = Theme::default();
+        $scene = (new ErLayoutEngine())->layout((new ErDiagramBuilder())->attribute('A', 'int', 'one')->attribute('A', 'int', 'two')->attribute('A', 'int', 'three')->build(), $theme);
+
+        $rects = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode));
+        [$body, $header, $even, $outline] = $rects;
+        $this->assertSame($theme->backgroundColor, $body->style->fill);
+        $this->assertSame($theme->accentColors[0], $header->style->fill);
+        // Only the second row is shaded, between the first and the third.
+        $this->assertSame($theme->nodeFillColor, $even->style->fill);
+        $this->assertCount(4, $rects);
+        $this->assertNull($outline->style->fill);
+        $two = self::textFrame($scene, 'two');
+        $this->assertGreaterThan($even->y, $two->y + $two->height / 2.0);
+        $this->assertLessThan($even->y + $even->height, $two->y + $two->height / 2.0);
+        $this->assertGreaterThanOrEqual($even->y + $even->height, self::textFrame($scene, 'three')->y);
     }
 
     public function testEntityTitleTextOnAccentHeaderFollowsTheme(): void
@@ -92,7 +170,7 @@ final class ErLayoutEngineTest extends TestCase
         $this->assertStringContainsString('email', $svg);
         $this->assertStringContainsString('ORDER', $svg);
         $this->assertStringContainsString('places', $svg);
-        $this->assertStringContainsString('o{', $svg);
+        $this->assertStringNotContainsString('o{', $svg);
     }
 
     public function testRendersVerticalRelationshipConnections(): void

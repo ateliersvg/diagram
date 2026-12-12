@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Layout\Er;
 
+use Atelier\Diagram\Er\ErCardinality;
 use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Er\ErRelationship;
 use Atelier\Diagram\Layout\Graph\Graph;
@@ -15,18 +16,21 @@ use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
+use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\Style\ShapeStyle;
+use Atelier\Diagram\Scene\Style\StrokeLineJoin;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Connection\ConnectionLabelPlacement;
 use Atelier\Layout\Connection\OrthogonalConnection;
+use Atelier\Layout\Geometry\Point;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\Size;
 use Atelier\Layout\Text\FontWeight;
@@ -94,7 +98,7 @@ final class ErLayoutEngine
         }
         $titleHeight = $this->titles->blockHeight($diagram->title, $theme);
         $placed = $this->graphs->arrange(
-            new Graph(array_map(static fn (array $size): Size => new Size($size['w'], $size['h']), $sizes), $edges, labels: $labelRoom, nodeGap: ($hasRelationshipLabels ? 6.0 : 5.0) * $su, rankGap: 8.0 * $su, portPitch: 3.5),
+            new Graph(array_map(static fn (array $size): Size => new Size($size['w'], $size['h']), $sizes), $edges, labels: $labelRoom, nodeGap: ($hasRelationshipLabels ? 6.0 : 5.0) * $su, rankGap: 10.0 * $su, portPitch: 4.5, stub: 40.0 * $su / 8.0),
             $su,
             $margin,
             $margin + $titleHeight,
@@ -109,27 +113,29 @@ final class ErLayoutEngine
         /** @var list<NodeInterface> $nodes */
         $nodes = [];
         $labelSpace = LabelSpace::of($frames, 8.0 * $su)->within(new Rect(0.0, 0.0, $placed->width, $placed->height));
+        // Labels keep off the lines and the markers at their ends.
+        $reach = 36.0 * $su / 8.0;
         foreach ($connections as $position => $connection) {
             $labelSpace->addPath($connection->points, $position);
+            foreach ([[$connection->startPoint(), $connection->points[1]], [$connection->endPoint(), $connection->points[\count($connection->points) - 2]]] as [$end, $next]) {
+                $length = max(1e-9, hypot($next->x - $end->x, $next->y - $end->y));
+                $far = new Point($end->x + $reach * ($next->x - $end->x) / $length, $end->y + $reach * ($next->y - $end->y) / $length);
+                $labelSpace->add(new Rect(min($end->x, $far->x) - 1.25 * $su, min($end->y, $far->y) - 1.25 * $su, abs($far->x - $end->x) + 2.5 * $su, abs($far->y - $end->y) + 2.5 * $su));
+            }
         }
         /** @var list<NodeInterface> $relationshipLabelNodes */
         $relationshipLabelNodes = [];
-        $relationshipIndex = 0;
 
         foreach ($diagram->relationships as $position => $relationship) {
-            $connection = $connections[$position];
-            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $connection, $labelSpace, $theme, false)];
-            $labels = $this->relationshipNodes($relationship, $connection, $labelSpace, $theme, true, $relationshipIndex);
-            $relationshipLabelNodes = [...$relationshipLabelNodes, ...$labels];
-            foreach ($labels as $labelNode) {
-                if ($labelNode instanceof RectNode) {
-                    $labelSpace->add(new Rect($labelNode->x, $labelNode->y, $labelNode->width, $labelNode->height));
-                }
+            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $connections[$position], $theme)];
+            if (null !== $relationship->label) {
+                $label = $this->connectionLabels->place($relationship->label->text, $connections[$position], $labelSpace, $theme, $labelStyle, $relationship->from === $relationship->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered, $position);
+                $labelSpace->add($label['frame']);
+                $relationshipLabelNodes = [...$relationshipLabelNodes, ...$label['nodes']];
             }
-            ++$relationshipIndex;
         }
 
-        $boxStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth);
+        $boxStyle = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
         $headerStyle = ShapeStyle::filled($theme->accentColors[0]);
         $separatorStyle = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
         $titleStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($theme->accentColors[0]));
@@ -138,16 +144,25 @@ final class ErLayoutEngine
 
         foreach ($diagram->entities as $entity) {
             $frame = $frames[$entity->id];
-            // The theme, then the entity's classes and style on top. A fill
-            // fills the header too, which then takes the text colour.
+            // The theme, then the entity's classes and style on top. As in
+            // Mermaid, under the header the rows alternate, odd ones on the
+            // background and even ones on the node fill; a style fill fills
+            // the whole box, and its text takes the fill's ink.
             $styled = $diagram->styles->forElement($entity->id);
             $fill = $styled?->fill();
             $ownTitle = ElementStyle::text($styled, $titleStyle, $theme);
             $ownAttribute = ElementStyle::text($styled, $attributeStyle, $theme);
             $ownType = ElementStyle::text($styled, $typeStyle, $theme);
             $ownKeys = ElementStyle::text($styled, new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor), $theme);
-            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, ElementStyle::shape($styled, $boxStyle), 5.0);
+            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, ShapeStyle::filled($fill ?? $theme->backgroundColor), 5.0);
             $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $headerHeight, null === $fill ? $headerStyle : ShapeStyle::filled($fill), 5.0);
+            foreach ($entity->attributes as $index => $attribute) {
+                if (null === $fill && 1 === $index % 2) {
+                    $nodes[] = new RectNode($frame->x, $frame->y + $headerHeight + $index * $rowHeight, $frame->width, $rowHeight, ShapeStyle::filled($theme->nodeFillColor));
+                }
+            }
+            $outline = ElementStyle::shape($styled, $boxStyle);
+            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, new ShapeStyle(null, $outline->stroke, $outline->strokeWidth, $outline->lineStyle), 5.0);
             $nodes[] = new LineNode($frame->x, $frame->y + $headerHeight, $frame->right(), $frame->y + $headerHeight, ElementStyle::shape($styled, $separatorStyle));
 
             $titleMetrics = $this->measurer->measureLine($entity->id, $theme->fontSize, $ownTitle->fontWeight);
@@ -175,92 +190,56 @@ final class ErLayoutEngine
     }
 
     /**
+     * The line, then the crow's-foot marker of each end, as Mermaid draws
+     * them.
+     *
      * @return list<NodeInterface>
      */
-    private function relationshipNodes(ErRelationship $relationship, OrthogonalConnection $connection, LabelSpace $labelSpace, Theme $theme, bool $labelsOnly, int $relationshipIndex = 0): array
+    private function relationshipNodes(ErRelationship $relationship, OrthogonalConnection $connection, Theme $theme): array
     {
-        $start = $connection->startPoint();
-        $end = $connection->endPoint();
-        $style = $relationship->identifying
-            ? ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth)
-            : new ShapeStyle(stroke: $theme->edgeColor, strokeWidth: $theme->strokeWidth, lineStyle: LineStyle::Dashed);
-        $nodes = [];
+        $style = new ShapeStyle(
+            stroke: $theme->edgeColor,
+            strokeWidth: $theme->strokeWidth,
+            lineStyle: $relationship->identifying ? LineStyle::Solid : LineStyle::Dashed,
+            strokeLineJoin: StrokeLineJoin::Round,
+        );
+        $first = $connection->firstSegment();
+        $last = $connection->lastSegment();
 
-        if ($labelsOnly) {
-            $cardinalityStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->edgeColor);
-            $fromCardinality = $this->cardinalityPosition($connection, true, $theme);
-            $toCardinality = $this->cardinalityPosition($connection, false, $theme);
-            $nodes = [
-                ...$nodes,
-                ...$this->cardinalityNodes($relationship->fromCardinality->left(), $fromCardinality['x'], $fromCardinality['baseline'], $theme, $cardinalityStyle),
-                ...$this->cardinalityNodes($relationship->toCardinality->right(), $toCardinality['x'], $toCardinality['baseline'], $theme, $cardinalityStyle),
-            ];
+        return [
+            new PathNode(PathData::connection($connection), $style),
+            ...self::marker($relationship->fromCardinality, $connection->startPoint(), $first->end->x - $first->start->x, $first->end->y - $first->start->y, $theme),
+            ...self::marker($relationship->toCardinality, $connection->endPoint(), $last->start->x - $last->end->x, $last->start->y - $last->end->y, $theme),
+        ];
+    }
 
-            if (null !== $relationship->label) {
-                $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
-                $nodes = [
-                    ...$nodes,
-                    ...$this->connectionLabels->place($relationship->label->text, $connection, $labelSpace, $theme, $labelStyle, $relationship->from === $relationship->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered, $relationshipIndex)['nodes'],
-                ];
-            }
-
-            return $nodes;
-        }
-
-        if ($connection->isStraight()) {
-            $nodes[] = new LineNode($start->x, $start->y, $end->x, $end->y, $style);
-        } else {
-            $nodes[] = new PathNode(PathData::connection($connection), $style);
+    /**
+     * A cardinality at the end of a line, measured from the entity border
+     * along the line, Mermaid's 18 px marker scaled to the spacing unit:
+     * a bar for one, a circle for zero, a crow's foot for many, with the
+     * least and most of the range in that order out from the entity.
+     *
+     * @return list<NodeInterface>
+     */
+    private static function marker(ErCardinality $cardinality, Point $end, float $dx, float $dy, Theme $theme): array
+    {
+        $px = $theme->spacingUnit / 8.0;
+        $length = max(1e-9, hypot($dx, $dy));
+        [$ux, $uy] = [$dx / $length, $dy / $length];
+        $at = static fn (float $along, float $across): string => PathData::number($end->x + $along * $px * $ux - $across * $px * $uy).' '.PathData::number($end->y + $along * $px * $uy + $across * $px * $ux);
+        $bar = static fn (float $along): string => 'M '.$at($along, -9.0).' L '.$at($along, 9.0);
+        $foot = 'M '.$at(0.0, -9.0).' L '.$at(18.0, 0.0).' L '.$at(0.0, 9.0).' M '.$at(0.0, 0.0).' L '.$at(18.0, 0.0);
+        [$strokes, $circle] = match ($cardinality) {
+            ErCardinality::ExactlyOne => [$bar(9.0).' '.$bar(15.0), null],
+            ErCardinality::ZeroOrOne => [$bar(9.0), 21.0],
+            ErCardinality::OneOrMore => [$foot.' '.$bar(24.0), null],
+            ErCardinality::ZeroOrMore => [$foot, 30.0],
+        };
+        $nodes = [new PathNode($strokes, new ShapeStyle(stroke: $theme->edgeColor, strokeWidth: $theme->strokeWidth, strokeLineJoin: StrokeLineJoin::Round))];
+        if (null !== $circle) {
+            $nodes[] = new CircleNode($end->x + $circle * $px * $ux, $end->y + $circle * $px * $uy, 6.0 * $px, new ShapeStyle($theme->backgroundColor, $theme->edgeColor, $theme->strokeWidth));
         }
 
         return $nodes;
-    }
-
-    /**
-     * @return list<NodeInterface>
-     */
-    private function cardinalityNodes(string $text, float $x, float $baseline, Theme $theme, TextStyle $style): array
-    {
-        $su = $theme->spacingUnit;
-        $metrics = $this->measurer->measureLine($text, $style->fontSize, $style->fontWeight);
-
-        return [
-            new RectNode(
-                $x - $metrics->width / 2.0 - 0.45 * $su,
-                $baseline - $metrics->ascent - 0.2 * $su,
-                $metrics->width + 0.9 * $su,
-                $metrics->height + 0.4 * $su,
-                new ShapeStyle(fill: $theme->backgroundColor, opacity: 0.96),
-                0.3 * $su,
-            ),
-            new TextNode($x, $baseline, $text, $style),
-        ];
-    }
-
-    /**
-     * @return array{x: float, baseline: float}
-     */
-    private function cardinalityPosition(OrthogonalConnection $connection, bool $start, Theme $theme): array
-    {
-        $point = $start ? $connection->startPoint() : $connection->endPoint();
-        $next = $start ? $connection->points[1] : $connection->points[\count($connection->points) - 2];
-        $dx = $start ? $next->x - $point->x : $point->x - $next->x;
-        $dy = $start ? $next->y - $point->y : $point->y - $next->y;
-
-        if (abs($dy) > abs($dx)) {
-            $direction = $dy >= 0.0 ? 1.0 : -1.0;
-
-            return [
-                'x' => $point->x + 1.7 * $theme->spacingUnit,
-                'baseline' => $point->y + ($start ? $direction * 1.8 : -$direction * 0.8) * $theme->spacingUnit,
-            ];
-        }
-
-        $direction = $dx >= 0.0 ? 1.0 : -1.0;
-
-        return [
-            'x' => $point->x + ($start ? $direction * 2.4 : -$direction * 2.4) * $theme->spacingUnit,
-            'baseline' => $point->y - 0.65 * $theme->spacingUnit,
-        ];
     }
 }

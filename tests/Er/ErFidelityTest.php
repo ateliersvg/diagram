@@ -152,7 +152,7 @@ final class ErFidelityTest extends TestCase
         $texts = array_map(static fn (TextNode $node): string => $node->text, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode)));
         $this->assertContains('Shop', $texts);
         $this->assertContains('PK,FK', $texts);
-        $this->assertContains('o{', $texts);
+        $this->assertNotContains('o{', $texts, 'Cardinalities are drawn as crow\'s feet.');
 
         $dashed = array_filter($scene->nodes, static fn ($node): bool => ($node instanceof LineNode || $node instanceof PathNode) && LineStyle::Dashed === $node->style->lineStyle);
         $this->assertCount(1, $dashed);

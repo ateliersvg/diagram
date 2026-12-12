@@ -169,10 +169,13 @@ final class ErStyleTest extends TestCase
         $theme = Theme::default();
 
         $rects = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode));
-        [$plain, $plainHeader, $styled, $styledHeader] = $rects;
+        // Body, header, then the outline over them.
+        [$plainBody, $plainHeader, $plain, $styledBody, $styledHeader, $styled] = $rects;
         $this->assertSame([$theme->nodeStrokeColor, LineStyle::Solid], [$plain->style->stroke, $plain->style->lineStyle]);
+        $this->assertSame($theme->backgroundColor, $plainBody->style->fill);
         $this->assertNotSame('#fde68a', $plainHeader->style->fill);
-        $this->assertSame(['#fde68a', '#b45309', 3.0, LineStyle::Dashed], [$styled->style->fill, $styled->style->stroke, $styled->style->strokeWidth, $styled->style->lineStyle]);
+        $this->assertSame('#fde68a', $styledBody->style->fill);
+        $this->assertSame([null, '#b45309', 3.0, LineStyle::Dashed], [$styled->style->fill, $styled->style->stroke, $styled->style->strokeWidth, $styled->style->lineStyle]);
         $this->assertSame('#fde68a', $styledHeader->style->fill);
         $this->assertGreaterThan($plain->width, $styled->width, 'A bold title gets the room it needs.');
         $separators = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode && '#b45309' === $node->style->stroke));

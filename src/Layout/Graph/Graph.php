@@ -24,6 +24,7 @@ final readonly class Graph
      * @param float                             $nodeGap   room between two nodes of a rank
      * @param float                             $rankGap   room between two ranks, at least
      * @param float                             $portPitch largest spacing between two ports on one side, in spacing units: wide markers want more
+     * @param float                             $stub      how far an edge runs straight out of a rank before it bends: long end markers want it
      */
     public function __construct(
         public array $sizes,
@@ -36,6 +37,7 @@ final readonly class Graph
         public float $nodeGap = 24.0,
         public float $rankGap = 56.0,
         public float $portPitch = GraphRouter::PORT_PITCH,
+        public float $stub = 0.0,
     ) {
     }
 }

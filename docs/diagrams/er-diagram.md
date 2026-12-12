@@ -128,13 +128,13 @@ Diagram::of($diagram)->saveSvg('schema.svg');
 - **Relationship labels**: a label widens the routing corridor so the text over its background halo does not collide with the connectors.
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Er\ErLayoutEngine` ranks entities from the first entity of each relationship to the second, as Mermaid does, and places and routes them with `Layout\Graph\GraphLayout`, around every box; a self-relationship loops round the far side of its entity. Cardinality tokens render as short bold text near each endpoint over a light background, in place of crow-foot glyphs. Key markers follow the attribute name in a smaller, muted face; comments stay in the model and the Mermaid output.
+`Layout\Er\ErLayoutEngine` ranks entities from the first entity of each relationship to the second, as Mermaid does, and places and routes them with `Layout\Graph\GraphLayout`, around every box; a self-relationship loops round the far side of its entity. Each end carries Mermaid's crow's-foot marker: a bar for one, a circle for zero, a three-pronged foot for many. Key markers follow the attribute name in a smaller, muted face; comments stay in the model and the Mermaid output.
 
 ## Themes
 
-ER diagrams use `nodeFillColor` and `nodeStrokeColor` for entity boxes, `edgeColor` for connectors and cardinalities, `textColor` for attribute names, and `mutedTextColor` for attribute types. Entity headers use `accentColors[0]`, with the title in `inkOn()` of it.
+ER diagrams use `nodeStrokeColor` for entity outlines, `backgroundColor` and `nodeFillColor` for attribute rows, which alternate as in Mermaid, `edgeColor` for connectors and cardinality markers, `textColor` for attribute names, and `mutedTextColor` for attribute types. Entity headers use `accentColors[0]`, with the title in `inkOn()` of it.
 
-An entity can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. A fill fills the header too, whose title then takes `textColor`. See [Mermaid support](../mermaid.md#er-diagram-subset).
+An entity can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. A fill fills the whole entity, header and rows, whose text then takes `inkOn()` of it. See [Mermaid support](../mermaid.md#er-diagram-subset).
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`), and a `Scene\BackgroundPattern` (as in `blueprint()`) sits behind the entities. See [Theming](../theming.md).
 

@@ -104,7 +104,7 @@ final class ThemeColorsInLayoutsTest extends TestCase
         $this->assertStringContainsString('fill="'.$theme->inkOn(self::EDGE).'">1</text>', $sequence);
 
         $er = Diagram::fromMermaid("erDiagram\n    CUSTOMER ||--o{ ORDER : places\n")->toSvg($theme);
-        $this->assertStringContainsString('fill="'.self::EDGE.'">||</text>', $er);
+        $this->assertMatchesRegularExpression('/<circle[^>]+stroke="'.self::EDGE.'"/', $er);
 
         $state = Diagram::fromMermaid("stateDiagram-v2\n    [*] --> Idle\n")->toSvg($theme);
         $this->assertMatchesRegularExpression('/<circle[^>]+fill="'.self::EDGE.'"/', $state);

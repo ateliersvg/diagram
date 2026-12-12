@@ -67,15 +67,16 @@ final readonly class GraphRouter
      * @param array<int, array{0: float, 1: float}>                                   $labels    room each label takes along the flow and across it, by edge
      * @param list<array{0: float, 1: float, 2: int, 3: int, 4: array<string, true>}> $clusters  where each cluster spans across the flow, its first and last rank, its nodes
      * @param float                                                                   $pitch     largest spacing between two ports on one side, in spacing units
+     * @param float                                                                   $stub      how far an edge runs straight out of a rank before it bends
      *
      * @return array{connections: list<OrthogonalConnection>, gaps: array<int, float>} one connection per edge;
      *                                                                                 the room the bends need in each gap
      */
-    public function route(array $edges, array $frames, array $rankOf, array $rankSpans, Direction $direction, float $su, array $labels = [], array $clusters = [], float $pitch = self::PORT_PITCH): array
+    public function route(array $edges, array $frames, array $rankOf, array $rankSpans, Direction $direction, float $su, array $labels = [], array $clusters = [], float $pitch = self::PORT_PITCH, float $stub = 0.0): array
     {
         $horizontal = $direction->isHorizontal();
         $rects = $horizontal ? array_map(self::transposed(...), $frames) : $frames;
-        $trails = self::trails($edges, $labels, $su);
+        $trails = self::trails($edges, $labels, $su, $pitch);
 
         // Each rank's nodes in order across the flow.
         $order = [];
@@ -144,13 +145,13 @@ final readonly class GraphRouter
         }
 
         $ports = $this->ports($edges, $routes, $rects, $su, $pitch);
-        [$levels, $slots, $gaps] = self::levels($edges, $routes, $ports, $rankOf, $labels, $su);
+        [$levels, $slots, $gaps] = self::levels($edges, $routes, $ports, $rankOf, $labels, $su, $stub);
         // Where a level lies in its gap: levels share what the gap leaves
-        // around their slots evenly. Past the last rank, the gap is as deep
-        // as its levels need.
-        $levelAt = static function (int $gap, int $level) use ($rankSpans, $slots, $gaps): float {
-            $start = $rankSpans[$gap][1];
-            $free = ($rankSpans[$gap + 1][0] ?? $start + $gaps[$gap]) - $start - array_sum($slots[$gap]);
+        // around their slots evenly, past the stubs at either end. Past the
+        // last rank, the gap is as deep as its levels need.
+        $levelAt = static function (int $gap, int $level) use ($rankSpans, $slots, $gaps, $stub): float {
+            $start = $rankSpans[$gap][1] + $stub;
+            $free = ($rankSpans[$gap + 1][0] ?? $rankSpans[$gap][1] + $gaps[$gap]) - $stub - $start - array_sum($slots[$gap]);
 
             return $start + ($level + 1) * $free / (\count($slots[$gap]) + 1) + array_sum(\array_slice($slots[$gap], 0, $level)) + $slots[$gap][$level] / 2.0;
         };
@@ -161,7 +162,7 @@ final readonly class GraphRouter
             $source = $rects[$from];
             $target = $rects[$to];
             if (isset($loops[$from]) && $from === $to) {
-                $connections[] = self::loop($source, (int) array_search($index, $loops[$from], true), \count($loops[$from]), $su, $horizontal);
+                $connections[] = self::loop($source, (int) array_search($index, $loops[$from], true), \count($loops[$from]), $su * $pitch / self::PORT_PITCH, $horizontal);
                 continue;
             }
             if (isset($beside[$index])) {
@@ -315,7 +316,7 @@ final readonly class GraphRouter
      * @return array{0: array<int, array<int, int>>, 1: array<int, list<float>>, 2: array<int, float>} level of each bend, [edge][leg];
      *                                                                                                 room each level of a gap holds; room each gap needs
      */
-    private static function levels(array $edges, array $routes, array $ports, array $rankOf, array $labels, float $su): array
+    private static function levels(array $edges, array $routes, array $ports, array $rankOf, array $labels, float $su, float $stub): array
     {
         /** @var array<int, list<array{0: float, 1: float, 2: int, 3: int}>> $bends gap => [upper, lower, edge, leg] */
         $bends = [];
@@ -391,7 +392,7 @@ final readonly class GraphRouter
                 }
             }
             $slots[$gap] = array_values($slots[$gap]);
-            $gaps[$gap] = max($gaps[$gap] ?? 0.0, array_sum($slots[$gap]) + ($count + 1) * self::LEVEL_PITCH * $su);
+            $gaps[$gap] = max($gaps[$gap] ?? 0.0, array_sum($slots[$gap]) + ($count + 1) * self::LEVEL_PITCH * $su + 2.0 * $stub);
         }
 
         return [$levels, $slots, $gaps];
@@ -452,14 +453,16 @@ final readonly class GraphRouter
 
     /**
      * Room each node's self-loops take beside it, across the flow and after
-     * it: the outermost loop's reach and the widest of their labels.
+     * it: the outermost loop's reach and the widest of their labels. Wide
+     * markers, which spread the ports, reach further out as well.
      *
      * @param list<array{0: string, 1: string}>     $edges
      * @param array<int, array{0: float, 1: float}> $labels room each label takes along the flow and across it, by edge
+     * @param float                                 $pitch  largest spacing between two ports on one side, in spacing units
      *
      * @return array<string, float> by node id; nodes without a loop are left out
      */
-    public static function trails(array $edges, array $labels, float $su): array
+    public static function trails(array $edges, array $labels, float $su, float $pitch = self::PORT_PITCH): array
     {
         $loops = [];
         $widest = [];
@@ -471,7 +474,7 @@ final readonly class GraphRouter
         }
         $trails = [];
         foreach ($loops as $id => $count) {
-            $trails[(string) $id] = (self::LOOP_REACH + self::LOOP_PITCH * ($count - 1)) * $su + max(self::LOOP_PITCH * $su, $widest[$id]);
+            $trails[(string) $id] = (self::LOOP_REACH + self::LOOP_PITCH * ($count - 1)) * $su * $pitch / self::PORT_PITCH + max(self::LOOP_PITCH * $su, $widest[$id]);
         }
 
         return $trails;

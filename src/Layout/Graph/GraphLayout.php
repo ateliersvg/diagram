@@ -67,7 +67,7 @@ final readonly class GraphLayout
         }
         $nodeGap = $graph->nodeGap;
         // Self-loops take room beside their node.
-        $trails = GraphRouter::trails($edgeEnds, $labelReach, $su);
+        $trails = GraphRouter::trails($edgeEnds, $labelReach, $su, $graph->portPitch);
         $centres = RankPlacement::centres($ranked, $across, $edgeEnds, $nodeGap, $trails);
         $thickness = [];
         foreach ($ranked as $rank => $ids) {
@@ -141,7 +141,7 @@ final readonly class GraphLayout
             foreach ($clusters->spans($placed, $across, $roomAcross, $trails) as $id => [$low, $high]) {
                 $obstacles[] = [$crossOrigin + $low, $crossOrigin + $high, $clusterRanks[$id][0], $clusterRanks[$id][1], $members[$id]];
             }
-            $routed = $this->router->route($edgeEnds, $frames, $rankOf, $rankSpans, $graph->direction, $su, $labelReach, $obstacles, $graph->portPitch);
+            $routed = $this->router->route($edgeEnds, $frames, $rankOf, $rankSpans, $graph->direction, $su, $labelReach, $obstacles, $graph->portPitch, $graph->stub);
             $connections = $routed['connections'];
 
             $settled = true;
