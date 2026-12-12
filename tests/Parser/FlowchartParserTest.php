@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Parser;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Parser\FlowchartParser;
@@ -277,5 +278,25 @@ final class FlowchartParserTest extends TestCase
         $this->assertSame(['c1', 'a1', 'a2', 'c2'], array_map(static fn ($node): string => $node->id, $flowchart->nodes));
         $this->assertSame([['c1', 'one'], ['a1', 'a2'], ['one', 'c2']], array_map(static fn ($edge): array => [$edge->from, $edge->to], $flowchart->edges));
         $this->assertSame(['a1', 'a2'], $flowchart->subgraphs[0]->nodeIds);
+    }
+
+    public function testASubgraphListedInAnotherNestsInIt(): void
+    {
+        $source = "flowchart TD\n    subgraph S\n      A\n    end\n    subgraph T\n      S\n      B\n    end\n    A --> T\n";
+        $flowchart = (new FlowchartParser())->parse($source);
+
+        $this->assertSame(['A', 'B'], array_map(static fn ($node): string => $node->id, $flowchart->nodes));
+        $this->assertSame([['S', 'T', 1, ['A']], ['T', null, 0, ['A', 'B']]], array_map(static fn ($subgraph): array => [$subgraph->id, $subgraph->parentId, $subgraph->depth, $subgraph->nodeIds], $flowchart->subgraphs));
+        $written = Diagram::fromMermaid($source)->toMermaid();
+        $this->assertSame($written, Diagram::fromMermaid($written)->toMermaid());
+    }
+
+    public function testASubgraphListingOnlyItselfIsABoxWithItsTitle(): void
+    {
+        $flowchart = (new FlowchartParser())->parse("flowchart TD\n    subgraph S [Group]\n      S\n    end\n    A --> S\n");
+
+        $this->assertSame([['A', 'A'], ['S', 'Group']], array_map(static fn ($node): array => [$node->id, $node->label], $flowchart->nodes));
+        $this->assertSame([], $flowchart->subgraphs);
+        $this->assertSame([['A', 'S']], array_map(static fn ($edge): array => [$edge->from, $edge->to], $flowchart->edges));
     }
 }

@@ -181,14 +181,25 @@ final class FlowchartBuilderTest extends TestCase
         $this->assertSame(['x', 'a'], $outer->nodeIds);
     }
 
-    public function testASubgraphListingOnlyASubgraphIdIsEmpty(): void
+    public function testASubgraphListingALaterSubgraphHoldsIt(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Flow subgraph "outer" must contain at least one node.');
-
-        (new FlowchartBuilder())
+        $flowchart = (new FlowchartBuilder())
             ->subgraph('outer', 'Outer', static fn (FlowchartBuilder $builder) => $builder->style('one', 'fill:#fff'))
             ->subgraph('one', 'One', static fn (FlowchartBuilder $builder) => $builder->node('a'))
             ->build();
+
+        $this->assertSame([['outer', null, 0, ['a']], ['one', 'outer', 1, ['a']]], array_map(static fn (FlowSubgraph $subgraph): array => [$subgraph->id, $subgraph->parentId, $subgraph->depth, $subgraph->nodeIds], $flowchart->subgraphs));
+    }
+
+    public function testSubgraphsThatOnlyListEachOtherAreBoxes(): void
+    {
+        $flowchart = (new FlowchartBuilder())
+            ->node('a')
+            ->subgraph('one', 'One', ['two'])
+            ->subgraph('two', 'Two', ['one'])
+            ->build();
+
+        $this->assertSame([['a', 'a'], ['one', 'One'], ['two', 'Two']], array_map(static fn (FlowNode $node): array => [$node->id, $node->label], $flowchart->nodes));
+        $this->assertSame([], $flowchart->subgraphs);
     }
 }
