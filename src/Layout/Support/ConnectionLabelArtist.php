@@ -13,6 +13,7 @@ use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Alignment;
 use Atelier\Layout\Connection\ConnectionLabel;
 use Atelier\Layout\Connection\ConnectionLabelPlacement;
+use Atelier\Layout\Connection\ConnectionSegment;
 use Atelier\Layout\Connection\OrthogonalConnection;
 use Atelier\Layout\Element\TextBlock;
 use Atelier\Layout\Geometry\Insets;
@@ -20,6 +21,7 @@ use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\RectIndex;
 use Atelier\Layout\Geometry\Size;
 use Atelier\Layout\LayoutContext;
+use Atelier\Layout\Text\TextBlockMetrics;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
 /**
@@ -97,22 +99,103 @@ final readonly class ConnectionLabelArtist
         ConnectionLabelPlacement $placement = ConnectionLabelPlacement::Centered,
     ): array {
         $unit = $theme->spacingUnit;
-        $maxTextWidth = self::MAX_WIDTH_UNITS * $unit;
-        $metrics = $this->textMeasurer->wrap($text, $maxTextWidth, $textStyle->fontSize, self::LINE_HEIGHT, true, $textStyle->fontWeight);
-        $safeTextWidth = min($maxTextWidth * self::TEXT_WIDTH_SAFETY_FACTOR, $metrics->width * self::TEXT_WIDTH_SAFETY_FACTOR);
+        [$size, $metrics, $safeTextWidth] = $this->measured($text, $unit, $textStyle);
         $placedLabel = ConnectionLabel::for($connection)
-            ->size(new Size(
-                $safeTextWidth + 2.0 * self::HORIZONTAL_PADDING_UNITS * $unit,
-                $metrics->height + 2.0 * self::VERTICAL_PADDING_UNITS * $unit,
-            ))
+            ->size($size)
             ->padding(Insets::all(self::AVOID_PADDING_UNITS * $unit))
             ->placement($placement)
             ->avoid($avoidIndex)
             ->place();
 
+        return $this->drawn($text, $placedLabel->frame, $metrics, $safeTextWidth, $theme, $textStyle);
+    }
+
+    /**
+     * The label's halo and text, and the frame of the halo, placed clear of
+     * what the space holds but the segments of the label's own edge. The
+     * frame does not join the space: the caller adds it once kept.
+     *
+     * @return array{frame: Rect, nodes: list<NodeInterface>}
+     */
+    public function place(
+        string $text,
+        OrthogonalConnection $connection,
+        LabelSpace $space,
+        Theme $theme,
+        TextStyle $textStyle,
+        ConnectionLabelPlacement $placement = ConnectionLabelPlacement::Centered,
+        ?int $owner = null,
+    ): array {
+        $unit = $theme->spacingUnit;
+        [$size, $metrics, $safeTextWidth] = $this->measured($text, $unit, $textStyle);
+        $padding = self::AVOID_PADDING_UNITS * $unit;
+        $order = match ($placement) {
+            ConnectionLabelPlacement::Above => [ConnectionLabelPlacement::Above, ConnectionLabelPlacement::Centered, ConnectionLabelPlacement::Below],
+            ConnectionLabelPlacement::Below => [ConnectionLabelPlacement::Below, ConnectionLabelPlacement::Centered, ConnectionLabelPlacement::Above],
+            default => [ConnectionLabelPlacement::Centered, ConnectionLabelPlacement::Above, ConnectionLabelPlacement::Below],
+        };
+        $segment = $connection->segmentAt(intdiv(\count($connection->segments), 2));
+        $frame = null;
+        foreach ($order as $candidate) {
+            $frame = self::frameOn($segment, $candidate, $size, $padding);
+            if ($space->isFree($frame, $owner)) {
+                break;
+            }
+            $frame = null;
+        }
+
+        return $this->drawn($text, $frame ?? self::frameOn($segment, $order[0], $size, $padding), $metrics, $safeTextWidth, $theme, $textStyle);
+    }
+
+    /**
+     * The halo's size, the text's metrics and the width kept for the text.
+     *
+     * @return array{0: Size, 1: TextBlockMetrics, 2: float}
+     */
+    private function measured(string $text, float $unit, TextStyle $textStyle): array
+    {
+        $maxTextWidth = self::MAX_WIDTH_UNITS * $unit;
+        $metrics = $this->textMeasurer->wrap($text, $maxTextWidth, $textStyle->fontSize, self::LINE_HEIGHT, true, $textStyle->fontWeight);
+        $safeTextWidth = min($maxTextWidth * self::TEXT_WIDTH_SAFETY_FACTOR, $metrics->width * self::TEXT_WIDTH_SAFETY_FACTOR);
+
+        return [
+            new Size($safeTextWidth + 2.0 * self::HORIZONTAL_PADDING_UNITS * $unit, $metrics->height + 2.0 * self::VERTICAL_PADDING_UNITS * $unit),
+            $metrics,
+            $safeTextWidth,
+        ];
+    }
+
+    /**
+     * The halo on a segment: over its middle, or beside it, above or left
+     * of it for Above, below or right of it for Below.
+     */
+    private static function frameOn(ConnectionSegment $segment, ConnectionLabelPlacement $placement, Size $size, float $padding): Rect
+    {
+        $x = ($segment->start->x + $segment->end->x) / 2.0;
+        $y = ($segment->start->y + $segment->end->y) / 2.0;
+        $side = match ($placement) {
+            ConnectionLabelPlacement::Above => -1.0,
+            ConnectionLabelPlacement::Below => 1.0,
+            default => 0.0,
+        };
+        if ($segment->isHorizontal()) {
+            $y += $side * ($padding + $size->height / 2.0);
+        } else {
+            $x += $side * ($padding + $size->width / 2.0);
+        }
+
+        return new Rect($x - $size->width / 2.0, $y - $size->height / 2.0, $size->width, $size->height);
+    }
+
+    /**
+     * @return array{frame: Rect, nodes: list<NodeInterface>}
+     */
+    private function drawn(string $text, Rect $frame, TextBlockMetrics $metrics, float $safeTextWidth, Theme $theme, TextStyle $textStyle): array
+    {
+        $unit = $theme->spacingUnit;
         $textFrame = new Rect(
-            $placedLabel->frame->x + self::HORIZONTAL_PADDING_UNITS * $unit,
-            $placedLabel->frame->y + self::VERTICAL_PADDING_UNITS * $unit,
+            $frame->x + self::HORIZONTAL_PADDING_UNITS * $unit,
+            $frame->y + self::VERTICAL_PADDING_UNITS * $unit,
             $safeTextWidth,
             $metrics->height,
         );
@@ -125,10 +208,10 @@ final readonly class ConnectionLabelArtist
 
         $nodes = [
             new RectNode(
-                $placedLabel->frame->x,
-                $placedLabel->frame->y,
-                $placedLabel->frame->width,
-                $placedLabel->frame->height,
+                $frame->x,
+                $frame->y,
+                $frame->width,
+                $frame->height,
                 new ShapeStyle(fill: $theme->backgroundColor, opacity: 0.96),
                 cornerRadius: self::CORNER_RADIUS_UNITS * $unit,
             ),
@@ -142,6 +225,6 @@ final readonly class ConnectionLabelArtist
             );
         }
 
-        return ['frame' => $placedLabel->frame, 'nodes' => $nodes];
+        return ['frame' => $frame, 'nodes' => $nodes];
     }
 }

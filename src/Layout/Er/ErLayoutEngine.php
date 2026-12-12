@@ -8,6 +8,7 @@ use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Er\ErRelationship;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\ElementStyle;
+use Atelier\Diagram\Layout\Support\LabelSpace;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\RankRouter;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
@@ -30,7 +31,6 @@ use Atelier\Layout\Connection\OrthogonalConnector;
 use Atelier\Layout\Element\Frame;
 use Atelier\Layout\Element\Grid;
 use Atelier\Layout\Geometry\Rect;
-use Atelier\Layout\Geometry\RectIndex;
 use Atelier\Layout\LayoutContext;
 use Atelier\Layout\LayoutSolver;
 use Atelier\Layout\Text\FontWeight;
@@ -123,8 +123,7 @@ final class ErLayoutEngine
 
         /** @var list<NodeInterface> $nodes */
         $nodes = [];
-        $labelAvoidRects = $frames;
-        $labelAvoidIndex = RectIndex::from($labelAvoidRects);
+        $labelSpace = LabelSpace::of($frames, 8.0 * $su);
         /** @var list<NodeInterface> $relationshipLabelNodes */
         $relationshipLabelNodes = [];
         $relationshipIndex = 0;
@@ -140,20 +139,14 @@ final class ErLayoutEngine
 
         foreach ($diagram->relationships as $position => $relationship) {
             $connection = $connections[$position];
-            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $connection, $labelAvoidIndex, $theme, false)];
-            $labels = $this->relationshipNodes($relationship, $connection, $labelAvoidIndex, $theme, true, $relationshipIndex);
+            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $connection, $labelSpace, $theme, false)];
+            $labels = $this->relationshipNodes($relationship, $connection, $labelSpace, $theme, true, $relationshipIndex);
             $relationshipLabelNodes = [...$relationshipLabelNodes, ...$labels];
-            foreach ($labels as $index => $labelNode) {
+            foreach ($labels as $labelNode) {
                 if ($labelNode instanceof RectNode) {
-                    $labelAvoidRects['relationship.label.'.\count($relationshipLabelNodes).'.'.$index] = new Rect(
-                        $labelNode->x,
-                        $labelNode->y,
-                        $labelNode->width,
-                        $labelNode->height,
-                    );
+                    $labelSpace->add(new Rect($labelNode->x, $labelNode->y, $labelNode->width, $labelNode->height));
                 }
             }
-            $labelAvoidIndex = RectIndex::from($labelAvoidRects);
             ++$relationshipIndex;
         }
 
@@ -205,7 +198,7 @@ final class ErLayoutEngine
     /**
      * @return list<NodeInterface>
      */
-    private function relationshipNodes(ErRelationship $relationship, OrthogonalConnection $connection, RectIndex $labelAvoidIndex, Theme $theme, bool $labelsOnly, int $relationshipIndex = 0): array
+    private function relationshipNodes(ErRelationship $relationship, OrthogonalConnection $connection, LabelSpace $labelSpace, Theme $theme, bool $labelsOnly, int $relationshipIndex = 0): array
     {
         $start = $connection->startPoint();
         $end = $connection->endPoint();
@@ -228,14 +221,14 @@ final class ErLayoutEngine
                 $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
                 $nodes = [
                     ...$nodes,
-                    ...$this->connectionLabels->nodes(
+                    ...$this->connectionLabels->place(
                         $relationship->label->text,
                         $connection,
-                        $labelAvoidIndex,
+                        $labelSpace,
                         $theme,
                         $labelStyle,
                         0 === $relationshipIndex % 2 ? ConnectionLabelPlacement::Above : ConnectionLabelPlacement::Below,
-                    ),
+                    )['nodes'],
                 ];
             }
 

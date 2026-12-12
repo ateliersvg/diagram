@@ -14,6 +14,7 @@ use Atelier\Diagram\Layout\Graph\GraphLayout;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\LabelLines;
+use Atelier\Diagram\Layout\Support\LabelSpace;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
@@ -36,7 +37,6 @@ use Atelier\Layout\Connection\Port;
 use Atelier\Layout\Connection\PortSide;
 use Atelier\Layout\Geometry\Point;
 use Atelier\Layout\Geometry\Rect;
-use Atelier\Layout\Geometry\RectIndex;
 use Atelier\Layout\Geometry\Size;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
@@ -227,11 +227,11 @@ final class FlowchartLayoutEngine
 
         // Labels keep clear of the nodes, the cluster titles and borders,
         // and the labels placed before them.
-        $avoid = $frames;
+        $space = LabelSpace::of($frames, 8.0 * $su);
         foreach ($placed->clusters as $id => $frame) {
-            $avoid['subgraph.'.$id.'.title'] = $placed->clusterTitles[$id];
-            foreach (self::borders($frame) as $side => $border) {
-                $avoid['subgraph.'.$id.'.'.$side] = $border;
+            $space->add($placed->clusterTitles[$id]);
+            foreach (self::borders($frame) as $border) {
+                $space->add($border);
             }
         }
         $labels = [];
@@ -241,9 +241,9 @@ final class FlowchartLayoutEngine
                 continue;
             }
             $color = $flowchart->styles->forLink($index)?->color();
-            $label = $this->connectionLabels->placed($edge->label->text, $onOutlines[$index], RectIndex::from($avoid), $theme, null === $color ? $labelStyle : new TextStyle($labelStyle->fontFamily, $labelStyle->fontSize, $labelStyle->fontWeight, $labelStyle->anchor, $color));
+            $label = $this->connectionLabels->place($edge->label->text, $onOutlines[$index], $space, $theme, null === $color ? $labelStyle : new TextStyle($labelStyle->fontFamily, $labelStyle->fontSize, $labelStyle->fontWeight, $labelStyle->anchor, $color));
             $labels[$index] = $label['nodes'];
-            $labelFrames[$index] = $avoid['edge.'.$index.'.label'] = $label['frame'];
+            $space->add($labelFrames[$index] = $label['frame']);
         }
 
         return new FlowchartArrangement($placed->width, $placed->height, $frames, $onOutlines, $placed->clusters, $placed->clusterTitles, $labels, $labelFrames, $placed->passes, $nodeLabels, $titleMetrics);
@@ -265,15 +265,15 @@ final class FlowchartLayoutEngine
     /**
      * The four sides of a frame as thin rects.
      *
-     * @return array<string, Rect>
+     * @return list<Rect>
      */
     private static function borders(Rect $frame): array
     {
         return [
-            'top' => new Rect($frame->x, $frame->y - 1.0, $frame->width, 2.0),
-            'right' => new Rect($frame->x + $frame->width - 1.0, $frame->y, 2.0, $frame->height),
-            'bottom' => new Rect($frame->x, $frame->y + $frame->height - 1.0, $frame->width, 2.0),
-            'left' => new Rect($frame->x - 1.0, $frame->y, 2.0, $frame->height),
+            new Rect($frame->x, $frame->y - 1.0, $frame->width, 2.0),
+            new Rect($frame->x + $frame->width - 1.0, $frame->y, 2.0, $frame->height),
+            new Rect($frame->x, $frame->y + $frame->height - 1.0, $frame->width, 2.0),
+            new Rect($frame->x - 1.0, $frame->y, 2.0, $frame->height),
         ];
     }
 

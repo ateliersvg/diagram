@@ -40,6 +40,14 @@ final class RankChannels
     private array $channels = [];
 
     /**
+     * Channels claimed since a part was last searched, not merged yet: a
+     * part takes them in one sort when a search needs it.
+     *
+     * @var array<int, list<array{0: float, 1: float}>>
+     */
+    private array $pending = [];
+
+    /**
      * @param int                                                                     $ranks    how many ranks the chart has
      * @param array<int, list<array{0: float, 1: float}>>                             $nodes    each rank's nodes, as spans across the flow
      * @param list<array{0: float, 1: float, 2: int, 3: int, 4: array<string, true>}> $clusters where each cluster spans across the flow, its first and last rank, its nodes
@@ -68,6 +76,10 @@ final class RankChannels
     {
         $lists = [];
         foreach ($this->parts($low, $high) as $part) {
+            if (isset($this->pending[$part])) {
+                $this->channels[$part] = self::merged([...$this->channels[$part] ?? [], ...$this->pending[$part]]);
+                unset($this->pending[$part]);
+            }
             $lists[] = [$this->nodes[$part] ?? [], $margin];
             $lists[] = [$this->channels[$part] ?? [], $half];
         }
@@ -108,7 +120,7 @@ final class RankChannels
             }
         }
         foreach (array_keys($parts) as $part) {
-            $this->channels[$part] = self::joined($this->channels[$part] ?? [], $span);
+            $this->pending[$part][] = $span;
         }
     }
 
@@ -192,36 +204,5 @@ final class RankChannels
         }
 
         return $merged;
-    }
-
-    /**
-     * Merged spans with one more joined in.
-     *
-     * @param list<array{0: float, 1: float}> $spans
-     * @param array{0: float, 1: float}       $span
-     *
-     * @return list<array{0: float, 1: float}>
-     */
-    private static function joined(array $spans, array $span): array
-    {
-        [$low, $high] = [0, \count($spans)];
-        while ($low < $high) {
-            $middle = intdiv($low + $high, 2);
-            if ($spans[$middle][1] <= $span[0] + 1e-6) {
-                $low = $middle + 1;
-            } else {
-                $high = $middle;
-            }
-        }
-        // From $low on, spans end past the new one's start: those that
-        // also start before its end overlap it.
-        $count = 0;
-        while ($low + $count < \count($spans) && $spans[$low + $count][0] < $span[1] - 1e-6) {
-            $span = [min($span[0], $spans[$low + $count][0]), max($span[1], $spans[$low + $count][1])];
-            ++$count;
-        }
-        array_splice($spans, $low, $count, [$span]);
-
-        return $spans;
     }
 }

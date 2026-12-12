@@ -1,0 +1,171 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Atelier\Diagram\Layout\Support;
+
+use Atelier\Layout\Geometry\Point;
+use Atelier\Layout\Geometry\Rect;
+
+/**
+ * What a label must keep clear of: boxes, and the segments of edges, kept
+ * in a grid of square cells so that a query only looks at what lies in the
+ * cells it touches. Built once for a diagram; each label placed joins it.
+ *
+ * Touching is not overlapping: a rect that only shares an edge with a box,
+ * or a segment that runs along a rect's side, is free.
+ *
+ * @internal
+ */
+final class LabelSpace
+{
+    /** Tests made against stored items, counted to keep the cost in check. */
+    public int $probes = 0;
+
+    /**
+     * Boxes, then segments as degenerate boxes, by item.
+     *
+     * @var list<Rect>
+     */
+    private array $items = [];
+
+    /**
+     * Edge each segment belongs to, by item; null for a box.
+     *
+     * @var list<int|null>
+     */
+    private array $owners = [];
+
+    /**
+     * Items whose box touches each cell.
+     *
+     * @var array<int, array<int, list<int>>>
+     */
+    private array $cells = [];
+
+    public function __construct(
+        private readonly float $cell = 64.0,
+    ) {
+    }
+
+    /**
+     * @param iterable<Rect> $rects
+     */
+    public static function of(iterable $rects, float $cell = 64.0): self
+    {
+        $space = new self($cell);
+        foreach ($rects as $rect) {
+            $space->add($rect);
+        }
+
+        return $space;
+    }
+
+    public function add(Rect $rect, ?int $owner = null): void
+    {
+        $item = \count($this->items);
+        $this->items[] = $rect;
+        $this->owners[] = $owner;
+        [$left, $top, $right, $bottom] = $this->span($rect);
+        for ($column = $left; $column <= $right; ++$column) {
+            for ($row = $top; $row <= $bottom; ++$row) {
+                $this->cells[$column][$row][] = $item;
+            }
+        }
+    }
+
+    /**
+     * The segments of an edge's path, which the edge's own label may cover.
+     *
+     * @param list<Point> $points
+     */
+    public function addPath(array $points, int $owner): void
+    {
+        for ($index = 1; $index < \count($points); ++$index) {
+            [$start, $end] = [$points[$index - 1], $points[$index]];
+            $this->add(new Rect(min($start->x, $end->x), min($start->y, $end->y), abs($end->x - $start->x), abs($end->y - $start->y)), $owner);
+        }
+    }
+
+    /**
+     * Whether nothing but the segments of $owner's edge overlaps the rect.
+     */
+    public function isFree(Rect $rect, ?int $owner = null): bool
+    {
+        return [] === $this->overlapping($rect, $owner, true);
+    }
+
+    /**
+     * What overlaps the rect, the segments of $owner's edge aside: how many
+     * boxes, and how many segments.
+     *
+     * @return array{0: int, 1: int}
+     */
+    public function overlaps(Rect $rect, ?int $owner = null): array
+    {
+        $boxes = $segments = 0;
+        foreach ($this->overlapping($rect, $owner, false) as $item) {
+            if (null === $this->owners[$item]) {
+                ++$boxes;
+            } else {
+                ++$segments;
+            }
+        }
+
+        return [$boxes, $segments];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function overlapping(Rect $rect, ?int $owner, bool $first): array
+    {
+        [$left, $top, $right, $bottom] = $this->span($rect);
+        $seen = [];
+        $hits = [];
+        for ($column = $left; $column <= $right; ++$column) {
+            for ($row = $top; $row <= $bottom; ++$row) {
+                foreach ($this->cells[$column][$row] ?? [] as $item) {
+                    if (isset($seen[$item]) || (null !== $owner && $owner === $this->owners[$item])) {
+                        continue;
+                    }
+                    $seen[$item] = true;
+                    ++$this->probes;
+                    if (self::overlap($this->items[$item], $rect)) {
+                        $hits[] = $item;
+                        if ($first) {
+                            return $hits;
+                        }
+                    }
+                }
+            }
+        }
+
+        return $hits;
+    }
+
+    /**
+     * Whether a box, or a segment kept as a box with no width or no height,
+     * reaches into the rect's interior.
+     */
+    private static function overlap(Rect $item, Rect $rect): bool
+    {
+        return $item->x < $rect->x + $rect->width
+            && $item->x + $item->width > $rect->x
+            && $item->y < $rect->y + $rect->height
+            && $item->y + $item->height > $rect->y;
+    }
+
+    /**
+     * @return array{0: int, 1: int, 2: int, 3: int} first and last column, first and last row
+     */
+    private function span(Rect $rect): array
+    {
+        return [
+            (int) floor($rect->x / $this->cell),
+            (int) floor($rect->y / $this->cell),
+            (int) floor(($rect->x + $rect->width) / $this->cell),
+            (int) floor(($rect->y + $rect->height) / $this->cell),
+        ];
+    }
+}
