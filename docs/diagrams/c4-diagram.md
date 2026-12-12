@@ -95,7 +95,7 @@ Header: `C4Context`, `C4Container` or `C4Component`.
 - Boundaries do not nest: `{` ends the boundary line, `}` stands alone.
 - A relationship names elements declared above it.
 - A frontmatter `title:` is read as the title.
-- `<br>` stays text. See [line breaks](../mermaid.md#line-breaks).
+- `<br>` stays text. See [line breaks](../reference/mermaid.md#line-breaks).
 - A statement takes no `;`.
 
 **Not supported.** Mermaid's documentation has 6 C4 examples, and all 6 are rejected.
@@ -277,7 +277,7 @@ C4Container
 | `Rel(web, apl, "calls")` | `C4 relationship references unknown element "apl"` | an element declared above |
 | `UpdateElementStyle(web, $fontColor="red")` | `Unsupported C4 diagram syntax; it only changes the look: parse with strict: false to drop it` | a Theme, or parse with `strict: false` |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "Enterprise_Boundary(corp, "Corp") {"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../mermaid.md#debugging).
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "Enterprise_Boundary(corp, "Corp") {"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
 ## Model
 

@@ -107,7 +107,7 @@ Each end of a relationship has its own token, as in Mermaid:
 - An entity block may come twice: the rows add up.
 - A label of several words may be quoted or not. Mermaid requires a label: `: ""` stands for none.
 - The mirrored token of earlier versions (`o{` on the left) still parses.
-- `<br>` breaks a relationship label. See [line breaks](../mermaid.md#line-breaks).
+- `<br>` breaks a relationship label. See [line breaks](../reference/mermaid.md#line-breaks).
 - A statement may end with `;`.
 
 **Not supported.** Mermaid's documentation has 25 ER diagram examples: 10 read as written, 15 are rejected.
@@ -312,7 +312,7 @@ erDiagram
 | `style ORDER stroke-width:1.5px` | `Mermaid's ER grammar reads no dot in a style: write "2px", not "1.5px"; it only changes the look: parse with strict: false to drop it` | `style ORDER stroke-width:2px` |
 | `classDef one fill:#fee2e2` | `ER style class "one" is a word Mermaid's ER grammar reads as a keyword` | another name: `classDef single fill:#fee2e2` |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "p[Person] {"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../mermaid.md#debugging).
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "p[Person] {"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
 ## Model
 

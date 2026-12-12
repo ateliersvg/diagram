@@ -104,7 +104,7 @@ Header: `requirementDiagram`.
 - A node declared twice takes the fields of both; a field given twice keeps the last value. A node cannot be both a requirement and an element.
 - Fields keep their order. Any field name is read, but Mermaid reads only `id`, `text`, `risk` (`low`, `medium` or `high`) and `verifymethod` (`analysis`, `inspection`, `test` or `demonstration`) in a requirement, and `type` and `docref` in an element.
 - A relationship names nodes declared anywhere in the source.
-- `<br>` stays text. See [line breaks](../mermaid.md#line-breaks).
+- `<br>` stays text. See [line breaks](../reference/mermaid.md#line-breaks).
 - A statement may end with `;`.
 - A requirement diagram has no title: a frontmatter `title:` is read and dropped.
 
@@ -256,7 +256,7 @@ requirementDiagram
 | `2x: y` in a block | `Unsupported requirement diagram node block syntax` | a name that starts with a letter |
 | `cart - satisfies -> chekout` | `Requirement relationship references unknown node "chekout"` | a declared node |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "functionalRequirement login {"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../mermaid.md#debugging).
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "functionalRequirement login {"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
 ## Model
 

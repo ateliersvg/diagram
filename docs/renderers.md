@@ -60,7 +60,7 @@ For git graphs the model stores branches and commits, not the original statement
 
 ### What is lost
 
-The git grammar has no statement for the legend flag, so it is dropped silently. The serialized text re-parses to the same diagram minus that setting. Titles are serialized for every type that has one: as a `title` statement where Mermaid has it, in a frontmatter block for flowchart, state, class, ER, kanban, git graph and block diagrams. Everything the grammar can express round-trips exactly; see [Mermaid support](mermaid.md) for the guarantees.
+The git grammar has no statement for the legend flag, so it is dropped silently. The serialized text re-parses to the same diagram minus that setting. Titles are serialized for every type that has one: as a `title` statement where Mermaid has it, in a frontmatter block for flowchart, state, class, ER, kanban, git graph and block diagrams. Everything the grammar can express round-trips exactly; see [Mermaid support](reference/mermaid.md) for the guarantees.
 
 Models built directly, bypassing the builders, can be unrepresentable: a state id with a space, a git history not starting on `main`, a git commit id holding a quote, or labels containing Mermaid control characters. Those throw `InvalidArgumentException` with a message naming the offending element.
 

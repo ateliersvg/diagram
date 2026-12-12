@@ -1,10 +1,11 @@
 ---
 order: 70
 title: Venn
+description: How two or three sets overlap, built in PHP. Builder, layout, themes and errors; no Mermaid grammar.
 ---
-# Venn Diagrams
+# Venn diagrams
 
-A Venn diagram is 2 or 3 overlapping sets with an optional title, optional region labels, and an optional legend.
+A Venn diagram shows how two or three sets overlap, with a label in each region.
 
 <figure class="diagram-intro">
 <picture>
@@ -14,29 +15,26 @@ A Venn diagram is 2 or 3 overlapping sets with an optional title, optional regio
 <figcaption>The example below: three sets with their sizes and labelled regions.</figcaption>
 </figure>
 
-- [Overview](#overview)
-- [Format](#format)
+- [When to use](#when-to-use)
+- [Example](#example)
+- [Mermaid syntax](#mermaid-syntax)
 - [Builder API](#builder-api)
-- [Options](#options)
+- [Styling](#styling)
+- [Layout and options](#layout-and-options)
 - [Themes](#themes)
-- [Parse](#parse)
-- [Debug](#debug)
+- [Round-trip](#round-trip)
+- [Errors](#errors)
+- [Model](#model)
 
-## Overview
+## When to use
 
-The model lives in `Atelier\Diagram\Venn\`: `VennDiagram` and `VennSet` (`id`, `label`, optional `cardinality`). All model classes are immutable.
+Use a Venn diagram to show what two or three categories share: skills across roles, features across plans, tags across documents. The circles are a schematic: a set's size is written under its name, not drawn to scale.
 
-Sets receive the ids `A`, `B`, `C` in declaration order. Regions are addressed by the ids of the sets they intersect: `A`, `B`, `C` for the exclusive regions, `AB`, `AC`, `BC` for the pairwise intersections, `ABC` for the center.
+Use a [mindmap](mindmap-diagram.md) instead for a hierarchy, and a [pie chart](pie-chart.md) for shares of one whole.
 
-Reach for it to show membership overlap between a small number of categories: skills shared across roles, features across plans, tags across documents. A set's cardinality is written under its name; the schematic layout does not size regions by it.
+## Example
 
-## Format
-
-This type has no Mermaid grammar; it is built through the PHP builder only. See [Parse](#parse).
-
-## Builder API
-
-`VennDiagramBuilder` (or `Diagram::venn()`, which returns it) is the one way to build the model:
+Venn diagrams are built in PHP only:
 
 <!-- example: ../examples/venn-diagram.php -->
 ```php
@@ -56,78 +54,101 @@ $diagram = Diagram::venn()
     ->diagram();
 ```
 
-`$diagram->toSvg()` returns the SVG of the figure above.
+Render it with `$diagram->toSvg()`. It gives the figure above.
+
+## Mermaid syntax
+
+This package has no Venn grammar: `Diagram::fromMermaid()` never returns a Venn diagram.
+
+Mermaid has one, `venn-beta`. Its documentation has 8 examples; all 8 are rejected at the header:
+
+```text
+Mermaid "venn-beta" diagrams are not supported, expected "stateDiagram-v2", "stateDiagram", …
+```
+
+| Mermaid feature | Here | Write instead |
+|---|---|---|
+| `venn-beta` with `set` and `union` statements | rejected | the builder: `set()` for each set, `regionLabel()` for each labelled region |
+
+## Builder API
+
+`Diagram::venn()` returns a `VennDiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`.
 
 `set()`
-: Adds set A, B, then C. A fourth set throws; cardinality is optional, written under the set name, and does not affect schematic layout.
+: Adds a set. The first call is set `A`, the second `B`, the third `C`; a fourth throws.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$label` | `string` | Set label. |
-  | `$cardinality` | `?int` | Optional displayed cardinality. |
+  | `$label` | `string` | Set name. |
+  | `$cardinality` | `?int` | Size of the set, written under its name in parentheses. It does not size the circle. |
 
 `regionLabel()`
-: Labels a region; the last call wins. Invalid regions throw immediately, while references to undeclared sets are checked at `build()`.
+: Labels a region. Called again for the same region, the last label wins. A region name outside the list throws at once; a region naming a set never added throws at `build()`.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$region` | `string` | `A`, `B`, `C`, `AB`, `AC`, `BC`, or `ABC`. |
+  | `$region` | `string` | `A`, `B` or `C` for a set alone; `AB`, `AC` or `BC` for two sets; `ABC` for all three. |
   | `$text` | `string` | Region label. |
 
-`title()`
-: Sets a title. Venn has no Mermaid text form.
-
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$title` | `string` | Non-empty title. |
-
 `withLegend()`
-: Enables the set-to-color legend, which is off by default.
+: Adds a legend of the sets and their colours, below the circles, on the left. There is none by default.
 
 `targetSize()`
-: Constrains the schematic to an exact canvas.
+: Fits the diagram to a fixed canvas instead of sizing the canvas to the circles. The circles shrink to leave the set names room. A target-size diagram draws no title and no legend.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$width` | `float` | Canvas width. |
-  | `$height` | `float` | Canvas height. |
+  | `$width` | `float` | Canvas width, px; must be positive. |
+  | `$height` | `float` | Canvas height, px; must be positive. |
 
-`paddingPercent()` / `innerPaddingPercent()`
-: Sets outer canvas padding or label padding inside each circle's safe area.
+`paddingPercent()`
+: With `targetSize()` only: the margin inside the canvas, as a percentage of its width and height.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$percent` | `float` | Padding as a percentage. |
+  | `$percent` | `float` | `0` by default; a negative value throws. |
+
+`innerPaddingPercent()`
+: With `targetSize()` only: shrinks the room each region label may take, by this percentage on each side.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$percent` | `float` | `0` by default; a negative value throws. |
 
 `circleStrokeWidth()`
-: Sets the contained circle stroke width.
+: With `targetSize()` only: outlines the circles in `Theme::$nodeStrokeColor` at this width, instead of each set's accent at the theme's stroke width.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$strokeWidth` | `float` | Stroke width in SVG units. |
+  | `$strokeWidth` | `float` | Stroke width, px; `0`, the default, keeps the accent outlines. A negative value throws. |
+
+`title()`
+: Sets the title, drawn above the circles.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$title` | `string` | Title; a blank one throws. |
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()` or `saveSvg()`.
 
 `build()`
-: Assembles the immutable `VennDiagram`. Fewer than two sets or labels that reference undeclared sets throw.
+: Returns the immutable `VennDiagram`. Fewer than two sets throws.
 
-## Options
+## Styling
+
+No style statements: use a [Theme](#themes).
+
+## Layout and options
 
 | Setting | Default | Effect |
 |---|---|---|
-| `withLegend()` | no legend | set-to-colour legend at the bottom left |
-| `title(string)` | none | heading above the schematic |
-| `targetSize(float, float)` | unset | fixes the scene width and height instead of sizing to the geometry |
-| `paddingPercent(float)` | `0` | canvas padding around the schematic |
-| `innerPaddingPercent(float)` | `0` | label padding inside each circle safe area |
-| `circleStrokeWidth(float)` | `0` | fixed circle stroke width |
+| `title()` | none | title above the circles; not drawn with `targetSize()` |
+| `withLegend()` | no legend | legend of the sets, below the circles; not drawn with `targetSize()` |
+| `targetSize()` | the circles' size | a fixed canvas |
+| `paddingPercent()`, `innerPaddingPercent()`, `circleStrokeWidth()` | `0` | take effect with `targetSize()` only |
 
-- **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
-
-`Layout\Venn\VennLayoutEngine` uses fixed schematic geometry: 2 sets as equal circles side by side, 3 sets on an equilateral triangle. Set labels sit outside the circles, A and B above, each over its circle's outer half and wrapped to fit, C below, with the cardinality in a smaller muted line under the name; region labels sit at approximate region centroids, wrapped inside the largest circle that fits their region (0.95 of it, as Mermaid sizes them), so they never cross an outline. The radius grows, up to 20 spacing units, until every region label fits; past that a label is written a size smaller, then cut short with an ellipsis. A `targetSize()` diagram keeps the set labels outside too and shrinks the circles to leave them room; when that would leave the circles less than half the room they have without names, the names drop their cardinality, then take a smaller font, then are left out.
-
-Two sets instead of three, with the legend. The layout engine places circles and region labels from the set count, so a Venn diagram is never hand-positioned:
+Two sets instead of three, with the legend:
 
 <!-- example: ../examples/venn-diagram-two-sets.php -->
 ```php
@@ -145,16 +166,55 @@ $diagram = Diagram::venn()
 
 <img src="../images/venn-diagram-two-sets.svg" alt="Two overlapping sets, Frontend and Backend, with the regions CSS, HTTP and SQL and a legend below">
 
+How it is drawn (`Layout\Venn\VennLayoutEngine`):
+
+- The geometry is fixed: two equal circles side by side, or three on an equilateral triangle, their centres 1.2 radius apart. Nothing is positioned by hand, and nothing is drawn to scale.
+- Set names sit outside the circles, A and B above, C below, each with its size in a smaller line under it. Region labels sit near the middle of their region, wrapped inside the largest circle that fits it.
+- The radius, 10 spacing units at first, grows up to 20 until every region label fits; past that a label takes a smaller font, then is cut short with an ellipsis. With `targetSize()`, when the names would leave the circles less than half the room they have without them, the names drop their size, then take a smaller font, then are left out.
+
 ## Themes
 
-Venn diagrams fill the circles with `accentColors` at 0.3 opacity and outline them in the full color; the same palette drives the legend swatches. A `targetSize()` diagram outlines its circles in `nodeStrokeColor` instead. Region labels are in `inkOn()` of the color they sit on; set labels use `textColor` and cardinalities `mutedTextColor`. Text uses `fontFamily` / `fontSize`. A palette of at least 2 (3 for a triple diagram) distinct accent colors reads best; colors are cycled by set index.
+| Theme field | Used for |
+|---|---|
+| `accentColors` | one per set, in order: the circle's fill at 0.3 opacity, its outline, its legend swatch |
+| `textColor` | set names |
+| `mutedTextColor` | set sizes |
+| `inkOn()` of the region's colour | region labels |
+| `nodeStrokeColor` | circle outlines, with `targetSize()` and a `circleStrokeWidth()` |
+| `backgroundColor` | the canvas, under the translucent circles |
+| `fontFamily`, `fontSize`, `spacingUnit`, `strokeWidth` | text, radius, gaps and outlines |
 
-All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
+`Theme::blueprint()` on the example: the circles over a navy grid, the labels in a monospace font.
 
-## Parse
+<img src="../images/venn-diagram-theme.svg" alt="The three skill sets in the blueprint preset: translucent cyan, pink and violet circles over a navy grid, with monospace labels">
 
-Not applicable: this type has no Mermaid grammar, so `toMermaid()` / `toMarkdown()` throw and `Diagram::fromMermaid()` never returns one. SVG output works like for any other type.
+See [Theming](../theming.md).
 
-## Debug
+## Round-trip
 
-The builder throws `InvalidDiagramException` on invalid input (a fourth set, an unknown region key, a region referencing an undeclared set, or fewer than 2 sets). There is no parser, so no parser diagnostics apply.
+None: a Venn diagram has no text form here. `toMermaid()` and `toMarkdown()` throw an `InvalidArgumentException`:
+
+```text
+Venn diagrams cannot be rendered to Mermaid: the Mermaid language has no Venn grammar.
+```
+
+The message predates Mermaid's `venn-beta`; what it means is that this package writes no Venn grammar. To keep a Venn diagram, keep the PHP that builds it.
+
+## Errors
+
+| You call | Exception message | Do instead |
+|---|---|---|
+| a fourth `set('Data')` | `A Venn diagram supports at most 3 sets, cannot add set "Data".` | two or three sets |
+| `regionLabel('AD', 'x')` | `Unknown Venn region "AD", expected one of A, B, C, AB, AC, BC, ABC.` | a region from the list |
+| `regionLabel('C', 'x')` with two sets | `Venn region "C" references set "C", but the diagram only defines sets A, B.` | a third `set()`, or a region of A and B |
+| `build()` with one set | `A Venn diagram needs 2 or 3 sets, got 1.` | add a second set |
+| `toMermaid()` | `Venn diagrams cannot be rendered to Mermaid: the Mermaid language has no Venn grammar.` | `toSvg()` |
+
+The set and region errors are `Exception\InvalidDiagramException`; the target size, padding and `toMermaid()` errors are `Exception\InvalidArgumentException`. There is no parser, so no parser diagnostic applies.
+
+## Model
+
+`Atelier\Diagram\Venn\`, all `final readonly`:
+
+- `VennDiagram`: `sets` (two or three), `title`, `regionLabels` (region => `Model\Label`), `showLegend`, `targetWidth`, `targetHeight`, `paddingPercent`, `innerPaddingPercent`, `circleStrokeWidth`. `VennDiagram::REGIONS` lists the region names.
+- `VennSet`: `id` (`A`, `B` or `C`, in order), `label`, `cardinality`.

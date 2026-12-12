@@ -1,8 +1,9 @@
 ---
 order: 85
 title: Pie chart
+description: Labelled values drawn as slices of a whole, with a legend. Mermaid pie syntax, PHP builder, layout, themes and errors.
 ---
-# Pie Charts
+# Pie charts
 
 A pie chart splits a whole into labelled slices, each drawn in proportion to its value.
 
@@ -14,21 +15,24 @@ A pie chart splits a whole into labelled slices, each drawn in proportion to its
 <figcaption>The example below: five slices and their values, shown with showData.</figcaption>
 </figure>
 
-- [Overview](#overview)
-- [Format](#format)
+- [When to use](#when-to-use)
+- [Example](#example)
+- [Mermaid syntax](#mermaid-syntax)
 - [Builder API](#builder-api)
-- [Options](#options)
+- [Styling](#styling)
+- [Layout and options](#layout-and-options)
 - [Themes](#themes)
-- [Parse](#parse)
-- [Debug](#debug)
+- [Round-trip](#round-trip)
+- [Errors](#errors)
+- [Model](#model)
 
-## Overview
+## When to use
 
-The model lives in `Atelier\Diagram\Pie\`: `PieChart` (a non-empty list of slices, an optional `Title`, and `showData`) and `PieSlice` (`label`, `value`). All model classes are immutable.
+Use a pie chart for the parts of one whole when there are few of them: where the build time goes, how a budget splits. The legend can show each value, and slices of 5% or more show their percentage.
 
-Reach for it when a few parts make up one whole and their relative size is the point: where time or money goes, how a population divides. Values are in any unit; each slice is drawn as its share of their total.
+A pie chart is a poor fit for values that are not parts of one whole, for many small values, and for values over time.
 
-## Format
+## Example
 
 <!-- example: ../examples/pie-chart.mmd -->
 ```mermaid
@@ -41,11 +45,7 @@ pie showData
     "Packaging" : 8
 ```
 
-This is the Mermaid `pie` grammar: a quoted label, a colon, and a number. `showData` puts each value next to its label in the legend. The title may also follow the header on its line, `pie title Where the build time goes`. Full grammar: [Mermaid support](../mermaid.md#pie-chart-subset).
-
-## Builder API
-
-`PieChartBuilder` (or `Diagram::pie()`, which returns it) is the one way to build the model:
+The same chart, built in PHP:
 
 <!-- example: ../examples/pie-chart.php -->
 ```php
@@ -62,79 +62,136 @@ $diagram = Diagram::pie()
     ->diagram();
 ```
 
-`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
+Render either one with `$diagram->toSvg()`, or `Diagram::fromMermaid($source)->toSvg()` for the Mermaid text. Both give the figure above.
 
-`title()`
-: Sets an optional title.
+## Mermaid syntax
+
+Header: `pie`, then optionally `showData`, then optionally `title Text`, on the same line.
+
+| Statement | Meaning |
+|---|---|
+| `pie showData` | the legend shows each value: `Tests [42]` |
+| `title Where the build time goes` | title, on the header line or on its own line |
+| `"Tests" : 42` | a slice: its label in double quotes, then its value |
+| `'Docs' : 10.5` | a label may be in single quotes |
+
+- A value is written as Mermaid reads it: `42`, `0`, `42.5`; never `.5` or `1e3`.
+- A value is zero or more, and at least one is above zero.
+- Two slices cannot share a label.
+- Slices are drawn in the order written; they are not sorted.
+
+Style statements are rejected in both modes: lenient mode drops nothing in a pie chart.
+
+**Not supported.** Mermaid's documentation has 2 pie examples, and both read as written. What Mermaid reads and this package does not:
+
+| Mermaid feature | Here | Write instead |
+|---|---|---|
+| two slices with the same label | rejected | one slice per label |
+| values that are all zero | rejected | at least one value above zero |
+| `config: pie:` (`textPosition`, `donutHole`, `highlightSlice`) and `themeVariables` in the frontmatter | ignored, with a warning | a [theme](../theming.md) |
+
+## Builder API
+
+`Diagram::pie()` returns a `PieChartBuilder`. Its methods return the builder, except `diagram()` and `build()`.
+
+`slice()`
+: Adds a slice. An empty label, a label already used and a negative value throw.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$title` | `string` | Non-empty title. |
+  | `$label` | `string` | Slice label, shown in the legend. |
+  | `$value` | `int` or `float` | Zero or more. |
 
 `showData()`
-: Gives each value next to its label in the legend, as `Tests [42]`.
+: Shows each value in the legend, after its label: `Tests [42]`.
 
   | Argument | Type | Description |
   |---|---|---|
   | `$showData` | `bool` | `true` by default. |
 
-`slice()`
-: Adds a slice. An empty label, a label used twice, or a value below zero throws.
+`title()`
+: Sets the title, drawn above the chart and written as a `title` statement.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$label` | `string` | Slice label, unique in the chart. |
-  | `$value` | `float\|int` | Zero or more, in any unit. |
+  | `$title` | `string` | Title; a blank one throws. |
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
-: Assembles the immutable `PieChart`. A chart without slices throws, and so does one whose values are all zero.
+: Returns the immutable `PieChart`. A chart without a slice throws, and so does one whose values are all zero.
 
-## Options
+## Styling
+
+No style statements: a pie chart rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../theming.md).
+
+## Layout and options
 
 | Setting | Default | Effect |
 |---|---|---|
-| `title(string)` | none | centered heading above the pie |
-| `showData()` | off | values in the legend |
-| `Theme::spacingUnit` | per preset | pie radius (12 units), margins |
+| `title()` / `title` | none | title above the chart |
+| `showData()` / `showData` | off | values in the legend |
+| `Theme::$spacingUnit` | per preset | radius (12 units), margins, legend spacing |
 
-- **Order**: slices run clockwise from twelve o'clock in the order they were given; they are not sorted.
-- **Labels**: a slice of 5% or more carries its rounded percentage; a narrower one is named only in the legend. A zero slice is listed in the legend and not drawn.
+How it is drawn (`Layout\Pie\PieLayoutEngine`):
 
-`Layout\Pie\PieLayoutEngine` draws each slice as an arc, a whole pie as a circle, and the legend to the right of the pie.
+- Slices run clockwise from 12 o'clock, in the order written. A slice that holds the whole total is drawn as a circle.
+- A slice of 5% or more shows its share inside it, rounded to a whole percent.
+- The legend is to the right of the pie, one swatch and label per slice. A slice of zero is in the legend but not drawn.
 
 ## Themes
 
-Pie charts take `accentColors` for the first slices, then lighter and darker versions of them, as Mermaid derives `pie1` to `pie12`, so slices and their legend keep colors of their own: at least twelve on every preset but `mono()`, which has its six grays. Past that, colors repeat, never on neighbouring slices, and a repeated slice and its legend swatch are hatched in `inkOn()` of their color, so the legend still names each slice. Slices of no value are not drawn and do not count in the colors' round, so the last drawn slice never shares the first one's color. Slices are outlined in `backgroundColor` and their percentages written in `inkOn()` of the slice; the legend uses `mutedTextColor`, the title `textColor`.
+| Theme field | Used for |
+|---|---|
+| `accentColors` | one per slice and its swatch, then lighter and darker versions past the last accent |
+| `backgroundColor` | the canvas, and the line between slices |
+| `mutedTextColor` | legend labels |
+| `textColor` | the title |
+| `fontFamily`, `fontSize`, `spacingUnit`, `strokeWidth` | text, size and lines |
 
-All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
+Percentages are written in `inkOn()` of their slice. When a chart has more slices than the theme has colours, a colour comes back, never on a neighbour of a slice that has it, and the repeat and its swatch are hatched in `inkOn()` of the colour. Slices of zero, drawn only in the legend, take the colours after those of the drawn slices.
 
-<img src="../images/pie-chart-theme.svg" alt="The same pie chart in the mono preset">
+`Theme::mono()` on the example: six grays, so five slices still differ.
 
-`Theme::mono()` on the same slices: six grays, so five slices still differ.
+<img src="../images/pie-chart-theme.svg" alt="The build time pie chart in the mono preset: five slices in grays from black to light gray">
 
-## Parse
+See [Theming](../theming.md).
 
-Header keyword: `pie`.
+## Round-trip
 
-```php
-$diagram = Diagram::fromMermaid($source);        // throws ParseException
-$result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
+`$diagram->toMermaid()` on the example writes it back unchanged:
+
+```mermaid
+pie showData
+    title Where the build time goes
+    "Tests" : 42
+    "Static analysis" : 21
+    "Dependencies" : 18
+    "Docs" : 11
+    "Packaging" : 8
 ```
 
-`toMermaid()` / `toMarkdown()` serialize a built model back, with the title on its own line and each value in the shortest digits that read back the same. A label holding a double quote or a line break is rejected. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#pie-chart-subset).
+- The title is written on its own line, after `pie` or `pie showData`.
+- Labels are written in double quotes, so `'Docs'` comes back as `"Docs"`.
+- A value is written in its shortest exact form: `85.50` comes back as `85.5`.
+- `toMermaid()` rejects a label holding a double quote or a line break.
 
-## Debug
+## Errors
 
-On a rejected source, inspect `ParseResult::getDiagnostic()` (a `ParserDiagnostic` with a message, a stable `code`, and a source span) or catch `ParseException` (`getLineNumber()`, `getSourceLine()`). Render a code frame with `ParserDiagnosticFormatter`:
+| You write | Message | Write instead |
+|---|---|---|
+| `"Refunds" : -3` | `Pie slice "Refunds" must have a value of zero or more, got -3` | a value of zero or more |
+| `"Tests" : 42` twice | `Duplicate pie slice "Tests"` | one slice per label |
+| only `"Tests" : 0` | `Pie chart values must not all be zero` | at least one value above zero |
+| `"Docs" : .5` | `Unsupported pie chart syntax` | `"Docs" : 0.5` |
+| `Tests : 42` | `Unsupported pie chart syntax` | a quoted label: `"Tests" : 42` |
 
-```php
-$result = Diagram::tryFromMermaid($source);
-if ($result->isFailure()) {
-    echo \Atelier\Diagram\Parser\Support\ParserDiagnosticFormatter::format($result->getDiagnostic());
-}
-```
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 1: "pie"`. Every message carries a code, such as `parser.semantic_error`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-See [parser diagnostics](../mermaid.md#debugging).
+## Model
+
+`Atelier\Diagram\Pie\`, all `final readonly`:
+
+- `PieChart`: `slices` (at least one), `title`, `showData`; `total()` sums the values.
+- `PieSlice`: `label`, `value` (a `float`).

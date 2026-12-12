@@ -103,7 +103,7 @@ Header: `stateDiagram-v2` or `stateDiagram`. Without a `direction` line, the dia
 - A state id belongs to one scope. A transition that names a state declared inside another composite is an error: transitions stay inside a composite, or join composites as a whole.
 - A state already used in a transition may be declared a choice, fork or join afterwards. A choice, fork or join never becomes a composite.
 - `%%` starts a comment only on a line of its own, and `;` does not end a statement.
-- `<br>` breaks a state description, a composite label, a transition label or a note. See [line breaks](../mermaid.md#line-breaks).
+- `<br>` breaks a state description, a composite label, a transition label or a note. See [line breaks](../reference/mermaid.md#line-breaks).
 
 **Not supported.** Mermaid's documentation has 22 state diagram examples: 16 read as written, 3 read in lenient mode, 3 are rejected.
 
@@ -337,7 +337,7 @@ stateDiagram-v2
 | `D --> B`, `B` inside composite `A` | `State "B" is declared in two scopes; transitions cannot cross a composite state boundary` | `D --> A` |
 | `classDef hot font-style:italic` | `Unsupported style property "font-style"; supported: fill, stroke, color, stroke-width, stroke-dasharray, font-weight; it only changes the look: parse with strict: false to drop it` | a supported property |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "A -> B"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../mermaid.md#debugging).
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "A -> B"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
 ## Model
 

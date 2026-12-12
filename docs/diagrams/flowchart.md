@@ -105,7 +105,7 @@ Header: `flowchart` or `graph`, then `TD`, `TB`, `LR`, `BT` or `RL`. Without a d
 - Node ids match `[A-Za-z_][A-Za-z0-9_]*`. Mermaid's keywords `class`, `classDef`, `end`, `flowchart`, `graph`, `interpolate`, `linkStyle`, `style` and `subgraph` are not ids.
 - A shape written inside a link declares the node: `A[Start] --> B{Ready?}`.
 - A link may end at a subgraph id: it then meets the subgraph's frame.
-- `<br>` breaks a node, link or subgraph label. See [line breaks](../mermaid.md#line-breaks).
+- `<br>` breaks a node, link or subgraph label. See [line breaks](../reference/mermaid.md#line-breaks).
 - A statement may end with `;`.
 
 **Not supported.** Mermaid's documentation has 116 flowchart examples: 44 read as written, 4 read in lenient mode, 68 are rejected. 50 of the 68 use the `@{ shape: … }` form.
@@ -336,7 +336,7 @@ flowchart TD
 | `click A callback` | `Unsupported flowchart syntax; it only changes the look: parse with strict: false to drop it` | leave it out, or parse with `strict: false` |
 | `style A font-size:20px` | `Unsupported style property "font-size"; supported: fill, stroke, color, stroke-width, stroke-dasharray, font-weight; it only changes the look: parse with strict: false to drop it` | a supported property |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "A -> B"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../mermaid.md#debugging).
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "A -> B"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
 ## Model
 

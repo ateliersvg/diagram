@@ -1,8 +1,9 @@
 ---
 order: 87
 title: Gantt chart
+description: Tasks on a time axis, in sections, placed from dates, durations and dependencies as Mermaid places them. Mermaid gantt syntax, PHP builder, layout, themes and errors.
 ---
-# Gantt Charts
+# Gantt charts
 
 A gantt chart lays tasks out on a time axis, one row each, grouped into sections: when each starts, how long it lasts, and what it waits for.
 
@@ -14,21 +15,24 @@ A gantt chart lays tasks out on a time axis, one row each, grouped into sections
 <figcaption>The example below: tasks placed from dates, durations and dependencies, with their tags.</figcaption>
 </figure>
 
-- [Overview](#overview)
-- [Format](#format)
+- [When to use](#when-to-use)
+- [Example](#example)
+- [Mermaid syntax](#mermaid-syntax)
 - [Builder API](#builder-api)
-- [Options](#options)
+- [Styling](#styling)
+- [Layout and options](#layout-and-options)
 - [Themes](#themes)
-- [Parse](#parse)
-- [Debug](#debug)
+- [Round-trip](#round-trip)
+- [Errors](#errors)
+- [Model](#model)
 
-## Overview
+## When to use
 
-The model lives in `Atelier\Diagram\Gantt\`: `GanttChart` (sections, and an optional `Title`, `GanttDateFormat`, `GanttAxisFormat` and `GanttTickInterval`), `GanttSection` (a title, empty for the tasks written before any section, and its tasks) and `GanttTask` (`label`, a `GanttStart`, a `GanttEnd`, an optional `id`, and `GanttTag`s). A start is a date, `after` other tasks, or the end of the task before; an end is a date, a `GanttDuration`, or `until` other tasks. All model classes are immutable.
+Use a gantt chart to plan work over time: a release plan, project phases, a rollout. Tasks are placed in time as Mermaid places them, so the same source puts every bar at the same dates in both.
 
-Reach for it to plan work over time: release plans, project phases, rollouts. `GanttSchedule` places each task as Mermaid does, so a chart drawn here and the same source drawn by Mermaid put every bar at the same dates.
+Use a [timeline](timeline-diagram.md) instead when the periods are labels rather than dates, and a [kanban board](kanban-diagram.md) when only the state of each task matters.
 
-## Format
+## Example
 
 <!-- example: ../examples/gantt-chart.mmd -->
 ```mermaid
@@ -48,11 +52,7 @@ gantt
     Release : milestone, after beta, 0d
 ```
 
-This is the Mermaid `gantt` grammar. A task is a label, a colon, its tags, then one, two or three items: its end; its start and its end; or its id, its start and its end. A task written with its end only starts when the task before it ends. `after a b` starts when the latest of `a` and `b` ends; `until a` ends when `a` starts. A task without an id can still be referred to as Mermaid names it: `task1`, `task2`, counting only the tasks without an id. Mermaid has no default `dateFormat`: without one it reads a start as `YYYY-MM-DD` and no end date at all, so a source that ends a task on a date needs the line. Full grammar: [Mermaid support](../mermaid.md#gantt-chart-subset).
-
-## Builder API
-
-`GanttChartBuilder` (or `Diagram::gantt()`, which returns it) is the one way to build the model:
+The same chart, built in PHP:
 
 <!-- example: ../examples/gantt-chart.php -->
 ```php
@@ -76,38 +76,58 @@ $diagram = Diagram::gantt()
     ->diagram();
 ```
 
-`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
+Render either one with `$diagram->toSvg()`, or `Diagram::fromMermaid($source)->toSvg()` for the Mermaid text. Both give the figure above.
 
-`title()`
-: Sets an optional title.
+## Mermaid syntax
 
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$title` | `string` | Non-empty title. |
+Header: `gantt`. The statements after it read in any case (`dateFormat`, `DATEFORMAT`).
 
-`dateFormat()`
-: Sets how dates are written, with the dayjs tokens `YYYY`, `MM`, `M`, `DD`, `D`, `HH`, `H`, `mm`, `m`, `ss`, `s` and `SSS`. Dates given as strings to `task()` are read in this format, so set it first.
+| Statement | Meaning |
+|---|---|
+| `title Release plan` | title |
+| `dateFormat YYYY-MM-DD HH:mm` | how dates are written, with the dayjs tokens `YYYY`, `MM`, `M`, `DD`, `D`, `HH`, `H`, `mm`, `m`, `ss`, `s`, `SSS`; it applies to every task, wherever it stands |
+| `axisFormat %b %d` | how the axis writes a date: `%Y %y %m %B %b %d %e %j %a %A %H %I %p %M %S %L %%`, each with an optional `-`, `_` or `0` |
+| `tickInterval 1week` | one tick every interval: a count of `millisecond`, `second`, `minute`, `hour`, `day`, `week` or `month`, with no space |
+| `todayMarker off` | read and left out of the output: no today line is ever drawn |
+| `section Build` | starts a section; tasks before any section form an unnamed one |
+| `API : crit, api, after proto, 3w` | a task: its label, a colon, then its tags, its id, its start and its end; only the end is required |
 
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$format` | `?string` | `YYYY-MM-DD` by default; names the year, the month and the day. Null writes no `dateFormat` line, and then no task may end on a date. |
+- Tags are `active`, `done`, `crit` and `milestone`.
+- A start is a date or `after a b`: when the later of `a` and `b` ends. A task given its end only starts when the task before it ends.
+- An end is a date, a duration (`ms`, `s`, `m`, `h`, `d`, `w`, `M`, `y`, such as `1.5h`) or `until a b`: when the earlier of `a` and `b` starts.
+- A task without an id is known as `task1`, `task2` and so on, counting only the tasks without an id.
+- Tasks are placed in passes, as Mermaid places them, so `after` may name a task further down.
+- Without a `dateFormat` line a start is read as `YYYY-MM-DD` and an end cannot be a date, as in Mermaid.
+- `<br>` is text in a gantt chart.
 
-`axisFormat()`
-: Sets how the axis writes a date, in d3-time-format directives.
+Rejected, because Mermaid would draw something else or nothing:
 
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$format` | `string` | Without one, each label says as much as its spacing needs: the date when labels are a day or more apart, otherwise the time, with the date on the first label of each day, and the seconds when they are less than a minute apart. |
+- `excludes`, `includes`, `weekend`, `weekday` and `inclusiveEndDates`: they move task dates, which this package does not do.
+- The `vert` tag, which Mermaid draws as a vertical line across the chart.
+- A date Mermaid reads only through its loose fallback (`2026-1-1` for `YYYY-MM-DD`), and a year before 0100.
+- A duration that ends past the year 275760, the last date Mermaid can hold.
+- A reference to an unknown task, and references that form a cycle.
+- A label Mermaid reads as a comment (`%` first or second) and an HTML entity such as `#35;`.
 
-`tickInterval()`
-: Puts one axis tick every interval instead of about ten.
+In lenient mode, `click`, `topAxis` and a `todayMarker` other than `off` are dropped and listed in `ParseResult::getWarnings()`. See [lenient mode](../reference/mermaid.md#lenient-mode).
 
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$interval` | `string` | A count and a unit: `1week`, `2day`, `3month`. |
+**Not supported.** Mermaid's documentation has 11 gantt examples: 4 read as written, 7 are rejected.
+
+| Mermaid feature | Here | Write instead |
+|---|---|---|
+| `excludes weekends`, `weekday monday`, `includes`, `weekend friday`, `inclusiveEndDates` | rejected | dates that already skip the days off |
+| the `vert` tag | rejected | a `milestone` task |
+| a `dateFormat` without the year, the month and the day (`HH:mm`, `YYYY`) | rejected | a format that names all three |
+| `dateFormat X` (Unix timestamps) | rejected | a date format |
+| `click`, `topAxis`, `todayMarker` styles | dropped when lenient | leave them out |
+| `displayMode: compact` in the frontmatter | ignored, with a warning | nothing: every task has its own row |
+
+## Builder API
+
+`Diagram::gantt()` returns a `GanttChartBuilder`. Its methods return the builder, except `diagram()` and `build()`.
 
 `section()`
-: Starts a section; the tasks added before any section form an unnamed one.
+: Starts a section. The tasks added before any section form an unnamed one. A blank title throws.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -119,62 +139,130 @@ $diagram = Diagram::gantt()
   | Argument | Type | Description |
   |---|---|---|
   | `$label` | `string` | Task label. |
-  | `$start` | `GanttStart\|DateTimeInterface\|string\|null` | A date, `after a b`, or null for the end of the task before. |
-  | `$end` | `GanttEnd\|GanttDuration\|DateTimeInterface\|string` | A date, a duration such as `3d`, or `until a`. |
-  | `$id` | `?string` | Id other tasks refer to. |
+  | `$start` | `GanttStart`, `DateTimeInterface`, `string` or `null` | A date, `'after a b'`, or null: when the task before ends. |
+  | `$end` | `GanttEnd`, `GanttDuration`, `DateTimeInterface` or `string` | A date, a duration such as `'3d'`, or `'until a'`. |
+  | `$id` | `?string` | The id other tasks refer to. |
   | `$tags` | `list<GanttTag>` | `Active`, `Done`, `Crit`, `Milestone`. |
+
+  A string date is read in the chart's `dateFormat`, so call `dateFormat()` first. `GanttStart::after('a')`, `GanttEnd::until('a')` and `new GanttDuration(2, 'd')` build the same values as objects.
+
+`dateFormat()`
+: Sets how dates are written.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$format` | `?string` | `YYYY-MM-DD` by default; it must name the year, the month and the day. Null writes no `dateFormat` line, and then no task may end on a date. |
+
+`axisFormat()`
+: Sets how the axis writes a date. Without it, a label says as much as its spacing needs: the date when labels are a day or more apart, otherwise the time, with the date on the first label of each day.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$format` | `string` | d3-time-format directives, such as `'%b %d'`. |
+
+`tickInterval()`
+: Puts one tick every interval instead of about ten ticks in all.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$interval` | `string` | A count and a unit, no space: `'1week'`, `'2day'`. |
+
+`title()`
+: Sets the title, drawn above the chart and written as a `title` statement.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$title` | `string` | Title; a blank one throws. |
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
-: Assembles the immutable `GanttChart`. It throws when a section has no task, an id is used twice, a reference names no task, the references form a cycle, a task ends before it starts or past the year 275760, or a task ends on a date without a date format.
+: Returns the immutable `GanttChart`. It throws for a chart without a task, a section without a task, an id used twice, a reference to no task, references that form a cycle, a task that ends before it starts or past the year 275760, and a task that ends on a date without a date format.
 
-## Options
+## Styling
+
+No style statements: a gantt chart rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../theming.md), and the `done`, `active` and `crit` tags.
+
+## Layout and options
 
 | Setting | Default | Effect |
 |---|---|---|
-| `title(string)` | none | centered heading above the chart |
-| `axisFormat(string)` | the date, the time within a day | tick labels |
-| `tickInterval(string)` | about ten ticks | tick spacing |
-| `Theme::spacingUnit` | per preset | row height, axis width (64 units, up to 96), margins |
+| `title()` / `title` | none | title above the chart |
+| `axisFormat()` / `axisFormat` | the date, or the time within a day | tick labels |
+| `tickInterval()` / `tickInterval` | about ten ticks | tick spacing |
+| `Theme::$spacingUnit` | per preset | row height, axis width (64 units, up to 96), margins |
 
-- **Durations**: `ms`, `s`, `m` and `h` add exact time; `d` and `w` add whole days, rounding as dayjs does; `M` and `y` add whole months or years and keep the day of the month when the target month has it. Dates are in UTC.
-- **Ticks**: without `tickInterval`, the ticks fall where d3 puts about ten of them; weeks start on Sunday. An interval that would draw more than 10,000 ticks gives way to the default ones, as in Mermaid. Only every second (third…) tick is labelled when the labels would not clear each other, and every tick keeps its grid line. The axis is 64 spacing units wide, and widens, up to 96, only when that would leave fewer than five labels. A label that would repeat the one before it is not written.
-- **Labels**: a label sits inside its bar when it fits, to the right of it otherwise; a milestone's label is always to its right.
+How it is drawn (`Layout\Gantt\GanttLayoutEngine`):
 
-`Layout\Gantt\GanttLayoutEngine` draws one row per task in source order, each section as a tinted band named in a left column, and the axis below grid lines across the rows. No today line is drawn, so the same chart always gives the same SVG.
+- One row per task, in source order; each section is a tinted band named in a left column, with the axis below grid lines across the rows. No today line is drawn, so the same chart always gives the same SVG.
+- Durations: `ms`, `s`, `m` and `h` add exact time; `d` and `w` add whole days; `M` and `y` add whole months or years. Dates are in UTC.
+- Ticks fall where d3 puts about ten of them, weeks starting on Sunday. When labels would not clear each other only every second (third…) tick is labelled, the axis widening from 64 to at most 96 spacing units when fewer than five labels would be left. With an `axisFormat`, a tick whose label would repeat the one before keeps its grid line only. A task label sits inside its bar when it fits, to the right otherwise; a milestone's label is always to its right.
 
 ## Themes
 
-Each section takes the next of `accentColors`, for its band and its bars; every other band is a little stronger. A `done` task is its section color faded into the band, with a dashed edge, an `active` one is filled with `nodeFillColor` and outlined in its section color, and a `crit` one is ringed in `textColor`, a gap away from the bar, so each reads without color. On a theme with a `backgroundPattern`, the plot covers the pattern. Labels inside a bar are written in `inkOn()` of the bar, the others and the section names in `textColor`, and the axis in `mutedTextColor`.
+| Theme field | Used for |
+|---|---|
+| `accentColors` | one per section, for its band and its bars, then lighter and darker versions of them past the last accent |
+| `nodeFillColor` | the fill of an `active` bar, outlined in the section colour |
+| `textColor` | section names, labels outside a bar, the ring around a `crit` bar |
+| `mutedTextColor` | the axis, tick labels and grid lines |
+| `backgroundColor` | the canvas, and the plot that covers a `backgroundPattern` |
+| `fontFamily`, `fontSize`, `spacingUnit`, `strokeWidth` | text, rows and lines |
 
-All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
+A label inside a bar is written in `inkOn()` of the bar. A `done` bar is its section colour faded, with a dashed edge; every other band is a little stronger, so neighbouring sections stay apart when two accents look alike.
 
-<img src="../images/gantt-chart-theme.svg" alt="The same gantt chart in the neutral preset">
+`Theme::neutral()` on the example: earth-coloured bands and bars on warm paper.
 
-`Theme::neutral()` on the same tasks.
+<img src="../images/gantt-chart-theme.svg" alt="The release plan in the neutral preset: rust, slate and green sections on a beige canvas">
 
-## Parse
+See [Theming](../theming.md).
 
-Header keyword: `gantt`.
+## Round-trip
 
-```php
-$diagram = Diagram::fromMermaid($source);        // throws ParseException
-$result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
+`$diagram->toMermaid()` on the example writes it back unchanged:
+
+```mermaid
+gantt
+    title Release plan
+    dateFormat YYYY-MM-DD
+    axisFormat %b %d
+    section Design
+    Research : done, research, 2026-01-05, 10d
+    Prototype : active, proto, after research, 2w
+    section Build
+    API : crit, api, after proto, 3w
+    Client : client, after proto, 25d
+    Docs : 8d
+    section Launch
+    Beta : beta, after api client, 1w
+    Release : milestone, after beta, 0d
 ```
 
-`toMermaid()` / `toMarkdown()` serialize a built model back: the title, the formats, then each section and its tasks, each in the shortest of Mermaid's three forms that keeps it. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#gantt-chart-subset).
+- The title, `dateFormat`, `axisFormat` and `tickInterval` come first, then each section and its tasks.
+- A task is written `Label : tags, id, start, end`, leaving out the tags, id and start it does not have. A task with an id that starts when the task before ends is written `after` that task.
+- Keywords are written in lower case.
+- `todayMarker off`, and what lenient mode drops, are lost.
+- `toMermaid()` rejects a label holding a colon or an entity, or one that starts as a gantt statement or a comment.
 
-## Debug
+## Errors
 
-On a rejected source, inspect `ParseResult::getDiagnostic()` (a `ParserDiagnostic` with a message, a stable `code`, and a source span) or catch `ParseException` (`getLineNumber()`, `getSourceLine()`). A task that cannot be placed in time is reported at its own line. Render a code frame with `ParserDiagnosticFormatter`:
+| You write | Message | Write instead |
+|---|---|---|
+| `excludes weekends` | `Unsupported gantt chart syntax: excludes, includes, weekend, weekday and inclusiveEndDates move task dates and are not supported` | dates that skip the days off |
+| `dateFormat HH:mm` | `Gantt date format "HH:mm" must name the year, the month and the day, each once` | `dateFormat YYYY-MM-DD HH:mm` |
+| `A : 2026-01-01, 2026-01-05` with no `dateFormat` | `Gantt task end "2026-01-05" is a date, which Mermaid reads only after a dateFormat line; without one it gives the task no length` | add `dateFormat YYYY-MM-DD`, or end on a duration: `4d` |
+| `B : after A, 3d` where `A` is a label | `Gantt task "B" refers to unknown task "A"` | give the task an id: `A : a, 2026-01-01, 3d`, then `after a` |
+| `tickInterval 1 week` | `Gantt tick interval "1 week" must be a positive count of millisecond, second, minute, hour, day, week or month, as in "1week"` | `tickInterval 1week` |
 
-```php
-$result = Diagram::tryFromMermaid($source);
-if ($result->isFailure()) {
-    echo \Atelier\Diagram\Parser\Support\ParserDiagnosticFormatter::format($result->getDiagnostic());
-}
-```
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 3: "excludes weekends"`. Every message carries a code, such as `parser.semantic_error`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-See [parser diagnostics](../mermaid.md#debugging).
+## Model
+
+`Atelier\Diagram\Gantt\`; the model classes are `final readonly`:
+
+- `GanttChart`: `sections`, `title`, `dateFormat` (`GanttDateFormat`), `axisFormat` (`GanttAxisFormat`), `tickInterval` (`GanttTickInterval`); `tasks()` lists every task.
+- `GanttSection`: `title` (empty for the tasks before any section), `tasks`.
+- `GanttTask`: `label`, `start` (`GanttStart`), `end` (`GanttEnd`), `id`, `tags` (`GanttTag`).
+- `GanttStart`: a date, or the ids it comes `after`; `GanttStart::previous()` is the end of the task before. `GanttEnd`: a date, a `GanttDuration` (`value`, `unit`), or the ids it lasts `until`.
+- `GanttSchedule` places the tasks in time as Mermaid does; a task it cannot place throws `GanttTaskException`.

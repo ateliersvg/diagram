@@ -101,7 +101,7 @@ Header: `classDiagram`.
 - A relation marker may sit on either side: `Animal <|-- Dog` and `Dog --|> Animal` are one relation.
 - A member is kept as written. Visibility, type and parentheses are text; so is `~T~` in a member (`+List~int~ items`).
 - A class declared twice keeps its members: a second block adds rows.
-- `<br>` breaks a relation label. A member keeps `<br>` as text. See [line breaks](../mermaid.md#line-breaks).
+- `<br>` breaks a relation label. A member keeps `<br>` as text. See [line breaks](../reference/mermaid.md#line-breaks).
 - A statement takes no `;`.
 
 **Not supported.** Mermaid's documentation has 38 class diagram examples: 20 read as written, 3 read in lenient mode, 15 are rejected.
@@ -322,7 +322,7 @@ classDiagram
 | `classDef hot fill:#fee2e2` above `cssClass "Order" hot` | `Style class "hot" is given below its classDef: Mermaid styles only the classes given it above; it only changes the look: parse with strict: false to drop it` | `cssClass` above `classDef` |
 | `classDef hot stroke-width:2px,fill:#fee2e2` | `Mermaid's class diagram grammar reads no hyphen in the first property: write fill, stroke or color first; it only changes the look: parse with strict: false to drop it` | `classDef hot fill:#fee2e2,stroke-width:2px` |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "namespace Shapes {"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../mermaid.md#debugging).
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "namespace Shapes {"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
 ## Model
 

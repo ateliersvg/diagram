@@ -96,7 +96,7 @@ Header: `block-beta`. The bare `block` header reads the same grammar, unless the
 
 - Ids match `[A-Za-z_][A-Za-z0-9_]*`. A block and a group may not share an id.
 - A link to an id never declared adds a block for it.
-- `<br>` breaks a block, group or link label. See [line breaks](../mermaid.md#line-breaks).
+- `<br>` breaks a block, group or link label. See [line breaks](../reference/mermaid.md#line-breaks).
 - The title comes from the frontmatter.
 
 The dialect of earlier releases, still read under the bare `block` header when a line is `title …`, `block Solver […]`, `group Core […]` or `A -> B`:
@@ -299,7 +299,7 @@ See [Theming](../theming.md).
 | `block` ... `end` | `A block group needs an id, written "block:id"` | `block:g` ... `end` |
 | `style a fill:#969` above the line declaring `a` | `"a" names no block declared above: Mermaid styles only those; it only changes the look: parse with strict: false to drop it` | the `style` below the block |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "db(("DB"))"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../mermaid.md#debugging).
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "db(("DB"))"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
 ## Model
 

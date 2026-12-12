@@ -1,10 +1,11 @@
 ---
 order: 120
 title: Kanban
+description: Columns of work cards. Mermaid kanban syntax, PHP builder, layout, themes and errors.
 ---
-# Kanban Diagrams
+# Kanban diagrams
 
-A kanban board is a set of ordered columns, each holding an ordered stack of cards laid out left to right in source order.
+A kanban board is a row of columns, each holding a stack of cards, in the order they are written.
 
 <figure class="diagram-intro">
 <picture>
@@ -14,23 +15,24 @@ A kanban board is a set of ordered columns, each holding an ordered stack of car
 <figcaption>The example below: three columns, four cards, one with metadata.</figcaption>
 </figure>
 
-- [Overview](#overview)
-- [Format](#format)
+- [When to use](#when-to-use)
+- [Example](#example)
+- [Mermaid syntax](#mermaid-syntax)
 - [Builder API](#builder-api)
-- [Options](#options)
+- [Styling](#styling)
+- [Layout and options](#layout-and-options)
 - [Themes](#themes)
-- [Parse](#parse)
-- [Debug](#debug)
+- [Round-trip](#round-trip)
+- [Errors](#errors)
+- [Model](#model)
 
-## Overview
+## When to use
 
-The model lives in `Atelier\Diagram\Kanban\`: `KanbanDiagram`, `KanbanColumn` (`id`, `label`, ordered `cards`), and `KanbanCard` (`id`, `label`, optional `ticket`, `assigned` and `priority`). All model classes are immutable.
+Use a kanban board to show work items parked at the stages of a workflow: todo, doing and done, or the steps of a review.
 
-Reach for it to show work items moving across the stages of a workflow: a backlog split into todo, doing, and done, or a review pipeline. Layout preserves source order and never sorts, balances, or applies WIP limits. Use a [flowchart](flowchart.md) instead when you need to show transitions between stages rather than the items parked in each one.
+The board keeps your order: it never sorts, balances or limits the cards. Use a [flowchart](flowchart.md) instead to show the moves between stages.
 
-## Format
-
-Kanban round-trips through the Mermaid `kanban` grammar. Indentation carries the structure: a line indented deeper than the current column is one of its cards.
+## Example
 
 <!-- example: ../examples/kanban-diagram.mmd -->
 ```mermaid
@@ -47,11 +49,7 @@ kanban
         SCN-1[Scene renderer]
 ```
 
-An item is `id[Label]`, `[Label]` or bare text; an item without an id gets `column1`, `card1`, and so on. Ids match `[A-Za-z_][A-Za-z0-9_-]*`, so issue-like ids such as `REQ-1` are accepted. Labels are the bracket text and cannot contain `]`. A card may carry `@{ ticket: ..., assigned: ..., priority: ... }`. The title travels in a frontmatter block, since Mermaid kanban has no title statement; the `title Text` line and the `id [Label]` spelling of earlier versions still parse. Tabs in the indentation and any other metadata key are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#kanban-subset).
-
-## Builder API
-
-`KanbanDiagramBuilder` (or `Diagram::kanban()`, which returns it) is the one way to build the model:
+The same diagram, built in PHP:
 
 <!-- example: ../examples/kanban-diagram.php -->
 ```php
@@ -69,84 +67,140 @@ $diagram = Diagram::kanban()
     ->diagram();
 ```
 
-`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
+Render either one with `$diagram->toSvg()`, or `Diagram::fromMermaid($source)->toSvg()` for the Mermaid text. Both give the figure above.
 
-`title()`
-: Sets a title, serialized as a frontmatter block in Mermaid output.
+## Mermaid syntax
 
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$text` | `string` | Non-empty title. |
+Header: `kanban`. Indentation carries the structure.
+
+| Statement | Meaning |
+|---|---|
+| `todo[Todo]` | a column: a line at the shallowest indentation |
+| `    docs[Write the docs]` | a card of the column above: any line indented deeper |
+| `[In progress]` / `Review the parser` | an item without an id; it gets `column1`, `card1` and so on |
+| `id3[Update]@{ ticket: MC-2037, assigned: 'knsv', priority: 'High' }` | card metadata |
+| `title Delivery board` | the title, read for older sources; frontmatter `title:` is the usual form |
+| `todo [Todo]` | the spelling of earlier versions, still read |
+
+- Ids match `[A-Za-z_][A-Za-z0-9_-]*`, so `REQ-1` is an id. A label is the text in brackets and cannot hold `]`.
+- Indentation is in spaces. Any depth past the column's makes a card.
+- Metadata values are bare or quoted, in single or double quotes. `priority` is free text; `Very High`, `High`, `Low` and `Very Low` also draw a coloured rule on the card.
+- `<br>` breaks a card label. See [line breaks](../reference/mermaid.md#line-breaks).
+- Columns and cards keep their source order. A column may have no cards.
+
+**Not supported.** Mermaid's documentation has 3 kanban examples: 2 read as written, 1 is rejected, for a card id used twice.
+
+| Mermaid feature | Here | Write instead |
+|---|---|---|
+| the same card id twice | rejected | one id per card |
+| a metadata key other than `ticket`, `assigned` or `priority` | rejected | one of the three |
+| `config: kanban: ticketBaseUrl` | ignored, with a warning; tickets are not links | nothing |
+| a tab in the indentation | rejected | spaces |
+
+## Builder API
+
+`Diagram::kanban()` returns a `KanbanDiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`.
 
 `column()`
-: Declares a column. Empty labels and duplicate ids throw.
+: Adds a column, after the ones already added. An id used twice or not matching `[A-Za-z_][A-Za-z0-9_-]*`, or a blank label, throws.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$id` | `string` | Unique column identifier. |
-  | `$label` | `string` | Display label. |
+  | `$id` | `string` | Column id. |
+  | `$label` | `string` | Column heading. |
 
 `card()`
-: Appends a card to an existing column. Unknown columns and duplicate card ids throw.
+: Adds a card at the bottom of a column. An unknown column, an id already used by a card, a bad id or a blank label throws.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$columnId` | `string` | Existing column identifier. |
-  | `$id` | `string` | Unique card identifier. |
-  | `$label` | `string` | Card label. |
-  | `$ticket` | `?string` | Reference shown on the card, e.g. `MC-2037`; the id itself is never shown, as in Mermaid. |
+  | `$columnId` | `string` | The column's id. |
+  | `$id` | `string` | Card id, unique across the board; not drawn. |
+  | `$label` | `string` | Card text. |
+  | `$ticket` | `?string` | Reference shown on the card, such as `MC-2037`. |
   | `$assigned` | `?string` | Who works on the card. |
-  | `$priority` | `?string` | Free text, written on the card; `Very High`, `High`, `Low` and `Very Low` also draw a red, orange, blue or light blue rule inside the card's left edge, as in Mermaid, each moved towards `textColor` until it reaches 3:1 against the card; on a gray theme such as `mono()` the rules are grays, darker for a higher priority. |
+  | `$priority` | `?string` | Free text, shown on the card. `Very High`, `High`, `Low` and `Very Low` also draw a coloured rule. |
+
+  A ticket, assignee or priority given as an empty string throws.
+
+`title()`
+: Sets the title, drawn above the board.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$text` | `string` | Title; a blank one throws. |
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
-: Assembles the immutable `KanbanDiagram`. A diagram without columns throws.
+: Returns the immutable `KanbanDiagram`. A board without a column throws.
 
-## Options
+## Styling
+
+No style statements: use a [Theme](#themes).
+
+## Layout and options
 
 | Setting | Default | Effect |
 |---|---|---|
-| `title(string)` | none | heading above the board, written to Mermaid as a frontmatter block |
-| `Theme::spacingUnit` | per preset | lane width, gaps, header height, card padding |
-| `Theme::fontSize` | per preset | card and header text size |
+| `title()` | none | title above the board; a title wider than the board widens the canvas |
+| `Theme::$spacingUnit` | per preset | column width (`27.5 * spacingUnit`, 220px on the default theme), gaps and padding |
+| `Theme::$fontSize` | per preset | card text; tickets and details are smaller |
 
-- **Order**: layout is source-order based and deterministic. Columns run left to right, cards top to bottom, in declaration order. There is no sorting or balancing.
-- **Card wrapping**: card labels wrap into multiple text lines when they exceed the card content width; column width is fixed.
+There is no direction: columns run left to right.
 
-`Layout\Kanban\KanbanLayoutEngine` renders columns as fixed-width lanes with a tinted header showing the label and card count, then stacks cards with a stable gap. A card shows its ticket and details on a first row when it has any, then its label; a card with neither is only as tall as its label. A title wider than the board widens the canvas.
+How it is drawn (`Layout\Kanban\KanbanLayoutEngine`):
+
+- Every column has the same fixed width and the height of the tallest. Its header shows the label and the number of cards.
+- Cards are stacked top down. A card with a ticket, assignee or priority shows them on a first row, the ticket on the left, `assignee · priority` on the right (on a second row when both do not fit); then the label, wrapped to the card's width. The card id is never drawn, as in Mermaid.
+- The four known priorities draw a rule inside the card's left edge: red, orange, blue, light blue, as in Mermaid. The canvas is at least 360 by 260px.
 
 ## Themes
 
-Kanban uses `accentColors` per column: each column takes the next accent as its header tint, then lighter and darker versions of them past the last accent. Lanes use `nodeFillColor`, cards `backgroundColor` so they stand out from their lane, both outlined in `nodeStrokeColor`; labels use `textColor`, and tickets, details and column counts use `mutedTextColor`.
+| Theme field | Used for |
+|---|---|
+| `accentColors` | one per column: its header, tinted at 16% opacity. Past the accents come lighter and darker versions of them |
+| `nodeFillColor` | column bodies |
+| `backgroundColor` | the canvas and the cards |
+| `nodeStrokeColor` | column and card outlines |
+| `textColor` | column labels and card text |
+| `mutedTextColor` | card counts, tickets, assignees and priorities |
+| `textColor` | also the priority rules: each is moved towards it until it reaches 3:1 against the card. On a theme whose accents are all grey, such as `mono()`, the rules are greys, darker for a higher priority |
+| `fontFamily`, `fontSize`, `spacingUnit`, `strokeWidth` | text, sizes and outlines |
 
-All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`); `mono()` collapses the per-column accents to one tone. See [Theming](../theming.md).
+`Theme::blueprint()` on the example: a navy grid and a monospace font.
 
-<img src="../images/kanban-diagram-theme.svg" alt="The same board in the blueprint preset">
+<img src="../images/kanban-diagram-theme.svg" alt="The delivery board in the blueprint preset: three navy columns with tinted headers, white-outlined cards and monospace text on a grid">
 
-`Theme::blueprint()` on the same board: a navy grid and a monospace font.
+See [Theming](../theming.md).
 
-## Parse
+## Round-trip
 
-Header keyword: `kanban`.
+`$diagram->toMermaid()` on the example writes the source back as it is written above. In general:
 
-```php
-$diagram = Diagram::fromMermaid($source);        // throws ParseException
-$result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
-```
+- The title goes to a frontmatter block; a `title` line is not written back.
+- Columns are indented four spaces, cards eight, and every item is written as `id[Label]`, generated ids included: `[In progress]` becomes `column1[In progress]`.
+- Metadata is written in the order ticket, assigned, priority, each value in single quotes: `ticket: 1` becomes `ticket: '1'`.
+- `<br>` and its spellings become `<br/>`.
+- `toMermaid()` rejects a label holding `]`, which no kanban source can carry.
 
-`toMermaid()` / `toMarkdown()` serialize a built model back in Mermaid's own spelling: `id[Label]` items, card metadata, and the title in frontmatter. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#kanban-subset).
+## Errors
 
-## Debug
+| You write | Message | Write instead |
+|---|---|---|
+| `a[Two]` when a card `a` exists | `Duplicate kanban card id "a"` | another id |
+| `a[One]@{ owner: 'x' }` | `Unsupported kanban card metadata "owner", expected ticket, assigned or priority` | `ticket`, `assigned` or `priority` |
+| a tab in the indentation | `Kanban indentation must use spaces only` | spaces |
+| `a[Has ] bracket]` | `Unsupported kanban diagram syntax` | a label without `]` |
+| `kanban` alone | `Kanban diagram must contain at least one column` | a column |
 
-On a rejected source, inspect `ParseResult::getDiagnostic()` (a `ParserDiagnostic` with a message, a stable `code`, and a source span) or catch `ParseException` (`getLineNumber()`, `getSourceLine()`). Render a code frame with `ParserDiagnosticFormatter`:
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 4: "    a[Two]"`. Every message carries a code, such as `parser.semantic_error`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-```php
-$result = Diagram::tryFromMermaid($source);
-if ($result->isFailure()) {
-    echo \Atelier\Diagram\Parser\Support\ParserDiagnosticFormatter::format($result->getDiagnostic());
-}
-```
+## Model
 
-See [parser diagnostics](../mermaid.md#debugging).
+`Atelier\Diagram\Kanban\`, all `final readonly`:
+
+- `KanbanDiagram`: `columns` (a non-empty list of `KanbanColumn`), `title` (a `Model\Title` or null).
+- `KanbanColumn`: `id`, `label`, `cards` (a list of `KanbanCard`).
+- `KanbanCard`: `id`, `label`, `ticket`, `assigned`, `priority`.

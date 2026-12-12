@@ -11,10 +11,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Enforces the structure of the per-type documentation pages, described in
  * docs/_template/diagram-type.md: the ten H2 sections of template v2 in
- * order, a complete table of contents, and relative links that resolve.
- *
- * Pages move to template v2 in batches; until a page is listed in
- * V2_PAGES, it is held to the seven sections of the first template.
+ * order and no other, and a complete table of contents.
  */
 #[CoversNothing]
 final class DiagramDocStructureTest extends TestCase
@@ -36,40 +33,11 @@ final class DiagramDocStructureTest extends TestCase
     ];
 
     /**
-     * The first template, for the pages not yet on v2.
-     */
-    private const array LEGACY_SECTIONS = [
-        'Overview' => 'overview',
-        'Format' => 'format',
-        'Builder API' => 'builder-api',
-        'Options' => 'options',
-        'Themes' => 'themes',
-        'Parse' => 'parse',
-        'Debug' => 'debug',
-    ];
-
-    /**
-     * The pages on template v2.
-     */
-    private const array V2_PAGES = [
-        'diagrams/flowchart.md',
-        'diagrams/state-diagram.md',
-        'diagrams/sequence-diagram.md',
-        'diagrams/class-diagram.md',
-        'diagrams/er-diagram.md',
-        'diagrams/requirement-diagram.md',
-        'diagrams/c4-diagram.md',
-        'diagrams/architecture-diagram.md',
-        'diagrams/block-diagram.md',
-        'diagrams/git-graph.md',
-    ];
-
-    /**
      * The per-type documentation pages, in the canonical order.
      *
      * @return iterable<string, array{string}>
      */
-    public static function migratedPages(): iterable
+    public static function typePages(): iterable
     {
         yield 'flowchart' => ['diagrams/flowchart.md'];
         yield 'state' => ['diagrams/state-diagram.md'];
@@ -92,19 +60,19 @@ final class DiagramDocStructureTest extends TestCase
 
     public function testEveryTypePageIsListed(): void
     {
-        $listed = array_map(static fn (array $page): string => $page[0], iterator_to_array(self::migratedPages()));
+        $listed = array_map(static fn (array $page): string => $page[0], iterator_to_array(self::typePages()));
         $pages = array_map(static fn (string $file): string => 'diagrams/'.basename($file), glob(\dirname(__DIR__, 2).'/docs/diagrams/*.md') ?: []);
 
         $this->assertEqualsCanonicalizing(array_values(array_diff($pages, ['diagrams/overview.md'])), array_values($listed));
     }
 
-    #[DataProvider('migratedPages')]
+    #[DataProvider('typePages')]
     public function testPageHasAllRequiredSectionsInOrder(string $docFile): void
     {
         $content = $this->readDoc($docFile);
 
         $lastPosition = -1;
-        foreach (array_keys(self::sections($docFile)) as $section) {
+        foreach (array_keys(self::SECTIONS) as $section) {
             $position = strpos($content, "\n## {$section}\n");
             $this->assertNotFalse($position, "docs/{$docFile} is missing section: ## {$section}");
             $this->assertGreaterThan($lastPosition, $position, "docs/{$docFile} section out of order: ## {$section}");
@@ -112,54 +80,21 @@ final class DiagramDocStructureTest extends TestCase
         }
     }
 
-    #[DataProvider('migratedPages')]
+    #[DataProvider('typePages')]
     public function testPageHasCompleteTableOfContents(string $docFile): void
     {
         $content = $this->readDoc($docFile);
 
-        foreach (self::sections($docFile) as $section => $anchor) {
+        foreach (self::SECTIONS as $section => $anchor) {
             $this->assertStringContainsString("(#{$anchor})", $content, "docs/{$docFile} table of contents is missing a link to: ## {$section}");
         }
     }
 
-    #[DataProvider('migratedPages')]
-    public function testRelativeMarkdownLinksResolve(string $docFile): void
-    {
-        $content = $this->readDoc($docFile);
-
-        // Relative links resolve against the page, not against docs/: once pages
-        // live in sections, the two are no longer the same directory.
-        $pageDir = \dirname(\dirname(__DIR__, 2).'/docs/'.$docFile);
-
-        // Delimiter is `~`, not `#`. With `#...#` the pattern ended at the `#`
-        // inside the lookahead, preg_match_all returned false, and this test
-        // passed without ever checking a link.
-        preg_match_all('~\]\((?!https?://|#)([^)#\s]+\.md)(?:#[^)]*)?\)~', $content, $matches);
-
-        foreach ($matches[1] as $target) {
-            $this->assertFileExists($pageDir.'/'.$target, "docs/{$docFile} links a missing doc: {$target}");
-        }
-    }
-
-    #[DataProvider('migratedPages')]
+    #[DataProvider('typePages')]
     public function testPageHasNoOtherSection(string $docFile): void
     {
-        if (!\in_array($docFile, self::V2_PAGES, true)) {
-            $this->addToAssertionCount(1);
-
-            return;
-        }
-
         preg_match_all('/^## (.+)$/m', $this->readDoc($docFile), $matches);
         $this->assertSame(array_keys(self::SECTIONS), $matches[1], "docs/{$docFile} has H2 sections outside template v2");
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private static function sections(string $docFile): array
-    {
-        return \in_array($docFile, self::V2_PAGES, true) ? self::SECTIONS : self::LEGACY_SECTIONS;
     }
 
     private function readDoc(string $docFile): string

@@ -14,7 +14,7 @@ Diagram::of($model)->withTheme($theme)->toSvg();       // the diagram's own them
 Diagram::fromMermaid($source)->toSvg();                // the theme the source sets, if any
 ```
 
-A diagram gets its own theme from `withTheme()`, or from the Mermaid source: frontmatter `config: theme:` or an `%%{init: {"theme": "dark"}}%%` directive. Mermaid's `default`, `dark` and `neutral` map to the presets of the same name; `forest` and `base` have none and are reported as a warning. See [Mermaid](mermaid.md#theme). `getTheme()` returns the diagram's own theme, or null.
+A diagram gets its own theme from `withTheme()`, or from the Mermaid source: frontmatter `config: theme:` or an `%%{init: {"theme": "dark"}}%%` directive. Mermaid's `default`, `dark` and `neutral` map to the presets of the same name; `forest` and `base` have none and are reported as a warning. See [Mermaid](reference/mermaid.md#theme). `getTheme()` returns the diagram's own theme, or null.
 
 ## Fields
 

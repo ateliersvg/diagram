@@ -49,7 +49,7 @@ $svg = $diagram->toSvg();
 $canonical = $diagram->toMermaid();
 ```
 
-Flowcharts flow in four directions: `TD` (or `TB`), `LR`, `BT` and `RL`. `strict: false` drops the presentation statements listed under [Lenient mode](mermaid.md#lenient-mode), such as `click` or a style statement with a property outside the supported set, and `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()`; the styles a grammar reads are drawn in both modes. Venn diagrams are built in PHP only.
+Flowcharts flow in four directions: `TD` (or `TB`), `LR`, `BT` and `RL`. `strict: false` drops the presentation statements listed under [Lenient mode](reference/mermaid.md#lenient-mode), such as `click` or a style statement with a property outside the supported set, and `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()`; the styles a grammar reads are drawn in both modes. Venn diagrams are built in PHP only.
 
 ## Diagram types
 

@@ -114,7 +114,7 @@ Header: `sequenceDiagram`.
 - An activation does not stack: `+` or `activate` on a participant already active is an error. A bar left open closes at the last message.
 - A start alone counts by 1. Every message counts, numbered or not. `autonumber 10;` is an error, as in Mermaid; `autonumber 10 ;` is read.
 - `;` may end a statement. `%%` starts a comment only on a line of its own; after a message, it is part of the text.
-- `<br>` breaks a message, a note, a participant label, or the title of a block or branch. See [line breaks](../mermaid.md#line-breaks).
+- `<br>` breaks a message, a note, a participant label, or the title of a block or branch. See [line breaks](../reference/mermaid.md#line-breaks).
 
 **Not supported.** Mermaid's documentation has 38 sequence diagram examples: 22 read as written, 2 read in lenient mode, 14 are rejected. 9 of the 14 use the `@{ "type": … }` form.
 
@@ -328,7 +328,7 @@ sequenceDiagram
 | `loop Every minute` then `end` | `Sequence block must contain at least one message` | a message inside the block |
 | `autonumber 10;` | `Unsupported sequence diagram syntax: Mermaid reads no ";" right after an autonumber number: end the line there, or put a space before the ";"` | `autonumber 10` |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 3: "A->>+B: two"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../mermaid.md#debugging).
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 3: "A->>+B: two"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
 ## Model
 

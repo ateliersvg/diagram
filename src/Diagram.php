@@ -218,10 +218,10 @@ final class Diagram
 
     /**
      * Parses Mermaid source and wraps the model. The grammar is detected
-     * from the header line; see docs/mermaid.md for the supported set.
+     * from the header line; see docs/reference/mermaid.md for the supported set.
      *
      * With $strict false, the presentation statements listed in
-     * docs/mermaid.md (click, a style statement with a property outside the
+     * docs/reference/mermaid.md (click, a style statement with a property outside the
      * supported set, C4 Update* macros…) are dropped so the structure still
      * renders; the styles a grammar reads are drawn in both modes.
      * tryFromMermaid() reports the dropped statements as warnings.

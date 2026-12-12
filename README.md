@@ -142,12 +142,12 @@ $maybe   = Diagram::tryFromMermaid($source); // a ParseResult instead of an exce
 $lenient = Diagram::fromMermaid($source, strict: false); // drops the presentation statements it cannot draw
 ```
 
-`strict: false` drops the presentation statements listed under [Lenient mode](docs/mermaid.md#lenient-mode), such as `click` or a style statement with a property outside the supported set, and `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()`; the styles a grammar reads are drawn in both modes.
+`strict: false` drops the presentation statements listed under [Lenient mode](docs/reference/mermaid.md#lenient-mode), such as `click` or a style statement with a property outside the supported set, and `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()`; the styles a grammar reads are drawn in both modes.
 
 Frontmatter titles, `accTitle` / `accDescr` and `%%` comment lines are read for every grammar.
 
 What the parser accepts, the Markdown renderer emits, and round-trip tests hold both sides to
-it. See [Mermaid support](docs/mermaid.md).
+it. See [Mermaid support](docs/reference/mermaid.md).
 
 ## Render
 
@@ -181,7 +181,7 @@ $diagram->toSvg(Theme::dark());
 - [Every diagram type](docs/diagrams/overview.md): the seventeen side by side.
 - [Theming](docs/theming.md): presets, and the fields each one sets.
 - [Renderers](docs/renderers.md): SVG, Markdown, and canonical Mermaid.
-- [Mermaid support](docs/mermaid.md): the accepted subset, grammar by grammar.
+- [Mermaid support](docs/reference/mermaid.md): the accepted subset, grammar by grammar.
 
 The full documentation is published at [ateliersvg.com/diagram](https://ateliersvg.com/diagram/).
 
