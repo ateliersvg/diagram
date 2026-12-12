@@ -125,11 +125,11 @@ final class ParseErrorsTest extends TestCase
     public function testSourceSyntaxUsesRawSourceLine(): void
     {
         $previous = new \RuntimeException('boom');
-        $exception = ParseErrors::sourceSyntax(new SourceLine(6, '    indented'), 'Bad indentation', ParserDiagnosticCode::IndentationTabs, $previous);
+        $exception = ParseErrors::sourceSyntax(new SourceLine(6, '    indented'), 'Bad indentation', ParserDiagnosticCode::IndentationStep, $previous);
 
         $this->assertSame('Bad indentation at line 6: "    indented"', $exception->getMessage());
         $this->assertSame(6, $exception->getLineNumber());
-        $this->assertSame(ParserDiagnosticCode::IndentationTabs->value, $exception->getDiagnostic()->code);
+        $this->assertSame(ParserDiagnosticCode::IndentationStep->value, $exception->getDiagnostic()->code);
         $this->assertSame($previous, $exception->getPrevious());
     }
 
@@ -164,7 +164,7 @@ final class ParseErrorsTest extends TestCase
         $exception = ParseErrors::expectedOpenBlock(new Line(9, 'else'), 'sequence', 'alt');
 
         $this->assertSame('Expected open sequence alt block at line 9: "else"', $exception->getMessage());
-        $this->assertSame(ParserDiagnosticCode::UnexpectedBlockEnd->value, $exception->getDiagnostic()->code);
+        $this->assertSame(ParserDiagnosticCode::ExpectedOpenBlock->value, $exception->getDiagnostic()->code);
     }
 
     public function testExpectedBlockKind(): void
@@ -172,7 +172,7 @@ final class ParseErrorsTest extends TestCase
         $exception = ParseErrors::expectedBlockKind(new Line(9, 'else'), 'sequence', 'alt', 'loop');
 
         $this->assertSame('Expected sequence alt block, got loop block at line 9: "else"', $exception->getMessage());
-        $this->assertSame(ParserDiagnosticCode::UnexpectedBlockEnd->value, $exception->getDiagnostic()->code);
+        $this->assertSame(ParserDiagnosticCode::ExpectedBlockKind->value, $exception->getDiagnostic()->code);
     }
 
     public function testUnclosedBlockDefaultsEndLineToOpeningLine(): void

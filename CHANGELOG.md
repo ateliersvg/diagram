@@ -79,7 +79,6 @@ Entries marked **Breaking** can need a change to code, to Mermaid sources or to 
 
 ### Removed
 
-- The diagnostic codes no parser raised: `parser.indentation_expected`, `parser.indentation_skip`, `parser.indentation_step`, `parser.unsupported_branch`, `parser.unsupported_model`, and `parser.expected_block_kind` / `parser.expected_open_block`, which `BlockScanner` now reports as `parser.unexpected_block_end`; code comparing against these `ParserDiagnosticCode` cases must drop them
 - The 420 x 260 minimum canvas of mindmaps and the 680 x 220 one of timelines: both fit their content
 - The id printed under a block's label, and a kanban card's id, which Mermaid never shows: a card shows its ticket
 

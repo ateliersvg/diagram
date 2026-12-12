@@ -28,8 +28,13 @@ final class ParserDiagnosticCodeTest extends TestCase
             'parser.empty_label',
             'parser.empty_list_item',
             'parser.empty_value',
+            'parser.expected_block_kind',
             'parser.expected_header',
+            'parser.expected_open_block',
             'parser.ignored_statement',
+            'parser.indentation_expected',
+            'parser.indentation_skip',
+            'parser.indentation_step',
             'parser.indentation_tabs',
             'parser.invalid_enum',
             'parser.line_too_long',
@@ -42,6 +47,8 @@ final class ParserDiagnosticCodeTest extends TestCase
             'parser.unexpected_block_end',
             'parser.unexpected_branch',
             'parser.unknown_header',
+            'parser.unsupported_branch',
+            'parser.unsupported_model',
             'parser.unsupported_syntax',
         ];
 
