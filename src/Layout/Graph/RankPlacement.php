@@ -31,10 +31,12 @@ final class RankPlacement
      * @param list<array{0: string, 1: string}> $edges   [from id, to id]
      * @param array<string, float>              $trail   room a node keeps after it, beyond the gap, for its self-loops
      * @param array<string, string>             $leaders the node each follower keeps to, by follower, in another rank
+     * @param array<int, list<int>>             $stand   by edge, the ends (0, 1) that stand for a cluster: the edge does not pull them
+     * @param array<string, string>             $groups  the innermost cluster of each node in one
      *
      * @return array<string, float> centre of each node across the flow; the nearest edge of any node is at 0
      */
-    public static function centres(array $ranks, array $sizes, array $edges, float $gap, array $trail = [], array $leaders = []): array
+    public static function centres(array $ranks, array $sizes, array $edges, float $gap, array $trail = [], array $leaders = [], array $stand = [], array $groups = []): array
     {
         $rankOf = [];
         foreach ($ranks as $rank => $ids) {
@@ -45,10 +47,14 @@ final class RankPlacement
 
         /** @var array<string, list<string>> $neighbours */
         $neighbours = [];
-        foreach ($edges as [$from, $to]) {
+        foreach ($edges as $index => [$from, $to]) {
             if ($rankOf[$from] !== $rankOf[$to] && ($leaders[$from] ?? null) !== $to && ($leaders[$to] ?? null) !== $from) {
-                $neighbours[$from][] = $to;
-                $neighbours[$to][] = $from;
+                if (!\in_array(0, $stand[$index] ?? [], true)) {
+                    $neighbours[$from][] = $to;
+                }
+                if (!\in_array(1, $stand[$index] ?? [], true)) {
+                    $neighbours[$to][] = $from;
+                }
             }
         }
 
@@ -62,11 +68,17 @@ final class RankPlacement
                 $desired = [];
                 foreach ($ids as $id) {
                     $around = [];
+                    $mates = [];
                     foreach ($neighbours[$id] ?? [] as $other) {
                         if (($rankOf[$other] - $rank) * $step < 0) {
                             $around[] = $centre[$other];
+                            if (isset($groups[$id]) && ($groups[$other] ?? null) === $groups[$id]) {
+                                $mates[] = $centre[$other];
+                            }
                         }
                     }
+                    // In a cluster, a node lines up with the nodes of its own.
+                    $around = [] === $mates ? $around : $mates;
                     $desired[$id] = isset($leaders[$id]) ? $centre[$leaders[$id]] : ([] === $around ? $centre[$id] : self::median($around));
                 }
                 $centre = array_replace($centre, self::packed($ids, $desired, $sizes, $gap, $trail, $leaders));

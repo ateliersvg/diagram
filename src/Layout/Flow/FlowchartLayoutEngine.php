@@ -214,6 +214,7 @@ final class FlowchartLayoutEngine
             // The router widens the gaps its bends and labels need.
             nodeGap: ($hasEdgeLabels ? 4.5 : 3.0) * $su,
             rankGap: 7.0 * $su,
+            clusterEnds: array_filter(array_map(static fn ($edge): array => array_keys(array_filter([!isset($sizes[$edge->from]), !isset($sizes[$edge->to])])), $flowchart->edges)),
         );
         $placed = $this->graphs->arrange($graph, $su, $margin, $margin + $this->titles->blockHeight($flowchart->title, $theme), 360.0, 220.0);
         $frames = $placed->frames;

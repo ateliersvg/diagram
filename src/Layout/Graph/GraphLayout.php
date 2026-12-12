@@ -115,7 +115,13 @@ final readonly class GraphLayout
             }
             $layers = null === $graph->layers ? null : array_values(array_filter(array_map(static fn (array $layer): array => array_values(array_filter($layer, static fn (string $id): bool => isset($in[$id]))), $graph->layers)));
             $subClusters = $clusters->only($part);
-            $sub = new Graph(array_intersect_key($graph->sizes, $in), $edges, $graph->direction, $labels, $subClusters, array_intersect_key($graph->titles, $subClusters->labels), $layers, $graph->nodeGap, $graph->rankGap, $graph->portPitch, $graph->stub, array_values(array_filter($graph->attached, static fn (array $pair): bool => isset($in[$pair[0]]))));
+            $clusterEnds = [];
+            foreach ($indexes as $local => $index) {
+                if (isset($graph->clusterEnds[$index])) {
+                    $clusterEnds[$local] = $graph->clusterEnds[$index];
+                }
+            }
+            $sub = new Graph(array_intersect_key($graph->sizes, $in), $edges, $graph->direction, $labels, $subClusters, array_intersect_key($graph->titles, $subClusters->labels), $layers, $graph->nodeGap, $graph->rankGap, $graph->portPitch, $graph->stub, array_values(array_filter($graph->attached, static fn (array $pair): bool => isset($in[$pair[0]]))), $clusterEnds);
             $arranged[] = $this->single($sub, $subClusters, $su, 0.0, 0.0, 0.0, 0.0);
             $edgesOf[] = $indexes;
         }
@@ -227,7 +233,8 @@ final readonly class GraphLayout
                 $leaders[$one] = $other;
             }
         }
-        $centres = RankPlacement::centres($ranked, $across, $edgeEnds, $nodeGap, $trails, $leaders);
+        $groups = array_filter(array_map(static fn (array $path): ?string => [] === $path ? null : $path[\count($path) - 1], $clusters->paths), static fn (?string $group): bool => null !== $group);
+        $centres = RankPlacement::centres($ranked, $across, $edgeEnds, $nodeGap, $trails, $leaders, $graph->clusterEnds, $groups);
         $thickness = [];
         foreach ($ranked as $rank => $ids) {
             $thickness[$rank] = max([0.0, ...array_map(static fn (string $id): float => $along[$id], $ids)]);
@@ -388,7 +395,7 @@ final readonly class GraphLayout
             $ranked[] = $clusters->grouped($layer);
         }
 
-        return [] === $ranked ? [$ids] : $ranked;
+        return [] === $ranked ? [$ids] : $clusters->ordered($ranked, $graph->edges);
     }
 
     /**

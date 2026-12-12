@@ -84,6 +84,7 @@ Entries marked **Breaking** can need a change to code, to Mermaid sources or to 
 
 ### Fixed
 
+- Flowchart subgraphs kept the order their nodes came in, so an edge between two of them could run across a third, and a two-node chain in a subgraph bent towards an edge from outside; subgraphs are now ordered in each rank where their edges lead, a node in a subgraph lines up with the nodes of its own, and an edge to a subgraph no longer pulls the node it is drawn from. On Mermaid's subgraph example `one --> two` no longer crosses `three`; over the flowcharts of Mermaid's documentation that load, crossings fall from 3 to 2, edges over an unrelated subgraph from 1 to 0 and bends from 150 to 140
 - In a state diagram drawn left to right or right to left, `note left of` sat above its state and `note right of` below it; as in Mermaid, which ranks a note before or after its state, a note now sits in the rank on its side, placed where its link crosses the fewest edges, level with its state unless another node needs that place, and its dashed link is routed like an edge, clear of the transitions
 - A `<br>` in a C4 element, boundary or relationship text was drawn as text; it breaks the line, as Mermaid's C4 renderer breaks it, the element grows to hold its lines, and `toMermaid()` writes it back as `<br/>` (a C4 text built with `"\n"` used to be rejected)
 - Branch names over the lanes of a top to bottom or bottom to top git graph stood two spacing units apart and looked run together with eight branches; neighbouring names now keep three units between them

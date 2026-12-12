@@ -109,6 +109,26 @@ final class GraphClustersTest extends TestCase
         $this->assertSame(['x' => 0.0, 'y' => 14.0, 'z' => 27.0], $centres);
     }
 
+    public function testOrderingMovesClustersWhereTheirEdgesLeadAndKeepsTheRest(): void
+    {
+        $clusters = GraphClusters::of(['x', 'y', 'p', 'q', 'r'], [
+            ['id' => 'P', 'label' => 'P', 'parent' => null, 'nodes' => ['p']],
+            ['id' => 'Q', 'label' => 'Q', 'parent' => null, 'nodes' => ['q']],
+            ['id' => 'R', 'label' => 'R', 'parent' => null, 'nodes' => ['r']],
+        ]);
+
+        // x --> q and y --> p cross; R, with no edge out, stays where it is.
+        $this->assertSame([['x', 'y'], ['q', 'p', 'r']], $clusters->ordered([['x', 'y'], ['p', 'q', 'r']], [['x', 'q'], ['y', 'p']]));
+        $this->assertSame([['x', 'y'], ['p', 'q', 'r']], $clusters->ordered([['x', 'y'], ['p', 'q', 'r']], [['x', 'p'], ['y', 'q']]));
+    }
+
+    public function testOrderingLeavesRanksWithoutClustersAlone(): void
+    {
+        $clusters = GraphClusters::of(['x', 'y', 'p', 'q'], []);
+
+        $this->assertSame([['x', 'y'], ['p', 'q']], $clusters->ordered([['x', 'y'], ['p', 'q']], [['x', 'q'], ['y', 'p']]));
+    }
+
     private static function xyz(): FlowchartBuilder
     {
         return Diagram::flowchart()->node('x', 'X')->node('y', 'Y')->node('z', 'Z')->edge('x', 'y')->edge('y', 'z');
