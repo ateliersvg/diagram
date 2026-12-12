@@ -17,6 +17,8 @@ description: How Diagram::fromMermaid() detects a grammar and reads the frontmat
 - [Input limits](#input-limits)
 - [Round-trip guarantees](#round-trip-guarantees)
 
+New to this package with Mermaid sources in hand? Start with [Coming from Mermaid](../coming-from-mermaid.md).
+
 ## Compatibility matrix
 
 The parser tests run every example of Mermaid's syntax pages (Mermaid 12.4.1, 379 examples) through `Diagram::fromMermaid()`. "Read" examples parse as written and write back the same diagram; "lenient" ones parse with `strict: false`, which drops presentation statements; "rejected" ones fail in both modes, at a line and with a message the tests pin down.

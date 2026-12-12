@@ -147,7 +147,7 @@ $lenient = Diagram::fromMermaid($source, strict: false); // drops the presentati
 Frontmatter titles, `accTitle` / `accDescr` and `%%` comment lines are read for every grammar.
 
 What the parser accepts, the Markdown renderer emits, and round-trip tests hold both sides to
-it. See [Mermaid support](docs/reference/mermaid.md).
+it. See the [Mermaid reference](docs/reference/mermaid.md), and [Coming from Mermaid](docs/coming-from-mermaid.md) to check sources written for Mermaid.
 
 ## Render
 
@@ -181,7 +181,8 @@ $diagram->toSvg(Theme::dark());
 - [Every diagram type](docs/diagrams/overview.md): the seventeen side by side.
 - [Theming](docs/theming.md): presets, and the fields each one sets.
 - [Renderers](docs/renderers.md): SVG, Markdown, and canonical Mermaid.
-- [Mermaid support](docs/reference/mermaid.md): the accepted subset, grammar by grammar.
+- [Coming from Mermaid](docs/coming-from-mermaid.md): what reads the same, what differs, and how to check your sources.
+- [Mermaid reference](docs/reference/mermaid.md): detection, common syntax, lenient mode, diagnostics, and a compatibility matrix.
 
 The full documentation is published at [ateliersvg.com/diagram](https://ateliersvg.com/diagram/).
 
