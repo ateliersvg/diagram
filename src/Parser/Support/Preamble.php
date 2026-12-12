@@ -191,13 +191,13 @@ final readonly class Preamble
             if (null === $keyword) {
                 $keyword = rtrim(HeaderParser::keyword($trimmed), ';');
                 if (\in_array($keyword, self::TERMINATED_GRAMMARS, true)) {
-                    $lines[$index] = self::stripTerminator($lines[$index]);
+                    $lines[$index] = self::stripTerminator($lines[$index], $keyword);
                 }
                 continue;
             }
 
             if (\in_array($keyword, self::TERMINATED_GRAMMARS, true)) {
-                $lines[$index] = self::stripTerminator($lines[$index]);
+                $lines[$index] = self::stripTerminator($lines[$index], $keyword);
                 $trimmed = trim($lines[$index]);
             }
 
@@ -544,13 +544,14 @@ final readonly class Preamble
      * and `&amp;` end with the same character and stay, except on a style
      * line that holds a colour, where Mermaid takes `#f96;` for the colour
      * and the end of the statement. A number right before it keeps it, on
-     * an `autonumber` line: Mermaid's lexer reads a number there only when
-     * a space or a line end follows, so it rejects `autonumber 10;`.
+     * a sequence diagram's `autonumber` line: Mermaid's lexer reads a
+     * number there only when a space or a line end follows, so it rejects
+     * `autonumber 10;`. In the other grammars `autonumber` is an id.
      */
-    private static function stripTerminator(string $raw): string
+    private static function stripTerminator(string $raw, string $keyword): string
     {
         $trimmed = rtrim($raw);
-        if (1 === preg_match('/^\s*autonumber\b.*[0-9];$/', $trimmed)) {
+        if ('sequenceDiagram' === $keyword && 1 === preg_match('/^\s*autonumber\b.*[0-9];$/', $trimmed)) {
             return $raw;
         }
         $styled = 1 === preg_match('/^\s*(?:classDef|style|linkStyle)\s.*:\S*#.*;$/', $trimmed);

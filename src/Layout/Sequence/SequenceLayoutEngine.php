@@ -306,7 +306,10 @@ final class SequenceLayoutEngine
             }
             [$blockX, $top, $blockWidth, $blockHeight] = $this->blockFrame($block, $blockSlots[$order], $messageTopEdges, $messageBottomEdges, $branchReserves, $margin, $width, $su);
             $nodes[] = new RectNode($blockX, $top, $blockWidth, $blockHeight, $blockStyle, 6.0);
-            array_push($nodes, ...LabelLines::of($this->measurer, $block->kind->value.' '.$block->label, $blockTextStyle)->nodes($blockX + $su, $top + 0.6 * $su, $blockTextStyle));
+            // The title stands on a halo, as a branch title does, so no lifeline runs through it.
+            $titleLines = LabelLines::of($this->measurer, $block->kind->value.' '.$block->label, $blockTextStyle);
+            $nodes[] = new RectNode($blockX + 0.6 * $su, $top + 0.6 * $su, $titleLines->width + 0.8 * $su, $titleLines->height, ShapeStyle::filled($theme->backgroundColor));
+            array_push($nodes, ...$titleLines->nodes($blockX + $su, $top + 0.6 * $su, $blockTextStyle));
 
             foreach ($block->branches as $branch) {
                 if ($branch->firstMessageIndex === $block->firstMessageIndex) {

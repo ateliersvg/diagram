@@ -109,6 +109,14 @@ final class PreambleTest extends TestCase
         $this->assertSame(['graph TD', '    A --> B', '    B --> C'], explode("\n", $preamble->source));
     }
 
+    public function testKeepsTheSemicolonAfterAnAutonumberNumberInSequenceDiagramsOnly(): void
+    {
+        $this->assertSame("sequenceDiagram\n    autonumber 10;", Preamble::read("sequenceDiagram\n    autonumber 10;")->source);
+        // Elsewhere autonumber is an id like any other, and the ; ends the statement.
+        $this->assertSame("graph TD\n    autonumber --> B1", Preamble::read("graph TD\n    autonumber --> B1;")->source);
+        $this->assertSame("erDiagram\n    autonumber ||--o{ B : has2", Preamble::read("erDiagram\n    autonumber ||--o{ B : has2;")->source);
+    }
+
     #[DataProvider('textThatLooksLikeACommentOrATerminator')]
     public function testACommentTakesAWholeLineAndASemicolonIsTextElsewhere(string $source): void
     {
