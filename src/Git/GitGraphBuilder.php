@@ -318,16 +318,13 @@ final class GitGraphBuilder
     }
 
     /**
-     * Generates a deterministic 7-character hex commit id.
-     */
-    /**
-     * A branch name Mermaid can read back: bare, or quoted when it holds
-     * more than letters, digits, dashes, dots and slashes.
+     * Checks that Mermaid can read the branch name: non-empty, on one line,
+     * and quotable, so with no double quote and single quote both.
      */
     private static function assertBranchName(string $name): void
     {
-        if ('' === $name || 1 === preg_match('/["\r\n]/', $name)) {
-            throw new InvalidDiagramException(\sprintf('Branch name "%s" must be non-empty and contain no double quote or line break.', $name));
+        if ('' === $name || 1 === preg_match('/[\r\n]/', $name) || (str_contains($name, '"') && str_contains($name, "'"))) {
+            throw new InvalidDiagramException(\sprintf('Branch name "%s" must be non-empty, on one line, and hold no double quote and single quote both.', $name));
         }
     }
 
@@ -338,6 +335,9 @@ final class GitGraphBuilder
         }
     }
 
+    /**
+     * Generates a deterministic 7-character hex commit id.
+     */
     private function nextAutoId(): string
     {
         return substr(md5('atelier-diagram-commit-'.++$this->autoIdSequence), 0, 7);

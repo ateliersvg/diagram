@@ -244,32 +244,34 @@ final class GitGraphBuilderTest extends TestCase
         $this->assertSame('trunk', $graph->commits[0]->branch);
     }
 
-    public function testNamesTheMainBranchOnlyFirstAndWithoutADoubleQuote(): void
+    public function testNamesTheMainBranchOnlyFirstAndWithoutBothQuotes(): void
     {
-        foreach (['after a commit' => static fn (): GitGraphBuilder => (new GitGraphBuilder())->commit()->mainBranch('trunk'), 'with a double quote' => static fn (): GitGraphBuilder => (new GitGraphBuilder())->mainBranch('my "trunk"')] as $case => $build) {
+        foreach (['after a commit' => static fn (): GitGraphBuilder => (new GitGraphBuilder())->commit()->mainBranch('trunk'), 'with both quotes' => static fn (): GitGraphBuilder => (new GitGraphBuilder())->mainBranch('my "trunk\'s"')] as $case => $build) {
             try {
                 $build();
                 $this->fail('Expected an InvalidDiagramException '.$case.'.');
             } catch (InvalidDiagramException $exception) {
-                $this->assertStringContainsString('after a commit' === $case ? 'before any commit' : 'contain no double quote or line break', $exception->getMessage());
+                $this->assertStringContainsString('after a commit' === $case ? 'before any commit' : 'hold no double quote and single quote both', $exception->getMessage());
             }
         }
     }
 
     /**
-     * Mermaid reads a quoted branch name, spaces and all; a double quote or
-     * a line break it cannot read, so the builder refuses them at once
-     * rather than when the graph is written back.
+     * Mermaid reads a quoted branch name, spaces and all, and a double
+     * quote in single quotes; a name with both quotes or a line break it
+     * cannot read, so the builder refuses them at once rather than when the
+     * graph is written back.
      */
     public function testABranchNameIsCheckedWhenTheBranchIsCreated(): void
     {
         $this->assertSame('my feature', (new GitGraphBuilder())->commit()->branch('my feature')->build()->branches[1]->name);
-        foreach (['', 'a"b', "a\nb"] as $name) {
+        $this->assertSame('a"b', (new GitGraphBuilder())->commit()->branch('a"b')->build()->branches[1]->name);
+        foreach (['', 'a"b\'c', "a\nb"] as $name) {
             try {
                 (new GitGraphBuilder())->commit()->branch($name);
                 $this->fail('Expected an InvalidDiagramException for '.json_encode($name).'.');
             } catch (InvalidDiagramException $exception) {
-                $this->assertStringContainsString('must be non-empty and contain no double quote or line break', $exception->getMessage());
+                $this->assertStringContainsString('must be non-empty, on one line, and hold no double quote and single quote both', $exception->getMessage());
             }
         }
     }

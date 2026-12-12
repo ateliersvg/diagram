@@ -92,7 +92,7 @@ Sections are now optional, and one period can carry several events: `2026-03 : B
 - Architecture and block diagrams are written as `architecture-beta` and `block-beta`. An architecture id that Mermaid reads as a keyword or a side, such as `Buyer`, `in` or `title_bar`, is written with a leading underscore (`service _Buyer[Buyer]`); the parser takes it off again.
 - Kanban cards are written as `id[Label]`, columns and cards indented by their depth.
 - Requirement field values that hold more than words are quoted: `id: "REQ-1"`, and so is a value starting with a requirement keyword, `type: "test suite"`. `risk` and `verifyMethod` are written bare.
-- A git branch name that is not a plain word is quoted: `branch "my feature"`.
+- A git branch name that is not a plain word, starts with a digit or `title`, or is a git graph keyword, is quoted: `branch "my feature"`, `branch "2024-fix"`, `branch "commit"`; one holding a double quote is single-quoted.
 - A mindmap root built without a shape is written as a plain label.
 - `describedAs()` on a block diagram, a mindmap or a kanban board is not written: Mermaid has no `accTitle` or `accDescr` there. The SVG keeps the title and description.
 
@@ -114,4 +114,4 @@ Every SVG changes. The layouts of flowchart, state, class, ER, requirement and C
   - a mindmap label that reads as a shaped node, such as `f(x)`: `Cannot render mindmap to Mermaid: node label reads as a shaped node; give the node that shape.`
   - a block id that is a Mermaid keyword: `Cannot render block diagram to Mermaid: block id "end" is a Mermaid keyword.`
   - a requirement field holding a double quote where Mermaid cannot read it bare (a line break already threw in 0.8.0).
-- The builders reject what Mermaid would not read, where 0.8.0 accepted it: `GitGraphBuilder` a branch name with a double quote or a line break, an empty commit id, and a merge of two branches with the same head; `RequirementDiagramBuilder::field()` a field, risk or verify method Mermaid does not read. `StateDiagramBuilder::style()` replaces a state's style instead of merging into it, and `transition('[*]', …)` means the start or the end, as in the parser.
+- The builders reject what Mermaid would not read, where 0.8.0 accepted it: `GitGraphBuilder` a branch name with a line break or with both a double and a single quote, an empty commit id, and a merge of two branches with the same head; `RequirementDiagramBuilder::field()` a field, risk or verify method Mermaid does not read. `StateDiagramBuilder::style()` replaces a state's style instead of merging into it, and `transition('[*]', …)` means the start or the end, as in the parser.

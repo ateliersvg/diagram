@@ -7,6 +7,7 @@ return [
     'state-bom' => Atelier\Diagram\State\StateDiagram::class,
     'state-comments' => Atelier\Diagram\State\StateDiagram::class,
     'git' => Atelier\Diagram\Git\GitGraph::class,
+    'git-names' => Atelier\Diagram\Git\GitGraph::class,
     'sequence' => Atelier\Diagram\Sequence\SequenceDiagram::class,
     'sequence-alt-block' => Atelier\Diagram\Sequence\SequenceDiagram::class,
     'sequence-comments-whitespace' => Atelier\Diagram\Sequence\SequenceDiagram::class,

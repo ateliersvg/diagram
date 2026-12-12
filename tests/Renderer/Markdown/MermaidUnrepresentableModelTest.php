@@ -231,7 +231,7 @@ final class MermaidUnrepresentableModelTest extends TestCase
                 branches: [new Branch('main'), new Branch('')],
                 commits: [],
             )),
-            'branch name "" must be non-empty and contain no double quote or line break',
+            'branch name "" must be non-empty, on one line, and hold no double quote and single quote both',
         ];
 
         yield 'git pending branch forks from a missing commit' => [
