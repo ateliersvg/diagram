@@ -166,7 +166,8 @@ final class SvgRenderer implements RendererInterface
         }
 
         if ($node instanceof RectNode) {
-            $rx = $node->cornerRadius > 0.0 ? $this->round($node->cornerRadius) : null;
+            // A radius past half a side would round that side alone, into an ellipse rather than a pill.
+            $rx = $node->cornerRadius > 0.0 ? $this->round(min($node->cornerRadius, $node->width / 2.0, $node->height / 2.0)) : null;
             $builder->rect($this->round($node->x), $this->round($node->y), $this->round($node->width), $this->round($node->height), $rx);
             $this->applyShapeStyle($builder, $node->style);
             $builder->end();

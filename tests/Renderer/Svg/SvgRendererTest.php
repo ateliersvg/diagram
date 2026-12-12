@@ -192,6 +192,19 @@ final class SvgRendererTest extends TestCase
         $this->assertStringContainsString('x2="10.01"', $svg);
     }
 
+    public function testACornerRadiusPastHalfASideMakesAPillNotAnEllipse(): void
+    {
+        $scene = new Scene(100.0, 100.0, null, [
+            new RectNode(0.0, 0.0, 70.0, 24.0, ShapeStyle::filled('#000'), 999.0),
+            new RectNode(0.0, 30.0, 70.0, 24.0, ShapeStyle::filled('#000'), 5.0),
+        ]);
+
+        $svg = (new SvgRenderer())->render($scene);
+
+        $this->assertStringContainsString('width="70" height="24" rx="12"', $svg);
+        $this->assertStringContainsString('width="70" height="24" rx="5"', $svg);
+    }
+
     public function testNestedGroupsCarryOpacity(): void
     {
         $scene = new Scene(100.0, 100.0, null, [

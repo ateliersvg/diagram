@@ -25,7 +25,7 @@ The model lives in `Atelier\Diagram\Venn\`: `VennDiagram` and `VennSet` (`id`, `
 
 Sets receive the ids `A`, `B`, `C` in declaration order. Regions are addressed by the ids of the sets they intersect: `A`, `B`, `C` for the exclusive regions, `AB`, `AC`, `BC` for the pairwise intersections, `ABC` for the center.
 
-Reach for it to show membership overlap between a small number of categories: skills shared across roles, features across plans, tags across documents. Cardinalities are carried by the model but the schematic layout does not size regions by them.
+Reach for it to show membership overlap between a small number of categories: skills shared across roles, features across plans, tags across documents. A set's cardinality is written under its name; the schematic layout does not size regions by it.
 
 ## Format
 
@@ -52,7 +52,7 @@ Diagram::of($diagram)->saveSvg('skills.svg');
 ```
 
 `set()`
-: Adds set A, B, then C. A fourth set throws; cardinality is optional and does not affect schematic layout.
+: Adds set A, B, then C. A fourth set throws; cardinality is optional, written under the set name, and does not affect schematic layout.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -118,7 +118,7 @@ Diagram::of($diagram)->saveSvg('skills.svg');
 
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Venn\VennLayoutEngine` uses fixed schematic geometry: 2 sets as equal circles side by side, 3 sets on an equilateral triangle. Set labels sit outside the circles, region labels at approximate region centroids. The radius grows automatically when a region label is wider than the default circle.
+`Layout\Venn\VennLayoutEngine` uses fixed schematic geometry: 2 sets as equal circles side by side, 3 sets on an equilateral triangle. Set labels sit outside the circles, A and B above, each over its circle's outer half and wrapped to fit, C below, with the cardinality in a smaller muted line under the name; region labels sit at approximate region centroids. A `targetSize()` diagram keeps the set labels outside too and shrinks the circles to leave them room. The radius grows automatically when a region label is wider than the default circle.
 
 <img src="../images/venn-diagram-two-sets.svg" alt="Two overlapping sets with labelled regions">
 
@@ -126,7 +126,7 @@ Two sets instead of three. The layout engine places circles and region labels fr
 
 ## Themes
 
-Venn diagrams fill the circles with `accentColors` at 0.3 opacity and outline them in the full color; the same palette drives the legend swatches. A `targetSize()` diagram outlines its circles in `nodeStrokeColor` instead. Region labels, and set labels drawn inside a circle, are in `inkOn()` of the color they sit on; set labels outside use `textColor`. Text uses `fontFamily` / `fontSize`. A palette of at least 2 (3 for a triple diagram) distinct accent colors reads best; colors are cycled by set index.
+Venn diagrams fill the circles with `accentColors` at 0.3 opacity and outline them in the full color; the same palette drives the legend swatches. A `targetSize()` diagram outlines its circles in `nodeStrokeColor` instead. Region labels are in `inkOn()` of the color they sit on; set labels use `textColor` and cardinalities `mutedTextColor`. Text uses `fontFamily` / `fontSize`. A palette of at least 2 (3 for a triple diagram) distinct accent colors reads best; colors are cycled by set index.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 

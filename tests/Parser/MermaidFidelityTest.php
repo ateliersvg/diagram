@@ -195,7 +195,7 @@ final class MermaidFidelityTest extends TestCase
         $this->assertContains('MC-2037', $texts);
         $this->assertContains('knsv · High', $texts);
         $this->assertNotContains('id3', $texts);
-        $this->assertContains('id4', $texts);
+        $this->assertNotContains('id4', $texts);
     }
 
     public function testKanbanDetailsTooLongToSitBesideTheTicketTakeARowOfTheirOwn(): void

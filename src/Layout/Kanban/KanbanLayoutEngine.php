@@ -8,6 +8,8 @@ use Atelier\Diagram\Kanban\KanbanCard;
 use Atelier\Diagram\Kanban\KanbanDiagram;
 use Atelier\Diagram\Layout\Support\SeriesColors;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
+use Atelier\Diagram\Layout\Support\TitleArtist;
+use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\Scene;
@@ -28,9 +30,17 @@ use Atelier\Layout\Value\Dimension;
 
 final class KanbanLayoutEngine
 {
+    private const float CARD_RADIUS = 6.0;
+
+    /** Mermaid's priority colors; Medium, like any other value, has none. */
+    private const array PRIORITY_COLORS = ['Very High' => '#dc2626', 'High' => '#f97316', 'Low' => '#2563eb', 'Very Low' => '#7dd3fc'];
+
+    private readonly TitleArtist $titles;
+
     public function __construct(
         private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
+        $this->titles = new TitleArtist($this->measurer);
     }
 
     public function layout(KanbanDiagram $diagram, Theme $theme): Scene
@@ -42,9 +52,9 @@ final class KanbanLayoutEngine
         $headerHeight = 5.5 * $su;
         $cardGap = 1.4 * $su;
         $cardPadding = 1.5 * $su;
-        $titleHeight = null === $diagram->title ? 0.0 : 6.5 * $su;
         $lineHeight = 1.25 * $theme->fontSize;
-        $labelWidth = $columnWidth - 2.0 * $cardPadding;
+        // A card is inset 1.25 units on each side of its column.
+        $labelWidth = $columnWidth - 2.5 * $su - 2.0 * $cardPadding;
         $context = $this->layoutContext();
 
         $cardHeights = [];
@@ -52,12 +62,10 @@ final class KanbanLayoutEngine
         foreach ($diagram->columns as $column) {
             $columnCardsHeight = 0.0;
             foreach ($column->cards as $card) {
-                $idMetrics = $this->measurer->measureLine($card->ticket ?? $card->id, 0.78 * $theme->fontSize, FontWeight::Bold);
                 $labelLayout = $this->labelLayout($card->id, $card->label, $labelWidth, $theme->fontSize, $lineHeight, $context);
-                $detailsRow = $this->detailsOnTheirOwnRow($card, $labelWidth, 0.78 * $theme->fontSize) ? $idMetrics->height + 0.25 * $cardPadding : 0.0;
                 $cardHeight = max(
-                    8.5 * $su,
-                    2.4 * $cardPadding + $idMetrics->height + $detailsRow + 0.65 * $cardPadding + $labelLayout->contentHeight,
+                    5.0 * $su,
+                    $cardPadding + $this->referenceHeight($card, $labelWidth, 0.78 * $theme->fontSize, $cardPadding) + $labelLayout->contentHeight + $cardPadding,
                 );
                 $cardHeights[$card->id] = $cardHeight;
                 $columnCardsHeight += $cardHeight;
@@ -68,26 +76,30 @@ final class KanbanLayoutEngine
             $maxCardsHeight = max($maxCardsHeight, $columnCardsHeight);
         }
 
-        $width = max(360.0, 2.0 * $margin + \count($diagram->columns) * $columnWidth + (\count($diagram->columns) - 1) * $columnGap);
-        $height = max(260.0, 2.0 * $margin + $titleHeight + $headerHeight + $maxCardsHeight + 2.0 * $su);
+        $titleHeight = $this->titles->blockHeight($diagram->title, $theme);
+        $width = max(
+            360.0,
+            2.0 * $margin + \count($diagram->columns) * $columnWidth + (\count($diagram->columns) - 1) * $columnGap,
+            null === $diagram->title ? 0.0 : $this->titles->measure($diagram->title, $theme)->width + 2.0 * $margin,
+        );
+        // As much room under the last card as above the first.
+        $height = max(260.0, 2.0 * $margin + $titleHeight + $headerHeight + $maxCardsHeight + 2.8 * $su);
 
         /** @var list<NodeInterface> $nodes */
         $nodes = [];
 
-        $columnStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth, opacity: 0.72);
-        $cardStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth);
-        $titleStyle = new TextStyle($theme->fontFamily, 1.2 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
+        // Cards in the background color stand out from their column in the node fill.
+        $columnStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth);
+        $cardStyle = new ShapeStyle($theme->backgroundColor, $theme->nodeStrokeColor, $theme->strokeWidth);
         $columnTextStyle = new TextStyle($theme->fontFamily, 1.0 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->textColor);
         $countStyle = new TextStyle($theme->fontFamily, 0.86 * $theme->fontSize, FontWeight::Bold, TextAnchor::End, $theme->mutedTextColor);
         $idStyle = new TextStyle($theme->fontFamily, 0.78 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor);
         $labelStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Normal, TextAnchor::Start, $theme->textColor);
 
-        $top = $margin;
         if (null !== $diagram->title) {
-            $metrics = $this->measurer->measureLine($diagram->title->text, $titleStyle->fontSize, FontWeight::Bold);
-            $nodes[] = new TextNode($width / 2.0, $top + $metrics->ascent, $diagram->title->text, $titleStyle);
-            $top += $titleHeight;
+            $nodes[] = $this->titles->node($diagram->title, $theme, $width / 2.0, $margin);
         }
+        $top = $margin + $titleHeight;
 
         $colors = SeriesColors::of($theme, \count($diagram->columns));
         $laneLayout = $this->laneLayout($diagram, $margin, $top, $width - 2.0 * $margin, $height - $top - $margin, $columnWidth, $columnGap, $headerHeight);
@@ -124,30 +136,48 @@ final class KanbanLayoutEngine
     private function cardNodes(KanbanCard $card, float $x, float $y, float $width, float $height, float $padding, float $lineHeight, ShapeStyle $cardStyle, TextStyle $idStyle, TextStyle $labelStyle, LayoutContext $context): array
     {
         $nodes = [
-            new RectNode($x, $y, $width, $height, $cardStyle, 6.0),
+            new RectNode($x, $y, $width, $height, $cardStyle, self::CARD_RADIUS),
         ];
+        // As Mermaid marks it: a colored rule inside the left edge.
+        $priority = self::PRIORITY_COLORS[$card->priority ?? ''] ?? null;
+        if (null !== $priority) {
+            $nodes[] = new LineNode($x + 2.0, $y + self::CARD_RADIUS / 2.0, $x + 2.0, $y + $height - self::CARD_RADIUS / 2.0, new ShapeStyle(null, $priority, 4.0));
+        }
 
-        // The ticket is the reference people know the card by; without one, the id.
-        $reference = $card->ticket ?? $card->id;
-        $idMetrics = $this->measurer->measureLine($reference, $idStyle->fontSize, FontWeight::Bold);
-        $nodes[] = new TextNode($x + $padding, $y + $padding + $idMetrics->ascent, $reference, $idStyle);
+        // The ticket is the reference people know the card by; Mermaid never shows the id.
+        $idMetrics = $this->measurer->measureLine($card->ticket ?? '', $idStyle->fontSize, FontWeight::Bold);
+        if (null !== $card->ticket) {
+            $nodes[] = new TextNode($x + $padding, $y + $padding + $idMetrics->ascent, $card->ticket, $idStyle);
+        }
         $details = self::details($card);
-        $detailsRow = 0.0;
         if ('' !== $details) {
-            // Beside the reference when both fit, on a row of their own otherwise.
-            if ($this->detailsOnTheirOwnRow($card, $width - 2.0 * $padding, $idStyle->fontSize)) {
-                $detailsRow = $idMetrics->height + 0.25 * $padding;
-            }
+            // Beside the ticket when both fit, on a row of their own otherwise.
+            $detailsRow = $this->detailsOnTheirOwnRow($card, $width - 2.0 * $padding, $idStyle->fontSize) ? $idMetrics->height + 0.25 * $padding : 0.0;
             $nodes[] = new TextNode($x + $width - $padding, $y + $padding + $detailsRow + $idMetrics->ascent, $details, new TextStyle($idStyle->fontFamily, $idStyle->fontSize, FontWeight::Normal, TextAnchor::End, $idStyle->fill));
         }
 
-        $labelY = $y + $padding + $idMetrics->height + $detailsRow + 0.5 * $padding;
+        $labelY = $y + $padding + $this->referenceHeight($card, $width - 2.0 * $padding, $idStyle->fontSize, $padding);
         $labelLayout = $this->labelLayout($card->id, $card->label, $width - 2.0 * $padding, $labelStyle->fontSize, $lineHeight, $context, $x + $padding, $labelY);
         foreach ($labelLayout->lines as $line) {
             $nodes[] = new TextNode($line->frame->x, $line->baseline, $line->text, $labelStyle);
         }
 
         return $nodes;
+    }
+
+    /**
+     * The height of the ticket and details rows above the label, and the
+     * gap under them; nothing for a card with neither.
+     */
+    private function referenceHeight(KanbanCard $card, float $innerWidth, float $fontSize, float $padding): float
+    {
+        if (null === $card->ticket && '' === self::details($card)) {
+            return 0.0;
+        }
+        $row = $this->measurer->measureLine($card->ticket ?? '', $fontSize, FontWeight::Bold)->height;
+        $detailsRow = $this->detailsOnTheirOwnRow($card, $innerWidth, $fontSize) ? $row + 0.25 * $padding : 0.0;
+
+        return $row + $detailsRow + 0.5 * $padding;
     }
 
     private static function details(KanbanCard $card): string
@@ -158,11 +188,11 @@ final class KanbanLayoutEngine
     private function detailsOnTheirOwnRow(KanbanCard $card, float $innerWidth, float $fontSize): bool
     {
         $details = self::details($card);
-        if ('' === $details) {
+        if ('' === $details || null === $card->ticket) {
             return false;
         }
 
-        $reference = $this->measurer->measureLine($card->ticket ?? $card->id, $fontSize, FontWeight::Bold)->width;
+        $reference = $this->measurer->measureLine($card->ticket, $fontSize, FontWeight::Bold)->width;
 
         return $reference + $fontSize + $this->measurer->measureLine($details, $fontSize)->width > $innerWidth;
     }
