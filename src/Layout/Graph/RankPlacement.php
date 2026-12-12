@@ -11,7 +11,9 @@ namespace Atelier\Diagram\Layout\Graph;
  * move every node towards the median of its neighbours on the side the sweep
  * comes from, so a child sits under its parent; nodes keep their order in
  * the rank and at least the gap between them, and the rank lands as close
- * to those medians as that allows.
+ * to those medians as that allows. A node that follows another, such as a
+ * note beside its state in the next rank, moves towards it on every sweep
+ * and once more at the end, without pulling it.
  *
  * @internal
  */
@@ -20,15 +22,19 @@ final class RankPlacement
     /** Down, up, then down again: the last sweep settles children under parents. */
     private const array SWEEPS = [1, -1, 1];
 
+    /** How much a follower counts against the other nodes of its rank. */
+    private const float FOLLOWER_WEIGHT = 0.01;
+
     /**
-     * @param list<list<string>>                $ranks node ids, rank by rank, in order across the flow
-     * @param array<string, float>              $sizes size of each node across the flow
-     * @param list<array{0: string, 1: string}> $edges [from id, to id]
-     * @param array<string, float>              $trail room a node keeps after it, beyond the gap, for its self-loops
+     * @param list<list<string>>                $ranks   node ids, rank by rank, in order across the flow
+     * @param array<string, float>              $sizes   size of each node across the flow
+     * @param list<array{0: string, 1: string}> $edges   [from id, to id]
+     * @param array<string, float>              $trail   room a node keeps after it, beyond the gap, for its self-loops
+     * @param array<string, string>             $leaders the node each follower keeps to, by follower, in another rank
      *
      * @return array<string, float> centre of each node across the flow; the nearest edge of any node is at 0
      */
-    public static function centres(array $ranks, array $sizes, array $edges, float $gap, array $trail = []): array
+    public static function centres(array $ranks, array $sizes, array $edges, float $gap, array $trail = [], array $leaders = []): array
     {
         $rankOf = [];
         foreach ($ranks as $rank => $ids) {
@@ -40,7 +46,7 @@ final class RankPlacement
         /** @var array<string, list<string>> $neighbours */
         $neighbours = [];
         foreach ($edges as [$from, $to]) {
-            if ($rankOf[$from] !== $rankOf[$to]) {
+            if ($rankOf[$from] !== $rankOf[$to] && ($leaders[$from] ?? null) !== $to && ($leaders[$to] ?? null) !== $from) {
                 $neighbours[$from][] = $to;
                 $neighbours[$to][] = $from;
             }
@@ -48,7 +54,7 @@ final class RankPlacement
 
         $centre = [];
         foreach ($ranks as $ids) {
-            $centre = array_replace($centre, self::packed($ids, array_fill_keys($ids, 0.0), $sizes, $gap, $trail));
+            $centre = array_replace($centre, self::packed($ids, array_fill_keys($ids, 0.0), $sizes, $gap, $trail, $leaders));
         }
 
         foreach (self::SWEEPS as $step) {
@@ -61,9 +67,19 @@ final class RankPlacement
                             $around[] = $centre[$other];
                         }
                     }
-                    $desired[$id] = [] === $around ? $centre[$id] : self::median($around);
+                    $desired[$id] = isset($leaders[$id]) ? $centre[$leaders[$id]] : ([] === $around ? $centre[$id] : self::median($around));
                 }
-                $centre = array_replace($centre, self::packed($ids, $desired, $sizes, $gap, $trail));
+                $centre = array_replace($centre, self::packed($ids, $desired, $sizes, $gap, $trail, $leaders));
+            }
+        }
+        // The last sweep may have moved a leader: its followers go after it.
+        foreach ($ranks as $ids) {
+            if ([] !== array_intersect_key($leaders, array_flip($ids))) {
+                $desired = [];
+                foreach ($ids as $id) {
+                    $desired[$id] = isset($leaders[$id]) ? $centre[$leaders[$id]] : $centre[$id];
+                }
+                $centre = array_replace($centre, self::packed($ids, $desired, $sizes, $gap, $trail, $leaders));
             }
         }
 
@@ -78,16 +94,18 @@ final class RankPlacement
     /**
      * Centres for one rank, in order and at least the gap apart, as close to
      * the desired ones as possible (least squares, by pooling neighbours
-     * that would otherwise overlap).
+     * that would otherwise overlap). A follower weighs little in a pool: it
+     * is the one pushed aside.
      *
-     * @param list<string>         $ids
-     * @param array<string, float> $desired
-     * @param array<string, float> $sizes
-     * @param array<string, float> $trail
+     * @param list<string>          $ids
+     * @param array<string, float>  $desired
+     * @param array<string, float>  $sizes
+     * @param array<string, float>  $trail
+     * @param array<string, string> $leaders
      *
      * @return array<string, float>
      */
-    private static function packed(array $ids, array $desired, array $sizes, float $gap, array $trail): array
+    private static function packed(array $ids, array $desired, array $sizes, float $gap, array $trail, array $leaders): array
     {
         $offsets = [];
         $offset = 0.0;
@@ -100,27 +118,28 @@ final class RankPlacement
             $previous = $id;
         }
 
-        /** @var list<array{0: float, 1: int}> $blocks sum of desired shifts, node count */
+        /** @var list<array{0: float, 1: float, 2: int}> $blocks weighted sum of desired shifts, weight, node count */
         $blocks = [];
         foreach ($ids as $id) {
-            $block = [$desired[$id] - $offsets[$id], 1];
+            $weight = isset($leaders[$id]) ? self::FOLLOWER_WEIGHT : 1.0;
+            $block = [$weight * ($desired[$id] - $offsets[$id]), $weight, 1];
             while ([] !== $blocks) {
                 $last = $blocks[\count($blocks) - 1];
                 if ($last[0] / $last[1] <= $block[0] / $block[1]) {
                     break;
                 }
                 array_pop($blocks);
-                $block = [$last[0] + $block[0], $last[1] + $block[1]];
+                $block = [$last[0] + $block[0], $last[1] + $block[1], $last[2] + $block[2]];
             }
             $blocks[] = $block;
         }
 
         $centres = [];
         $index = 0;
-        foreach ($blocks as [$sum, $count]) {
+        foreach ($blocks as [$sum, $weight, $count]) {
             for ($member = 0; $member < $count; ++$member) {
                 $id = $ids[$index++];
-                $centres[$id] = $offsets[$id] + $sum / $count;
+                $centres[$id] = $offsets[$id] + $sum / $weight;
             }
         }
 

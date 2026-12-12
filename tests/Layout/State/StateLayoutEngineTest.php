@@ -7,11 +7,13 @@ namespace Atelier\Diagram\Tests\Layout\State;
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Layout\State\StateLayoutEngine;
 use Atelier\Diagram\Model\Direction;
+use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
 use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
+use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\State\State;
 use Atelier\Diagram\State\StateDiagram;
@@ -183,32 +185,88 @@ final class StateLayoutEngineTest extends TestCase
 
     public function testNotesStayBesideTheirStatesAndKeepEdgesAndLabelsOff(): void
     {
-        // The review's notes example: left to right, a note left of a state
-        // is above it, one right of it below.
+        // The review's notes example, left to right: as in Mermaid, which
+        // ranks a note before or after its state, a note left of a state is
+        // on its left, one right of it on its right.
         $source = "stateDiagram-v2\n    direction LR\n    State1: The state with a note\n    note right of State1\n        Important information! You can write\n        notes.\n    end note\n    State1 --> State2\n    note left of State2 : This is the note to the left.\n    State2 --> State3 : a long transition label here\n    note right of State3 : right note\n    State3 --> State1 : back\n";
         $theme = Theme::default();
         $scene = (new StateLayoutEngine())->layout(Diagram::fromMermaid($source)->getModel(), $theme);
 
         $pairs = [['The state with a note', 'notes.', false], ['State2', 'This is the note to the left.', true], ['State3', 'right note', false]];
         $edges = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => !str_ends_with($path->data, 'Z')));
-        $links = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
+        $links = self::noteLinks($scene);
         $halos = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 0.96 === $node->style->opacity));
         $this->assertCount(3, $links);
-        foreach ($pairs as [$state, $text, $above]) {
+        foreach ($pairs as [$state, $text, $left]) {
             $owner = self::boxOf($scene, $state);
             $note = self::boxOf($scene, $text);
-            $this->assertTrue($note->x < $owner->right() && $owner->x < $note->right(), "{$text} is beside {$state}");
-            $this->assertSame($above, $note->bottom() <= $owner->y, "{$text} is on its side of {$state}");
-            // Nothing runs between a state and its note.
-            $between = new Rect(max($owner->x, $note->x), min($owner->bottom(), $note->bottom()), min($owner->right(), $note->right()) - max($owner->x, $note->x), max($owner->y, $note->y) - min($owner->bottom(), $note->bottom()));
-            self::assertPathsClearOf($edges, [$between]);
+            $this->assertTrue($left ? $note->right() <= $owner->x : $note->x >= $owner->right(), "{$text} is on its side of {$state}");
         }
-        // No label sits on a note's link.
-        foreach ($links as $link) {
-            foreach ($halos as $halo) {
-                $this->assertFalse(self::crosses($halo, $link), \sprintf('A label at %s,%s sits on a note link.', $halo->x, $halo->y));
+        // Links share no stretch with an edge or with each other, cross no
+        // other link, and no label sits on one.
+        self::assertNoSharedStretch([...$edges, ...$links]);
+        foreach ($links as $index => $link) {
+            foreach (\array_slice($links, $index + 1) as $other) {
+                $this->assertFalse(self::pathsCross($link, $other), 'two note links cross');
+            }
+            self::assertPathsClearOf([$link], array_map(static fn (RectNode $halo): Rect => new Rect($halo->x, $halo->y, $halo->width, $halo->height), $halos));
+        }
+    }
+
+    public function testRightToLeftKeepsANoteOnItsOwnSide(): void
+    {
+        $scene = (new StateLayoutEngine())->layout(Diagram::fromMermaid("stateDiagram-v2\n    direction RL\n    [*] --> A\n    A --> B\n    note left of A : left\n    note right of B : right\n")->getModel(), Theme::default());
+
+        $this->assertLessThanOrEqual(self::boxOf($scene, 'A')->x, self::boxOf($scene, 'left')->right());
+        $this->assertGreaterThanOrEqual(self::boxOf($scene, 'B')->right(), self::boxOf($scene, 'right')->x);
+
+        // Left of the first state, the note opens a rank of its own.
+        $first = (new StateLayoutEngine())->layout(Diagram::fromMermaid("stateDiagram-v2\n    direction LR\n    A --> B\n    note left of A : first\n")->getModel(), Theme::default());
+        $this->assertLessThanOrEqual(self::boxOf($first, 'A')->x, self::boxOf($first, 'first')->right());
+    }
+
+    /**
+     * The dashed links of the notes, as paths.
+     *
+     * @return list<PathNode>
+     */
+    private static function noteLinks(Scene $scene): array
+    {
+        $links = [];
+        foreach ($scene->nodes as $node) {
+            if ($node instanceof LineNode && LineStyle::Dashed === $node->style->lineStyle) {
+                $links[] = new PathNode(\sprintf('M %s %s L %s %s', $node->x1, $node->y1, $node->x2, $node->y2), $node->style);
+            } elseif ($node instanceof PathNode && LineStyle::Dashed === $node->style->lineStyle) {
+                $links[] = $node;
             }
         }
+
+        return $links;
+    }
+
+    /**
+     * Whether two orthogonal paths cross: a horizontal segment of one
+     * passes strictly through a vertical segment of the other.
+     */
+    private static function pathsCross(PathNode $a, PathNode $b): bool
+    {
+        $segments = static function (PathNode $path): array {
+            $points = self::pathPoints($path);
+
+            return array_map(null, \array_slice($points, 0, -1), \array_slice($points, 1));
+        };
+        foreach ($segments($a) as [$p, $q]) {
+            foreach ($segments($b) as [$r, $t]) {
+                foreach ([[$p, $q, $r, $t], [$r, $t, $p, $q]] as [[$hx1, $hy], [$hx2, $hy2], [$vx, $vy1], [$vx2, $vy2]]) {
+                    if (abs($hy - $hy2) < 0.01 && abs($vx - $vx2) < 0.01
+                        && $vx > min($hx1, $hx2) + 0.5 && $vx < max($hx1, $hx2) - 0.5 && $hy > min($vy1, $vy2) + 0.5 && $hy < max($vy1, $vy2) - 0.5) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     public function testANoteLinkClearsTheSelfLoopsOnItsSide(): void

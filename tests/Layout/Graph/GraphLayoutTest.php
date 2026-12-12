@@ -8,6 +8,7 @@ use Atelier\Diagram\Layout\Graph\Graph;
 use Atelier\Diagram\Layout\Graph\GraphArrangement;
 use Atelier\Diagram\Layout\Graph\GraphClusters;
 use Atelier\Diagram\Layout\Graph\GraphLayout;
+use Atelier\Diagram\Model\Direction;
 use Atelier\Layout\Geometry\Size;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -54,5 +55,17 @@ final class GraphLayoutTest extends TestCase
         }
         $this->assertFalse($g->containsRect($placed->frames['b']));
         $this->assertArrayHasKey('g', $placed->clusterTitles);
+    }
+
+    public function testANodeAttachedToOneOfAnotherRankKeepsLevelWithItWithoutPullingIt(): void
+    {
+        // Left to right, n is a note ranked before s, beside s's parent p.
+        $sizes = ['p' => new Size(60.0, 40.0), 'n' => new Size(60.0, 40.0), 's' => new Size(60.0, 40.0)];
+        $placed = (new GraphLayout())->arrange(new Graph($sizes, [['p', 's'], ['n', 's']], Direction::LeftToRight, layers: [['p', 'n'], ['s']], attached: [['n', 's']]), 8.0, 32.0, 32.0);
+        $f = $placed->frames;
+
+        $this->assertEqualsWithDelta($f['p']->y, $f['s']->y, 1.0, 's stays level with its parent');
+        $this->assertGreaterThanOrEqual($f['p']->bottom(), $f['n']->y, 'the note makes way');
+        $this->assertLessThan($f['s']->x, $f['n']->right());
     }
 }

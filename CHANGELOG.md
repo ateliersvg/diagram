@@ -84,6 +84,7 @@ Entries marked **Breaking** can need a change to code, to Mermaid sources or to 
 
 ### Fixed
 
+- In a state diagram drawn left to right or right to left, `note left of` sat above its state and `note right of` below it; as in Mermaid, which ranks a note before or after its state, a note now sits in the rank on its side, placed where its link crosses the fewest edges, level with its state unless another node needs that place, and its dashed link is routed like an edge, clear of the transitions
 - A `<br>` in a C4 element, boundary or relationship text was drawn as text; it breaks the line, as Mermaid's C4 renderer breaks it, the element grows to hold its lines, and `toMermaid()` writes it back as `<br/>` (a C4 text built with `"\n"` used to be rejected)
 - Branch names over the lanes of a top to bottom or bottom to top git graph stood two spacing units apart and looked run together with eight branches; neighbouring names now keep three units between them
 - A gantt chart with fine ticks, such as `tickInterval 1hour` over a week, drew a grid line at every tick, a hatch behind the bars; ticks under two spacing units apart keep only the lines of their labels, and the dates of an axis without a format go on midnights, not on the hour the chart starts

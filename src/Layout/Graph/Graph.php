@@ -25,7 +25,7 @@ final readonly class Graph
      * @param float                             $rankGap   room between two ranks, at least
      * @param float                             $portPitch largest spacing between two ports on one side, in spacing units: wide markers want more
      * @param float                             $stub      how far an edge runs straight out of a rank before it bends: long end markers want it
-     * @param list<array{0: string, 1: string}> $attached  pairs of nodes of one rank drawn as one, such as a note beside its state: they stay together, and no edge runs between them
+     * @param list<array{0: string, 1: string}> $attached  pairs of nodes drawn as one, such as a note beside its state: in one rank, they stay together, and no edge runs between them; in two, the first keeps level with the second
      */
     public function __construct(
         public array $sizes,

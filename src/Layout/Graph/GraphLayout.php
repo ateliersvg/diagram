@@ -220,7 +220,14 @@ final readonly class GraphLayout
         $nodeGap = $graph->nodeGap;
         // Self-loops take room beside their node.
         $trails = GraphRouter::trails($edgeEnds, $labelReach, $su, $graph->portPitch);
-        $centres = RankPlacement::centres($ranked, $across, $edgeEnds, $nodeGap, $trails);
+        // A node attached to one of another rank keeps to it.
+        $leaders = [];
+        foreach ($graph->attached as [$one, $other]) {
+            if ($rankOf[$one] !== $rankOf[$other]) {
+                $leaders[$one] = $other;
+            }
+        }
+        $centres = RankPlacement::centres($ranked, $across, $edgeEnds, $nodeGap, $trails, $leaders);
         $thickness = [];
         foreach ($ranked as $rank => $ids) {
             $thickness[$rank] = max([0.0, ...array_map(static fn (string $id): float => $along[$id], $ids)]);
