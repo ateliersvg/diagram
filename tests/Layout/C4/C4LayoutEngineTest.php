@@ -17,6 +17,7 @@ use Atelier\Diagram\Tests\Layout\Support\SceneGeometry;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Geometry\Rect;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(C4BoundaryKind::class)]
@@ -284,10 +285,25 @@ final class C4LayoutEngineTest extends TestCase
      * A relationship's label keeps off the dashed frame of a boundary, as
      * it keeps off the elements.
      */
-    public function testALabelKeepsOffTheFrameOfABoundary(): void
+    /**
+     * @return iterable<string, array{0: string, 1: list<string>}>
+     */
+    public static function provideLabelsBesideBoundaries(): iterable
+    {
+        yield 'room beside the frame' => ["C4Container\n  System_Boundary(b0, \"Boundary 0\") {\n    Container(e0, \"Element e0\")\n    Container(e1, \"Element e1\")\n    Container(e2, \"Element e2\")\n  }\n  Person(p3, \"Person p3\")\n  Person(p4, \"Person p4\")\n  Person(p5, \"Person p5\")\n  Rel(p3, p4, \"uses\")\n  Rel(e0, e1, \"sends data to\")\n  Rel(p5, e1, \"reads from\")\n  Rel(e0, p4, \"reads from\")\n  Rel(e2, e1, \"sends data to\")\n", ['uses', 'sends data to', 'reads from']];
+        // Nowhere free for the label to the provider: it covers an edge
+        // rather than the frame.
+        yield 'nowhere free' => ["C4Container\n  Person(user, \"User\", \"Uses the app\")\n  Container_Boundary(app, \"Application\") {\n    Container(web, \"Web App\", \"PHP, Symfony\", \"Serves pages<br>and the API\")\n    Container(spa, \"SPA\", \"TypeScript\", \"Single page<br>application\")\n    ContainerDb(db, \"Database\", \"PostgreSQL\", \"Holds user<br>data and<br>orders\")\n    Container(worker, \"Worker\", \"PHP\", \"Async jobs\")\n  }\n  System_Ext(pay, \"Payment provider\", \"Takes money\")\n  Rel(user, spa, \"Uses\", \"HTTPS\")\n  Rel(spa, web, \"Calls API\", \"JSON/HTTPS\")\n  Rel(web, db, \"Reads from and writes to\", \"SQL\")\n  Rel(web, worker, \"Publishes\")\n  Rel(worker, db, \"Updates\")\n  Rel(web, pay, \"Charges cards<br>through\", \"HTTPS\")\n  Rel(pay, web, \"Webhooks\")\n  Rel(user, pay, \"Pays\")\n", ['Charges cards', 'Webhooks', 'Publishes', 'Pays']];
+    }
+
+    /**
+     * @param list<string> $labels
+     */
+    #[DataProvider('provideLabelsBesideBoundaries')]
+    public function testALabelKeepsOffTheFrameOfABoundary(string $source, array $labels): void
     {
         $theme = Theme::default();
-        $diagram = (new C4DiagramParser())->parse("C4Container\n  System_Boundary(b0, \"Boundary 0\") {\n    Container(e0, \"Element e0\")\n    Container(e1, \"Element e1\")\n    Container(e2, \"Element e2\")\n  }\n  Person(p3, \"Person p3\")\n  Person(p4, \"Person p4\")\n  Person(p5, \"Person p5\")\n  Rel(p3, p4, \"uses\")\n  Rel(e0, e1, \"sends data to\")\n  Rel(p5, e1, \"reads from\")\n  Rel(e0, p4, \"reads from\")\n  Rel(e2, e1, \"sends data to\")\n");
+        $diagram = (new C4DiagramParser())->parse($source);
         $scene = (new C4LayoutEngine())->layout($diagram, $theme);
 
         $frame = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && LineStyle::Dashed === $node->style->lineStyle && $theme->nodeFillColor === $node->style->fill))[0];
@@ -297,7 +313,7 @@ final class C4LayoutEngineTest extends TestCase
             new Rect($frame->x, $frame->y, 0.0, $frame->height),
             new Rect($frame->x + $frame->width, $frame->y, 0.0, $frame->height),
         ];
-        foreach (['uses', 'sends data to', 'reads from'] as $label) {
+        foreach ($labels as $label) {
             $halo = self::boxOf($scene, $label);
             foreach ($border as $side) {
                 $this->assertFalse($side->x < $halo->x + $halo->width && $side->x + $side->width > $halo->x && $side->y < $halo->y + $halo->height && $side->y + $side->height > $halo->y, \sprintf('The label "%s" sits on the boundary\'s frame.', $label));

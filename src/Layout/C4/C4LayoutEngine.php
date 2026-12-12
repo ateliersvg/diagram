@@ -148,7 +148,7 @@ final class C4LayoutEngine
                 }
                 $nodes = [...$nodes, ...$this->boundaryNodes($frame, $title, $boundary, $theme, $boundaryStyle, $gaps)];
                 $space->add($title);
-                $space->addPath([new Point($frame->x, $frame->y), new Point($frame->right(), $frame->y), new Point($frame->right(), $frame->bottom()), new Point($frame->x, $frame->bottom()), new Point($frame->x, $frame->y)], -1 - $index);
+                $space->addPath([new Point($frame->x, $frame->y), new Point($frame->right(), $frame->y), new Point($frame->right(), $frame->bottom()), new Point($frame->x, $frame->bottom()), new Point($frame->x, $frame->y)], -1 - $index, true);
             }
         }
         foreach ($placed->connections as $position => $connection) {

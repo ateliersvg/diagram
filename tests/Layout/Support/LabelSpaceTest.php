@@ -29,8 +29,8 @@ final class LabelSpaceTest extends TestCase
         $this->assertTrue($space->isFree(new Rect(0.0, 0.0, 100.0, 50.0)));
         $this->assertFalse($space->isFree(new Rect(-1.0, 10.0, 20.0, 10.0)));
         $this->assertFalse($space->isFree(new Rect(90.0, 45.0, 20.0, 10.0)));
-        $this->assertSame([1, 0], $space->overlaps(new Rect(90.0, 10.0, 20.0, 10.0)));
-        $this->assertSame([0, 0], (new LabelSpace())->overlaps(new Rect(-90.0, 10.0, 20.0, 10.0)));
+        $this->assertSame([1, 0, 0], $space->overlaps(new Rect(90.0, 10.0, 20.0, 10.0)));
+        $this->assertSame([0, 0, 0], (new LabelSpace())->overlaps(new Rect(-90.0, 10.0, 20.0, 10.0)));
     }
 
     public function testASegmentBlocksEveryLabelButItsEdgesOwn(): void
@@ -44,16 +44,20 @@ final class LabelSpaceTest extends TestCase
         $this->assertFalse($space->isFree($across, 4));
         // Running along a side is not crossing.
         $this->assertTrue($space->isFree(new Rect(200.0, 100.0, 20.0, 10.0)));
-        $this->assertSame([0, 1], $space->overlaps(new Rect(100.0, 40.0, 20.0, 20.0)));
-        $this->assertSame([0, 0], $space->overlaps(new Rect(100.0, 40.0, 20.0, 20.0), 3));
+        $this->assertSame([0, 0, 1], $space->overlaps(new Rect(100.0, 40.0, 20.0, 20.0)));
+        $this->assertSame([0, 0, 0], $space->overlaps(new Rect(100.0, 40.0, 20.0, 20.0), 3));
     }
 
-    public function testOverlapsCountsBoxesAndSegmentsApart(): void
+    public function testOverlapsCountsBoxesOutlinesAndSegmentsApart(): void
     {
         $space = LabelSpace::of([new Rect(0.0, 0.0, 40.0, 40.0), new Rect(50.0, 0.0, 40.0, 40.0)], 16.0);
         $space->addPath([new Point(45.0, -10.0), new Point(45.0, 100.0)], 0);
 
-        $this->assertSame([2, 1], $space->overlaps(new Rect(30.0, 10.0, 30.0, 10.0)));
+        $this->assertSame([2, 0, 1], $space->overlaps(new Rect(30.0, 10.0, 30.0, 10.0)));
+        // A frame's outline counts apart, after the boxes.
+        $space->addPath([new Point(-10.0, 15.0), new Point(100.0, 15.0)], -1, true);
+        $this->assertSame([2, 1, 1], $space->overlaps(new Rect(30.0, 10.0, 30.0, 10.0)));
+        $this->assertFalse($space->isFree(new Rect(95.0, 10.0, 4.0, 10.0)));
     }
 
     /**

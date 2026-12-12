@@ -174,7 +174,7 @@ final readonly class ConnectionLabelArtist
                 }
             }
         }
-        $best = [[\PHP_INT_MAX, \PHP_INT_MAX], self::frameOn($connection->segmentAt($middle), $order[0], $size, $padding)];
+        $best = [[\PHP_INT_MAX, \PHP_INT_MAX, \PHP_INT_MAX], self::frameOn($connection->segmentAt($middle), $order[0], $size, $padding)];
         foreach ($candidates as $frame) {
             $cost = $space->overlaps($frame, $owner);
             if ($cost < $best[0]) {
