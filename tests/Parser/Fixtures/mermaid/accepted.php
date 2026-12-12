@@ -10,6 +10,7 @@ return [
     'sequence' => Atelier\Diagram\Sequence\SequenceDiagram::class,
     'sequence-alt-block' => Atelier\Diagram\Sequence\SequenceDiagram::class,
     'sequence-comments-whitespace' => Atelier\Diagram\Sequence\SequenceDiagram::class,
+    'sequence-redeclared-participant' => Atelier\Diagram\Sequence\SequenceDiagram::class,
     'flowchart' => Atelier\Diagram\Flow\Flowchart::class,
     'flowchart-comments-whitespace' => Atelier\Diagram\Flow\Flowchart::class,
     'flowchart-nested-subgraphs' => Atelier\Diagram\Flow\Flowchart::class,

@@ -85,14 +85,22 @@ final class SequenceDiagramBuilderTest extends TestCase
         $this->assertSame(['Client', 'Server'], array_map(static fn ($participant): string => $participant->id, $diagram->participants));
     }
 
-    public function testRejectsDuplicateParticipants(): void
+    /**
+     * As in Mermaid: a participant declared again, or after a message used
+     * it, keeps its place; a label replaces its label and kind, no label
+     * leaves it as it was.
+     */
+    public function testAParticipantDeclaredAgainKeepsItsPlace(): void
     {
-        $builder = (new SequenceDiagramBuilder())->participant('A');
+        $diagram = (new SequenceDiagramBuilder())
+            ->participant('A')
+            ->message('B', 'A', 'hi')
+            ->participant('A')
+            ->actor('B', 'Bob')
+            ->actor('A')
+            ->build();
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('already declared');
-
-        $builder->participant('A');
+        $this->assertSame([['A', 'A', false], ['B', 'Bob', true]], array_map(static fn ($participant): array => [$participant->id, $participant->label, $participant->actor], $diagram->participants));
     }
 
     public function testRejectsEmptyMessageLabels(): void

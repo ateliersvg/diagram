@@ -21,7 +21,6 @@ return [
     'sequence-unsupported-syntax' => ['code' => 'parser.unsupported_syntax', 'startLine' => 2, 'endLine' => 2],
     'sequence-empty-block' => ['code' => 'parser.empty_block'],
     'sequence-empty-final-branch' => ['code' => 'parser.empty_branch', 'startLine' => 4, 'endLine' => 4],
-    'sequence-duplicate-participant' => ['code' => 'parser.semantic_error', 'startLine' => 3, 'endLine' => 3, 'source' => 'participant User as Customer'],
     'sequence-branch-context' => ['code' => 'parser.branch_context'],
     'sequence-unclosed-block-span' => ['code' => 'parser.unclosed_block', 'startLine' => 2, 'endLine' => 3],
     'sequence-activate-before-message' => ['code' => 'parser.semantic_error', 'startLine' => 2, 'endLine' => 2, 'source' => 'activate Api'],

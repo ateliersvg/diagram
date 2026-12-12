@@ -258,10 +258,15 @@ final class SequenceDiagramBuilder
         return Diagram::of($this->build());
     }
 
+    /**
+     * As in Mermaid, a participant declared again, or after a message
+     * used it, keeps its place; with a label it takes the new label and
+     * kind, without one it stays as it was.
+     */
     private function declare(string $id, ?string $label, bool $actor): self
     {
-        if (isset($this->participants[$id])) {
-            throw new InvalidArgumentException(\sprintf('Sequence participant "%s" is already declared.', $id));
+        if (isset($this->participants[$id]) && null === $label) {
+            return $this;
         }
 
         $this->participants[$id] = new Participant($id, $label ?? $id, $actor);
