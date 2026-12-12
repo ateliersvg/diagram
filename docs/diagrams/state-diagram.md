@@ -261,6 +261,8 @@ $diagram = Diagram::state()
 - A style draws on plain states, choices, forks and joins; a composite state and the pseudo-states take none.
 - A fill with no `color` gets text in `Theme::inkOn()` of the fill: the text or background colour that reads best on it.
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

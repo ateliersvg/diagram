@@ -234,6 +234,8 @@ Rejected, because Mermaid would draw it otherwise or not read it:
 - A value with a dot, such as `1.5px`: Mermaid's ER grammar cannot read it. Write `2px`. Lenient mode drops it.
 - A class named with a word Mermaid's ER grammar reads as a keyword: `one`, `many`, `to`, `end`, `style`, `class`, `classDef`, `subgraph`, or a name starting `u-`. This one is rejected in lenient mode too.
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

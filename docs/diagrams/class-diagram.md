@@ -250,6 +250,8 @@ Rejected, because Mermaid would draw it otherwise. Each one only changes the loo
 - A `classDef` name found inside another class name or inside `default`: Mermaid matches `hot` in `hotter`, and `de` or `a` in `default`.
 - A style whose first property holds a hyphen: Mermaid's class grammar cannot read it. Start with `fill`, `stroke` or `color`.
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

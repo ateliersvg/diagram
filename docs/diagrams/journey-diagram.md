@@ -127,6 +127,8 @@ Style statements are rejected in both modes: lenient mode drops nothing in a jou
 
 No style statements: a journey rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../guides/theming.md).
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

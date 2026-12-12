@@ -151,6 +151,8 @@ A mindmap has no `title()`.
 
 No style statements: use a [Theme](#themes). `:::class` lines are kept on the model and written back, but they draw nothing.
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

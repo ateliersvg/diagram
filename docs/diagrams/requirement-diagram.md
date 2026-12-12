@@ -175,6 +175,8 @@ Header: `requirementDiagram`.
 
 No style statements: use a Theme. `style`, `classDef`, `class` and `:::` are rejected, in lenient mode too.
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

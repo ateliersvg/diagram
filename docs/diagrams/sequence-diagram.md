@@ -255,6 +255,8 @@ $diagram = Diagram::sequence()
     ->diagram();
 ```
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

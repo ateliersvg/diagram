@@ -203,6 +203,8 @@ Header: `C4Context`, `C4Container` or `C4Component`.
 
 No style statements: use a Theme. Strict mode rejects the `Update*()` macros; lenient mode drops them with a warning.
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

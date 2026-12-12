@@ -139,6 +139,8 @@ Mermaid "venn-beta" diagrams are not supported, expected "stateDiagram-v2", "sta
 
 No style statements: use a [Theme](#themes).
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

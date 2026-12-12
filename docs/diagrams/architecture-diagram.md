@@ -211,6 +211,8 @@ architecture
 
 No style statements: use a [theme](#themes). The kind of a service sets its colours.
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

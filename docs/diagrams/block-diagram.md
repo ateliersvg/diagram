@@ -246,6 +246,8 @@ The builder has the same statements: `classDef()`, `addClass()` and `style()`.
 - In lenient mode, each statement these rules reject is dropped, and listed by `Diagram::tryFromMermaid()` as a warning.
 - `a:::name` is not read, in lenient mode either: write `class a name`.
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

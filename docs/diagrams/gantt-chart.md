@@ -184,6 +184,8 @@ In lenient mode, `click`, `topAxis` and a `todayMarker` other than `off` are dro
 
 No style statements: a gantt chart rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../guides/theming.md), and the `done`, `active` and `crit` tags.
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

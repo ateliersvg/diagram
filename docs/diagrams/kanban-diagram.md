@@ -140,6 +140,8 @@ Header: `kanban`. Indentation carries the structure.
 
 No style statements: use a [Theme](#themes).
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

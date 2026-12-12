@@ -258,6 +258,8 @@ $diagram = Diagram::flowchart()
 - A class with no `classDef` is kept and draws nothing.
 - A fill with no `color` gets text in `Theme::inkOn()` of the fill: the text or background colour that reads best on it.
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |

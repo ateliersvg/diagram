@@ -23,7 +23,7 @@ echo Diagram::fromMermaid($source)->toSvg(Theme::dark());
 - [Background pattern](#background-pattern)
 - [Contrast](#contrast)
 
-Every type in every preset is in the [gallery](../gallery.md).
+Styles set on single elements (`classDef`, `style`…) are covered in [Styling](styling.md). Every type in every preset is in the [gallery](../gallery.md).
 
 ## Which theme is used
 

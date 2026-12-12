@@ -201,6 +201,8 @@ Header: `gitGraph` or `gitGraph:`, optionally followed by `LR:` (the default), `
 
 No style statements: use a [theme](#themes). Each branch takes a colour of its own.
 
+[Styling](../guides/styling.md) compares the style statements of every type.
+
 ## Layout and options
 
 | Setting | Default | Effect |
