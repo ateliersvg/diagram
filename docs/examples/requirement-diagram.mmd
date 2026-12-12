@@ -1,0 +1,22 @@
+requirementDiagram
+    requirement checkout {
+        id: "REQ-1"
+        text: Customer can check out
+        risk: medium
+        verifymethod: test
+    }
+    requirement receipt {
+        id: "REQ-2"
+        text: Customer gets a receipt
+        risk: low
+        verifymethod: inspection
+    }
+    element cart {
+        type: component
+    }
+    element e2e {
+        type: "test suite"
+    }
+    checkout - contains -> receipt
+    cart - satisfies -> checkout
+    e2e - verifies -> checkout

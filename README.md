@@ -199,6 +199,8 @@ composer qa   # PHP-CS-Fixer, PHPStan at level max, and PHPUnit
 ```
 
 Changes to public behaviour need a test and a documentation update.
+The documentation figures are drawn from the examples in `docs/examples`: after changing one,
+or the rendering, run `php tools/generate-doc-figures.php`. `tests/Docs` fails on a stale figure.
 
 ## Support
 

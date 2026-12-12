@@ -7,8 +7,11 @@ title: Architecture
 An architecture diagram is a set of typed nodes, optional groups that zone them, and directed relationships between nodes.
 
 <figure class="diagram-intro">
-<img src="../images/architecture-diagram.svg" alt="An architecture diagram with grouped services and their links">
-<figcaption>Typed architecture nodes grouped into zones and connected by directed relationships.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/architecture-diagram-dark.svg">
+<img src="../images/architecture-diagram.svg" alt="An architecture diagram: a Customer in a Users group uses a frontend app in the Web tier, which calls the checkout API; the API writes to an orders database, publishes to a queue and charges an external payment provider">
+</picture>
+<figcaption>The example below: groups, services of six kinds, and edges placed by the sides they leave and enter.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -29,6 +32,7 @@ Reach for it to sketch software structure: system overviews, service boundaries,
 
 `toMermaid()` writes Mermaid's own `architecture-beta` grammar, so the output renders in Mermaid and anything written for Mermaid renders here:
 
+<!-- example: ../examples/architecture-diagram.mmd -->
 ```mermaid
 architecture-beta
     title Checkout platform
@@ -41,13 +45,13 @@ architecture-beta
     service Events(queue)[Domain events] in Web
     group Data[Data tier]
     service Orders(database)[Orders DB] in Data
-    service _Ledger(database)[Ledger DB] in Data
+    service Accounts(database)[Ledger DB] in Data
     Customer:R -[uses]-> L:App
     App:R -[calls]-> L:Api
     Api:R -[writes]-> L:Orders
     Api:B -[publishes]-> T:Events
     Api:T -[charges]-> B:Stripe
-    Events:R -[feeds]-> L:_Ledger
+    Events:R -[feeds]-> L:Accounts
 ```
 
 A `service` is a node, and its icon carries the node kind:
@@ -82,25 +86,33 @@ Full grammar: [Mermaid support](../mermaid.md#architecture-subset).
 
 `ArchitectureDiagramBuilder` (or `Diagram::architecture()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/architecture-diagram.php -->
 ```php
 use Atelier\Diagram\Architecture\ArchitectureSide;
 use Atelier\Diagram\Diagram;
 
 $diagram = Diagram::architecture()
     ->title('Checkout platform')
+    ->external('Stripe', 'Payment provider')
+    ->group('Users', 'Users')
+    ->person('Customer', 'Customer', 'Users')
     ->group('Web', 'Web tier')
     ->component('App', 'Frontend app', 'Web')
     ->component('Api', 'Checkout API', 'Web')
     ->queue('Events', 'Domain events', 'Web')
     ->group('Data', 'Data tier')
     ->database('Orders', 'Orders DB', 'Data')
-    ->relationship('App', 'Api', 'calls')
-    ->relationship('Api', 'Orders', 'writes')
+    ->database('Accounts', 'Ledger DB', 'Data')
+    ->relationship('Customer', 'App', 'uses', ArchitectureSide::Right, ArchitectureSide::Left)
+    ->relationship('App', 'Api', 'calls', ArchitectureSide::Right, ArchitectureSide::Left)
+    ->relationship('Api', 'Orders', 'writes', ArchitectureSide::Right, ArchitectureSide::Left)
     ->relationship('Api', 'Events', 'publishes', ArchitectureSide::Bottom, ArchitectureSide::Top)
-    ->build();
-
-Diagram::of($diagram)->saveSvg('architecture.svg');
+    ->relationship('Api', 'Stripe', 'charges', ArchitectureSide::Top, ArchitectureSide::Bottom)
+    ->relationship('Events', 'Accounts', 'feeds', ArchitectureSide::Right, ArchitectureSide::Left)
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `title()`
 : Sets an optional, non-empty title.

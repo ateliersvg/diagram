@@ -7,8 +7,11 @@ title: Kanban
 A kanban board is a set of ordered columns, each holding an ordered stack of cards laid out left to right in source order.
 
 <figure class="diagram-intro">
-<img src="../images/kanban-diagram.svg" alt="A kanban board with columns and cards">
-<figcaption>Ordered columns containing ordered stacks of cards.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/kanban-diagram-dark.svg">
+<img src="../images/kanban-diagram.svg" alt="A kanban board with Todo, Doing and Done columns; one card shows its ticket, assignee and priority">
+</picture>
+<figcaption>The example below: three columns, four cards, one with metadata.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -29,6 +32,7 @@ Reach for it to show work items moving across the stages of a workflow: a backlo
 
 Kanban round-trips through the Mermaid `kanban` grammar. Indentation carries the structure: a line indented deeper than the current column is one of its cards.
 
+<!-- example: ../examples/kanban-diagram.mmd -->
 ```mermaid
 ---
 title: Delivery board
@@ -49,22 +53,23 @@ An item is `id[Label]`, `[Label]` or bare text; an item without an id gets `colu
 
 `KanbanDiagramBuilder` (or `Diagram::kanban()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/kanban-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 
 $diagram = Diagram::kanban()
     ->title('Delivery board')
-    ->column('todo', 'Todo')                  // declare a column
-    ->card('todo', 'REQ-1', 'Write parser')   // add a card to a column
-    ->card('todo', 'UI-2', 'Review SVG output')
+    ->column('todo', 'Todo')
+    ->card('todo', 'REQ-1', 'Write parser')
+    ->card('todo', 'UI-2', 'Review SVG output', ticket: 'MC-2037', assigned: 'knsv', priority: 'High')
     ->column('doing', 'Doing')
     ->card('doing', 'LAY-3', 'Layout docs')
     ->column('done', 'Done')
     ->card('done', 'SCN-1', 'Scene renderer')
-    ->build();
-
-Diagram::of($diagram)->saveSvg('kanban.svg');
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `title()`
 : Sets a title, serialized as a frontmatter block in Mermaid output.
@@ -120,7 +125,7 @@ All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutr
 
 <img src="../images/kanban-diagram-theme.svg" alt="The same board in the blueprint preset">
 
-`Theme::blueprint()` changes the palette while preserving the board's column widths.
+`Theme::blueprint()` on the same board: a navy grid and a monospace font.
 
 ## Parse
 

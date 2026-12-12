@@ -7,8 +7,11 @@ title: Git graph
 A git graph is a commit history: branches in creation order, commits in operation order, and merge commits that join two parents.
 
 <figure class="diagram-intro">
-<img src="../images/git-graph.svg" alt="A branching git history with commits, branches, and a merge">
-<figcaption>A commit history with branches, tags, and merges.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/git-graph-dark.svg">
+<img src="../images/git-graph.svg" alt="A git history: a feature branch with two commits, one tagged beta, cherry-picked onto main, then merged into main with the tag v1.0, followed by a reverse commit">
+</picture>
+<figcaption>The example below: a branch, tags, a cherry-pick, a highlighted merge and a reverse commit.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -29,16 +32,21 @@ Reach for it to show how work moves across branches over time: a release history
 
 Git graphs round-trip through a `gitGraph` subset:
 
+<!-- example: ../examples/git-graph.mmd -->
 ```mermaid
+---
+title: Release history
+---
 gitGraph
-    commit id: "a1b2c3d"
+    commit id: "init"
     branch feature
-    commit id: "fix"
-    commit tag: "beta"
+    commit id: "parser"
+    commit id: "fix" tag: "beta"
     checkout main
+    commit id: "docs"
     cherry-pick id: "fix"
     merge feature tag: "v1.0" type: HIGHLIGHT
-    commit type: REVERSE
+    commit id: "revert" type: REVERSE
 ```
 
 History starts on `main`. `branch` creates a branch at the current tip and checks it out; `checkout` switches branches; `merge` records a merge commit with two parents, and takes the same `id`, `tag` and `type` attributes as a commit. `type` is `NORMAL`, `REVERSE` (a crossed dot) or `HIGHLIGHT` (a square). `cherry-pick id: "x"` copies a commit of another branch onto the current one (a merge commit with `parent: "y"`). `branch dev order: 2` sorts the lanes, and `gitGraph BT:` runs the commits upwards. A title, and the `gitGraph` settings `mainBranchName`, `mainBranchOrder`, `showBranches` and `showCommitLabel`, are read from, and written to, a frontmatter block. Full grammar: [Mermaid support](../mermaid.md#git-graph-subset).
@@ -47,24 +55,26 @@ History starts on `main`. `branch` creates a branch at the current tip and check
 
 `GitGraphBuilder` (or `Diagram::git()`, which returns it) mirrors git semantics and is the one way to build the model:
 
+<!-- example: ../examples/git-graph.php -->
 ```php
 use Atelier\Diagram\Diagram;
-use Atelier\Diagram\Model\Direction;
+use Atelier\Diagram\Git\CommitType;
 
 $diagram = Diagram::git()
     ->title('Release history')
-    ->commit('a1b2c3d')
-    ->branch('feature')          // create at current tip + checkout
-    ->commit()
-    ->commit(tag: 'beta')
+    ->commit('init')
+    ->branch('feature')
+    ->commit('parser')
+    ->commit('fix', tag: 'beta')
     ->checkout('main')
-    ->commit()
-    ->merge('feature')           // merge commit, two parents
-    ->commit(tag: 'v1.0')
-    ->build();
-
-Diagram::of($diagram)->saveSvg('history.svg');
+    ->commit('docs')
+    ->cherryPick('fix')
+    ->merge('feature', tag: 'v1.0', type: CommitType::Highlight)
+    ->commit('revert', type: CommitType::Reverse)
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `commit()`
 : Records a commit on the current branch. Omitted ids become deterministic seven-character hashes; duplicate ids throw.
@@ -159,10 +169,6 @@ Diagram::of($diagram)->saveSvg('history.svg');
 - **Commit type**: a `Highlight` commit is a square, a `Reverse` commit a crossed dot, and a cherry-pick a dot with a hollow core and a `cherry-pick: <id>` badge, joined to the commit it copies as a merge is to the branch it takes in.
 
 `Layout\Git\GitLayoutEngine` lays out one lane per branch, sorted by `order` as Mermaid sorts them (`order: 0` counts as no order, as in Mermaid), with commits on the axis in operation order. Edges are straight within a lane. Across lanes they run, as in Mermaid, along the parent's lane, turn over in the gap right after the parent when a branch starts (in the new branch's colour), or right before the merge commit for the merged branch (in that branch's colour), then along the child's lane: the gap widens until the crossing clears every dot, id and tag beside it. Regular commits are filled dots in their branch accent color; merge commits are hollow dots.
-
-<img src="../images/git-graph-title.svg" alt="The same history with the title Release history above it">
-
-The same history with `title('Release history')`. The title is optional; it sits above the graph and adds its height to the drawing.
 
 ## Themes
 

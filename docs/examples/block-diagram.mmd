@@ -1,0 +1,15 @@
+---
+title: Layout kernel
+---
+block-beta
+    columns 3
+    Grid["Grid"]
+    Solver["LayoutSolver"]
+    Text["TextBlock"]
+    block:Primitives["Primitives"]:3
+        Rect["Rect"]
+        Insets["Insets"]
+    end
+    Solver --> Grid
+    Solver -- "measures" --> Text
+    Grid --> Rect

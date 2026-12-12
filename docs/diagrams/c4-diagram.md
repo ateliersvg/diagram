@@ -7,8 +7,11 @@ title: C4
 A C4 diagram models software architecture as people, systems, containers, and components, grouped into boundaries and joined by directed relationships.
 
 <figure class="diagram-intro">
-<img src="../images/c4-diagram.svg" alt="A C4 diagram showing systems, people, and their relationships">
-<figcaption>People, systems, containers, and their directed relationships.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/c4-diagram-dark.svg">
+<img src="../images/c4-diagram.svg" alt="A C4 container diagram: a Buyer uses the Web App inside the Shop Platform boundary, which calls the API, which reads and writes the Orders DB; the Buyer also pays through Stripe, an external system">
+</picture>
+<figcaption>The example below: a person, a system boundary with three containers, an external system, and relationships with a technology.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -29,20 +32,21 @@ Reach for it to document a system in the C4 style: who uses it, which systems it
 
 C4 diagrams round-trip through a Mermaid C4 subset. The header is one of `C4Context`, `C4Container`, or `C4Component`:
 
+<!-- example: ../examples/c4-diagram.mmd -->
 ```mermaid
-C4Context
+C4Container
     title Shop platform
     Person(buyer, "Buyer", "Places and tracks orders")
-    System_Ext(stripe, "Stripe", "Payment provider")
     System_Boundary(shop, "Shop Platform") {
-        Container(web, "Web App", "Symfony", "Customer checkout UI")
+        Container(web, "Web App", "Symfony", "Checkout UI")
         Container(api, "API", "PHP", "Order orchestration")
-        ContainerDb(db, "Orders DB", "PostgreSQL", "Stores order state")
+        ContainerDb(db, "Orders DB", "PostgreSQL", "Order state")
     }
-    Rel(buyer, web, "uses")
-    Rel(web, api, "submits checkout", "HTTPS")
+    System_Ext(stripe, "Stripe", "Payment provider")
+    Rel(buyer, web, "orders", "HTTPS")
+    Rel(web, api, "calls", "JSON")
     Rel(api, db, "reads and writes")
-    Rel(api, stripe, "charges card", "HTTPS")
+    Rel(buyer, stripe, "pays", "HTTPS")
 ```
 
 Ids match `[A-Za-z_][A-Za-z0-9_]*`. Full grammar: [Mermaid support](../mermaid.md#c4-subset).
@@ -51,6 +55,7 @@ Ids match `[A-Za-z_][A-Za-z0-9_]*`. Full grammar: [Mermaid support](../mermaid.m
 
 `C4DiagramBuilder` (or `Diagram::c4()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/c4-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 
@@ -58,20 +63,20 @@ $diagram = Diagram::c4()
     ->containerView()
     ->title('Shop platform')
     ->person('buyer', 'Buyer', 'Places and tracks orders')
-    ->externalSystem('stripe', 'Stripe', 'Payment provider')
     ->boundary('shop', 'Shop Platform')
-        ->container('web', 'Web App', 'Symfony', 'Customer checkout UI')
+        ->container('web', 'Web App', 'Symfony', 'Checkout UI')
         ->container('api', 'API', 'PHP', 'Order orchestration')
-        ->database('db', 'Orders DB', 'PostgreSQL', 'Stores order state')
+        ->database('db', 'Orders DB', 'PostgreSQL', 'Order state')
     ->endBoundary()
-    ->relationship('buyer', 'web', 'uses')
-    ->relationship('web', 'api', 'submits checkout', 'HTTPS')
+    ->externalSystem('stripe', 'Stripe', 'Payment provider')
+    ->relationship('buyer', 'web', 'orders', 'HTTPS')
+    ->relationship('web', 'api', 'calls', 'JSON')
     ->relationship('api', 'db', 'reads and writes')
-    ->relationship('api', 'stripe', 'charges card', 'HTTPS')
-    ->build();
-
-Diagram::of($diagram)->saveSvg('out.svg');
+    ->relationship('buyer', 'stripe', 'pays', 'HTTPS')
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `contextView()` / `containerView()` / `componentView()`
 : Set the view level (`C4Context` / `C4Container` / `C4Component`). `view(C4View)` is the underlying setter; the default is context.
@@ -187,7 +192,7 @@ From the theme the layout also reads `fontFamily`, `fontSize`, `textColor`, and 
 
 <img src="../images/c4-diagram-theme.svg" alt="The same C4 view in the neutral preset">
 
-`Theme::neutral()` tells elements apart by shape and boundary rather than hue. Its relationship strokes (`#d8d2c8` on a `#f5f3ef` field) are faint; `default()` and `mono()` draw them in a dark stroke.
+`Theme::neutral()` on the same view: warm paper, earth accents, and `#655e53` relationships.
 
 ## Parse
 

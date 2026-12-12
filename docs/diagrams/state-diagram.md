@@ -7,8 +7,11 @@ title: State
 A state diagram is a set of named states and the labeled transitions between them, plus the initial and final pseudo-states.
 
 <figure class="diagram-intro">
-<img src="../images/state-diagram.svg" alt="A state machine for an order, flowing from top to bottom">
-<figcaption>States connected by labeled transitions and terminal nodes.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/state-diagram-dark.svg">
+<img src="../images/state-diagram.svg" alt="An order lifecycle from left to right: Idle, a Checking out composite state holding Cart and Paid, a choice, and Shipped, with a note under Idle">
+</picture>
+<figcaption>The example below: a composite state, a choice, a note, and the start and end pseudo-states.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -29,7 +32,11 @@ Reach for it to show a lifecycle or workflow where a subject moves between discr
 
 State diagrams round-trip through the Mermaid `stateDiagram-v2` grammar:
 
+<!-- example: ../examples/state-diagram.mmd -->
 ```mermaid
+---
+title: Order lifecycle
+---
 stateDiagram-v2
     direction LR
     [*] --> Idle
@@ -42,7 +49,8 @@ stateDiagram-v2
     Checkout --> ready
     ready --> Shipped : authorized
     ready --> Idle : declined
-    note right of Idle: Waits for a visitor
+    Shipped --> [*]
+    note right of Idle : Waits for a visitor
 ```
 
 State ids match `[A-Za-z_][A-Za-z0-9_]*`. A `state X { }` block is a composite state with a diagram of its own, at any depth, and its own `direction`. `<<choice>>`, `<<fork>>` and `<<join>>` declare the routing pseudo-states; a state already used in a transition may be declared one afterwards, but a pseudo-state keeps its kind and never becomes a composite. A note is one line (`note right of A: text`) or a block closed by `end note`. Transitions stay inside a composite or join composites as a whole: a state id belongs to one scope. Concurrency regions (`--`) are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#state-diagram-subset).
@@ -51,24 +59,30 @@ State ids match `[A-Za-z_][A-Za-z0-9_]*`. A `state X { }` block is a composite s
 
 `StateDiagramBuilder` (or `Diagram::state()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/state-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Model\Direction;
+use Atelier\Diagram\State\StateDiagramBuilder;
 
 $diagram = Diagram::state()
-    ->direction(Direction::LeftToRight)
     ->title('Order lifecycle')
-    ->state('Review', 'In review')              // id + display label
-    ->initial('Draft')                          // [*] --> Draft
-    ->transition('Draft', 'Review', 'submit')
-    ->transition('Review', 'Review', 'amend')   // self-transition
-    ->transition('Review', 'Draft', 'reject')
-    ->transition('Review', 'Approved', 'approve')
-    ->final('Approved')                         // Approved --> [*]
-    ->build();
-
-Diagram::of($diagram)->saveSvg('order.svg');
+    ->direction(Direction::LeftToRight)
+    ->initial('Idle')
+    ->composite('Checkout', fn (StateDiagramBuilder $checkout) => $checkout
+        ->initial('Cart')
+        ->transition('Cart', 'Paid', 'pay'), 'Checking out')
+    ->transition('Idle', 'Checkout', 'add to cart')
+    ->choice('ready')
+    ->transition('Checkout', 'ready')
+    ->transition('ready', 'Shipped', 'authorized')
+    ->transition('ready', 'Idle', 'declined')
+    ->final('Shipped')
+    ->noteRightOf('Idle', 'Waits for a visitor')
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 Composite states take a closure that builds the nested diagram:
 
@@ -179,9 +193,9 @@ Diagram::state()
 
 `Layout\State\StateLayoutEngine` ranks states with `Layout\Support\LayeredGraph`: longest path from the initial/source states (breaking cycles by ignoring back edges), then a few barycenter sweeps to reduce crossings. Ranks are placed as rows or columns, in either order. States render as rounded rectangles, the initial pseudo-state as a small filled circle, the final one as a double circle, a choice as a diamond, a fork or join as a bar. A composite state is laid out on its own, then placed as one box with its label in a header band. A note sits beside its state, joined by a dashed line. Nodes are placed and transitions routed as in a flowchart (`Layout\Graph\GraphLayout`): rounded orthogonal paths that leave and enter along the flow, take free channels past the ranks they skip and never cross a state; a self-loop goes round the state's far side. Labels sit on a free stretch of their path, over a background halo.
 
-<img src="../images/state-diagram-direction.svg" alt="The same state machine laid out from left to right">
+<img src="../images/state-diagram-direction.svg" alt="The same state machine laid out from top to bottom">
 
-`direction(Direction::LeftToRight)` on the same states and transitions. Direction is a layout decision, so the graph is unchanged and only its shape moves.
+The example without its `direction LR` line, so top to bottom, the default. Direction is a layout decision, so the graph is unchanged and only its shape moves.
 
 ## Themes
 

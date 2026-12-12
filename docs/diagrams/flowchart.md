@@ -7,8 +7,11 @@ title: Flowchart
 A flowchart is a set of shaped nodes connected by edges, optionally labeled, with subgraph clusters grouping related nodes.
 
 <figure class="diagram-intro">
-<img src="../images/flowchart.svg" alt="A checkout flow from top to bottom, with a payment-checks subgraph inside a checkout subgraph">
-<figcaption>A directed workflow with labeled nodes, edges, and subgraphs.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/flowchart-dark.svg">
+<img src="../images/flowchart.svg" alt="An order flow from top to bottom: a stadium, a decision, a payment subgraph holding a subroutine and a hexagon, a cylinder, a circle and a rounded node, joined by solid, dotted, thick and cross-ended links">
+</picture>
+<figcaption>The example below: six node shapes, four kinds of link, labels and a subgraph.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -29,18 +32,20 @@ Reach for it to model process steps and decisions: a checkout flow, a build pipe
 
 Flowcharts round-trip through the Mermaid `flowchart` grammar:
 
+<!-- example: ../examples/flowchart.mmd -->
 ```mermaid
 ---
 title: Order flow
 ---
 flowchart TD
-    A([Start]) --> B{In stock?}
+    A([Order placed]) --> B{In stock?}
     B -->|yes| C[[Charge card]]
     B -. no .-> D[(Backlog)]
-    C ==> E((Done))
     subgraph pay [Payment]
-        C
+        C --> E{{Fraud check}}
     end
+    E ==>|passed| F((Shipped))
+    E --x|failed| G(Refund)
 ```
 
 | Shape | Syntax | `FlowShape` |
@@ -60,26 +65,34 @@ Links come in three strokes, each with an arrow, a cross, or a plain end: `-->`,
 
 `FlowchartBuilder` (or `Diagram::flowchart()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/flowchart.php -->
 ```php
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Flow\FlowchartBuilder;
 use Atelier\Diagram\Flow\FlowLine;
 use Atelier\Diagram\Flow\FlowShape;
-use Atelier\Diagram\Model\Direction;
+use Atelier\Diagram\Model\ArrowHead;
 
-Diagram::flowchart()
-    ->direction(Direction::TopToBottom)
+$diagram = Diagram::flowchart()
     ->title('Order flow')
-    ->node('A', 'Start', FlowShape::Stadium)
+    ->node('A', 'Order placed', FlowShape::Stadium)
     ->node('B', 'In stock?', FlowShape::Diamond)
-    ->edge('A', 'B')
+    ->node('D', 'Backlog', FlowShape::Cylinder)
+    ->node('F', 'Shipped', FlowShape::Circle)
+    ->node('G', 'Refund', FlowShape::Rounded)
     ->subgraph('pay', 'Payment', fn (FlowchartBuilder $pay) => $pay
-        ->node('C', 'Charge card', FlowShape::Subroutine))
+        ->node('C', 'Charge card', FlowShape::Subroutine)
+        ->node('E', 'Fraud check', FlowShape::Hexagon))
+    ->edge('A', 'B')
     ->edge('B', 'C', 'yes')
     ->edge('B', 'D', 'no', FlowLine::Dotted)
-    ->diagram()
-    ->saveSvg('order-flow.svg');
+    ->edge('C', 'E')
+    ->edge('E', 'F', 'passed', FlowLine::Thick)
+    ->edge('E', 'G', 'failed', head: ArrowHead::Cross)
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `node()`
 : Declares a node. Re-declaring an id replaces its label and shape.

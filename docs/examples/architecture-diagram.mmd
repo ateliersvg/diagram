@@ -1,0 +1,18 @@
+architecture-beta
+    title Checkout platform
+    service Stripe(internet)[Payment provider]
+    group Users[Users]
+    service Customer(user)[Customer] in Users
+    group Web[Web tier]
+    service App[Frontend app] in Web
+    service Api[Checkout API] in Web
+    service Events(queue)[Domain events] in Web
+    group Data[Data tier]
+    service Orders(database)[Orders DB] in Data
+    service Accounts(database)[Ledger DB] in Data
+    Customer:R -[uses]-> L:App
+    App:R -[calls]-> L:Api
+    Api:R -[writes]-> L:Orders
+    Api:B -[publishes]-> T:Events
+    Api:T -[charges]-> B:Stripe
+    Events:R -[feeds]-> L:Accounts

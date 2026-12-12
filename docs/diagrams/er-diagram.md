@@ -7,8 +7,11 @@ title: ER
 An entity-relationship diagram is a set of entities with typed attribute rows and the labeled relationships between them, each end carrying a cardinality.
 
 <figure class="diagram-intro">
-<img src="../images/er-diagram.svg" alt="An entity relationship diagram with attributes and cardinalities">
-<figcaption>Entities, typed attributes, relationships, and cardinalities.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/er-diagram-dark.svg">
+<img src="../images/er-diagram.svg" alt="An entity relationship diagram: CUSTOMER places ORDER, ORDER contains LINE-ITEM, PRODUCT is listed in LINE-ITEM, with crow's-foot cardinalities and attribute tables">
+</picture>
+<figcaption>The example below: attribute tables with keys and a comment, identifying and non-identifying relationships.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -27,15 +30,24 @@ Reach for it to model a data schema: tables and their columns, and how records r
 
 ## Format
 
+<!-- example: ../examples/er-diagram.mmd -->
 ```mermaid
+---
+title: Orders
+---
 erDiagram
+    CUSTOMER {
+        int id PK
+        string email UK
+    }
     ORDER {
         int id PK
         int customer_id FK "the buyer"
         string status
     }
     CUSTOMER ||--o{ ORDER : places
-    ORDER }|..|{ LINE-ITEM : "is made of"
+    ORDER ||--|{ LINE-ITEM : contains
+    PRODUCT ||..o{ LINE-ITEM : "is listed in"
 ```
 
 Entity names match `[A-Za-z_][A-Za-z0-9_-]*`, so `LINE-ITEM` is one name; attribute names match `[A-Za-z_][A-Za-z0-9_]*` and attribute types are single non-space tokens. An attribute row may end with key markers (`PK`, `FK`, `UK`, comma separated) and a quoted comment.
@@ -55,20 +67,26 @@ Each end of a relationship has its own token, as in Mermaid:
 
 `ErDiagramBuilder` (or `Diagram::er()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/er-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 
 $diagram = Diagram::er()
-    ->attribute('CUSTOMER', 'string', 'name')
-    ->attribute('CUSTOMER', 'string', 'email')
+    ->title('Orders')
+    ->attribute('CUSTOMER', 'int', 'id', ['PK'])
+    ->attribute('CUSTOMER', 'string', 'email', ['UK'])
     ->attribute('ORDER', 'int', 'id', ['PK'])
     ->attribute('ORDER', 'int', 'customer_id', ['FK'], 'the buyer')
+    ->attribute('ORDER', 'string', 'status')
+    ->entity('LINE-ITEM')
+    ->entity('PRODUCT')
     ->relationship('CUSTOMER', '||', 'ORDER', 'o{', 'places')
-    ->relationship('ORDER', '}|', 'LINE-ITEM', '|{', 'is made of', identifying: false)
-    ->build();
-
-Diagram::of($diagram)->saveSvg('schema.svg');
+    ->relationship('ORDER', '||', 'LINE-ITEM', '|{', 'contains')
+    ->relationship('PRODUCT', '||', 'LINE-ITEM', 'o{', 'is listed in', identifying: false)
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `entity()`
 : Declares an entity without attributes. Repeating an id is a no-op; an empty id throws.
@@ -138,9 +156,9 @@ An entity can override the theme with `classDef`, `class` and `style`, read from
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`), and a `Scene\BackgroundPattern` (as in `blueprint()`) sits behind the entities. See [Theming](../theming.md).
 
-<img src="../images/er-diagram-theme.svg" alt="The same entity relationship diagram in the blueprint preset">
+<img src="../images/er-diagram-theme.svg" alt="The same entity relationship diagram in the neutral preset">
 
-`Theme::blueprint()` on the same entities. Presets are passed at render time, so one model can serve print, screen, and slide decks.
+`Theme::neutral()` on the same entities. Presets are passed at render time, so one model can serve print and screen.
 
 ## Parse
 

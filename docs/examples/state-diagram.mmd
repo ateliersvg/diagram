@@ -1,0 +1,17 @@
+---
+title: Order lifecycle
+---
+stateDiagram-v2
+    direction LR
+    [*] --> Idle
+    Idle --> Checkout : add to cart
+    state "Checking out" as Checkout {
+        [*] --> Cart
+        Cart --> Paid : pay
+    }
+    state ready <<choice>>
+    Checkout --> ready
+    ready --> Shipped : authorized
+    ready --> Idle : declined
+    Shipped --> [*]
+    note right of Idle : Waits for a visitor

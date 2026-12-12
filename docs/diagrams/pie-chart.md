@@ -7,8 +7,11 @@ title: Pie chart
 A pie chart splits a whole into labelled slices, each drawn in proportion to its value.
 
 <figure class="diagram-intro">
-<img src="../images/pie-chart.svg" alt="A pie chart of build time by step">
-<figcaption>Shares of a whole, with a legend.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/pie-chart-dark.svg">
+<img src="../images/pie-chart.svg" alt="A pie chart of build time in five slices, with each value in the legend">
+</picture>
+<figcaption>The example below: five slices and their values, shown with showData.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -27,6 +30,7 @@ Reach for it when a few parts make up one whole and their relative size is the p
 
 ## Format
 
+<!-- example: ../examples/pie-chart.mmd -->
 ```mermaid
 pie showData
     title Where the build time goes
@@ -43,6 +47,7 @@ This is the Mermaid `pie` grammar: a quoted label, a colon, and a number. `showD
 
 `PieChartBuilder` (or `Diagram::pie()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/pie-chart.php -->
 ```php
 use Atelier\Diagram\Diagram;
 
@@ -52,10 +57,12 @@ $diagram = Diagram::pie()
     ->slice('Tests', 42)
     ->slice('Static analysis', 21)
     ->slice('Dependencies', 18)
-    ->build();
-
-Diagram::of($diagram)->saveSvg('out.svg');
+    ->slice('Docs', 11)
+    ->slice('Packaging', 8)
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `title()`
 : Sets an optional title.
@@ -104,9 +111,9 @@ Pie charts take `accentColors` for the first slices, then lighter and darker ver
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 
-<img src="../images/pie-chart-theme.svg" alt="The same pie chart in the dark preset">
+<img src="../images/pie-chart-theme.svg" alt="The same pie chart in the mono preset">
 
-`Theme::dark()` on the same slices.
+`Theme::mono()` on the same slices: six grays, so five slices still differ.
 
 ## Parse
 

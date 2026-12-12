@@ -7,8 +7,11 @@ title: Venn
 A Venn diagram is 2 or 3 overlapping sets with an optional title, optional region labels, and an optional legend.
 
 <figure class="diagram-intro">
-<img src="../images/venn-diagram.svg" alt="Three overlapping sets with labelled regions">
-<figcaption>Three overlapping sets with labels for each region.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/venn-diagram-dark.svg">
+<img src="../images/venn-diagram.svg" alt="A Venn diagram of three sets, Frontend, Backend and Ops, with labelled regions and the size of each set under its name">
+</picture>
+<figcaption>The example below: three sets with their sizes and labelled regions.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -35,21 +38,25 @@ This type has no Mermaid grammar; it is built through the PHP builder only. See 
 
 `VennDiagramBuilder` (or `Diagram::venn()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/venn-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 
 $diagram = Diagram::venn()
     ->title('Web skills')
-    ->set('Frontend', 42)        // becomes set A
-    ->set('Backend', 35)         // becomes set B
-    ->regionLabel('A', 'CSS')    // Frontend only
-    ->regionLabel('B', 'SQL')    // Backend only
-    ->regionLabel('AB', 'HTTP')  // intersection
-    ->withLegend()
-    ->build();
-
-Diagram::of($diagram)->saveSvg('skills.svg');
+    ->set('Frontend', 42)
+    ->set('Backend', 35)
+    ->set('Ops', 18)
+    ->regionLabel('A', 'CSS')
+    ->regionLabel('B', 'SQL')
+    ->regionLabel('C', 'Terraform')
+    ->regionLabel('AB', 'HTTP')
+    ->regionLabel('BC', 'Docker')
+    ->regionLabel('ABC', 'Git')
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above.
 
 `set()`
 : Adds set A, B, then C. A fourth set throws; cardinality is optional, written under the set name, and does not affect schematic layout.
@@ -120,9 +127,23 @@ Diagram::of($diagram)->saveSvg('skills.svg');
 
 `Layout\Venn\VennLayoutEngine` uses fixed schematic geometry: 2 sets as equal circles side by side, 3 sets on an equilateral triangle. Set labels sit outside the circles, A and B above, each over its circle's outer half and wrapped to fit, C below, with the cardinality in a smaller muted line under the name; region labels sit at approximate region centroids, wrapped inside the largest circle that fits their region (0.95 of it, as Mermaid sizes them), so they never cross an outline. The radius grows, up to 20 spacing units, until every region label fits; past that a label is written a size smaller, then cut short with an ellipsis. A `targetSize()` diagram keeps the set labels outside too and shrinks the circles to leave them room; when that would leave the circles less than half the room they have without names, the names drop their cardinality, then take a smaller font, then are left out.
 
-<img src="../images/venn-diagram-two-sets.svg" alt="Two overlapping sets with labelled regions">
+Two sets instead of three, with the legend. The layout engine places circles and region labels from the set count, so a Venn diagram is never hand-positioned:
 
-Two sets instead of three. The layout engine places circles and region labels from the set count, so a Venn diagram is never hand-positioned.
+<!-- example: ../examples/venn-diagram-two-sets.php -->
+```php
+use Atelier\Diagram\Diagram;
+
+$diagram = Diagram::venn()
+    ->set('Frontend', 42)
+    ->set('Backend', 35)
+    ->regionLabel('A', 'CSS')
+    ->regionLabel('B', 'SQL')
+    ->regionLabel('AB', 'HTTP')
+    ->withLegend()
+    ->diagram();
+```
+
+<img src="../images/venn-diagram-two-sets.svg" alt="Two overlapping sets, Frontend and Backend, with the regions CSS, HTTP and SQL and a legend below">
 
 ## Themes
 

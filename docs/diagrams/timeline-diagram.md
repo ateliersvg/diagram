@@ -7,8 +7,11 @@ title: Timeline
 A timeline is a sequence of events grouped into named sections, drawn as one horizontal lane per section along a shared axis.
 
 <figure class="diagram-intro">
-<img src="../images/timeline-diagram.svg" alt="A timeline with sections and dated events">
-<figcaption>Dated events organized into chronological sections.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/timeline-diagram-dark.svg">
+<img src="../images/timeline-diagram.svg" alt="A product launch timeline in two sections, Discovery and Build, with one period holding two events">
+</picture>
+<figcaption>The example below: sections, periods, and a period with two events.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -27,12 +30,13 @@ Reach for it to show ordered events grouped into lanes: product plans, release n
 
 ## Format
 
+<!-- example: ../examples/timeline-diagram.mmd -->
 ```mermaid
 timeline
     title Product launch
     section Discovery
         2026-01 : Research complete
-        2026-02 : Prototype review
+        2026-02 : Prototype review : Pricing set
     section Build
         2026-04 : Private beta
         2026-06 : Public launch
@@ -46,6 +50,7 @@ This is the Mermaid `timeline` grammar: a line is the time period, a colon, then
 
 `TimelineDiagramBuilder` (or `Diagram::timeline()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/timeline-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 
@@ -54,13 +59,14 @@ $diagram = Diagram::timeline()
     ->section('Discovery')
     ->event('Research complete', '2026-01')
     ->event('Prototype review', '2026-02')
+    ->event('Pricing set', '2026-02')
     ->section('Build')
     ->event('Private beta', '2026-04')
     ->event('Public launch', '2026-06')
-    ->build();
-
-Diagram::of($diagram)->saveSvg('out.svg');
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `title()`
 : Sets an optional diagram title.

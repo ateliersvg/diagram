@@ -7,8 +7,11 @@ title: Class
 A class diagram is a set of named class boxes, each holding member rows, plus the directed relations between them.
 
 <figure class="diagram-intro">
-<img src="../images/class-diagram.svg" alt="A class diagram with members and relations">
-<figcaption>Classes, their members, and the relations between them.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/class-diagram-dark.svg">
+<img src="../images/class-diagram.svg" alt="A class diagram: Circle realizes the Shape interface; Order is composed of one or more OrderLine, which points to Product">
+</picture>
+<figcaption>The example below: a stereotype, members, a realization, a composition with multiplicities, and an association.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -29,16 +32,23 @@ Reach for it to show the shape of a type model: the classes in a domain, the fie
 
 Class diagrams round-trip through the Mermaid `classDiagram` grammar:
 
+<!-- example: ../examples/class-diagram.mmd -->
 ```mermaid
+---
+title: Shapes and orders
+---
 classDiagram
     class Shape {
         <<interface>>
         +area() float
     }
-    class Circle
-    Circle : -float radius
+    class Circle {
+        -float radius
+        +area() float
+    }
     Circle ..|> Shape
     Order "1" *-- "1..*" OrderLine : contains
+    OrderLine --> Product
 ```
 
 | Relation | Syntax | `ClassRelationKind` |
@@ -57,22 +67,27 @@ The marker may sit on either side: `Animal <\|-- Dog` and `Dog --\|> Animal` are
 
 `ClassDiagramBuilder` (or `Diagram::classDiagram()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/class-diagram.php -->
 ```php
+use Atelier\Diagram\ClassDiagram\ClassRelationKind;
 use Atelier\Diagram\Diagram;
 
-use Atelier\Diagram\ClassDiagram\ClassRelationKind;
-
-Diagram::classDiagram()
-    ->title('Shapes')
-    ->class('Shape', 'interface')               // declare a class with a stereotype
-    ->member('Shape', '+area() float')          // add a member row
-    ->member('Circle', '-float radius')         // auto-declares Circle
+$diagram = Diagram::classDiagram()
+    ->title('Shapes and orders')
+    ->class('Shape', 'interface')
+    ->member('Shape', '+area() float')
+    ->member('Circle', '-float radius')
+    ->member('Circle', '+area() float')
+    ->class('Order')
+    ->class('OrderLine')
+    ->class('Product')
     ->implements('Circle', 'Shape')
-    ->extends('Circle', 'Ellipse')
-    ->relation('Order', 'OrderLine', 'contains', ClassRelationKind::Association, '1', '1..*')
-    ->diagram()
-    ->saveSvg('classes.svg');
+    ->relation('OrderLine', 'Order', 'contains', ClassRelationKind::Composition, '1..*', '1')
+    ->relation('OrderLine', 'Product')
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `class()`
 : Declares a class. Repeating an id keeps the class and its members; an empty id throws.

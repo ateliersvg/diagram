@@ -7,8 +7,11 @@ title: Mindmap
 A mindmap is one rooted tree: a central idea, its branches, and the child nodes stacked beneath them.
 
 <figure class="diagram-intro">
-<img src="../images/mindmap-diagram.svg" alt="A mindmap branching from a central root">
-<figcaption>A rooted hierarchy branching from one central idea.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/mindmap-diagram-dark.svg">
+<img src="../images/mindmap-diagram.svg" alt="A mindmap around a circular Atelier root, with Layout, Diagram and SVG branches and their children, in several node shapes">
+</picture>
+<figcaption>The example below: a circle root, square, rounded, hexagon and cloud nodes.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -29,6 +32,7 @@ Reach for it to decompose one idea into a hierarchy: a package surface, a produc
 
 Mindmaps round-trip through a `mindmap` subset:
 
+<!-- example: ../examples/mindmap-diagram.mmd -->
 ```mermaid
 mindmap
   root((Atelier))
@@ -38,6 +42,9 @@ mindmap
     diagram(Diagram)
       seq{{Sequence}}
       Timeline
+    svg)SVG(
+      Optimizer
+      Sanitizer
 ```
 
 Indentation is semantic and relative, as in Mermaid: a node hangs under the closest node above it that sits further left, whatever the number of spaces (tabs are rejected), and there is exactly one root. A node is a plain label or an id followed by a shape: `id[Square]`, `id(Rounded)`, `id((Circle))`, `id))Bang((`, `id)Cloud(` or `id{{Hexagon}}`, the label in double quotes when it holds brackets (`id["Mermaid (in, out)"]`). A `::icon(fa fa-book)` or `:::urgent large` line gives the node above it an icon or classes: both are kept and written back, but not drawn, as they need the page's icon font and CSS. Full grammar: [Mermaid support](../mermaid.md#mindmap-subset).
@@ -46,21 +53,26 @@ Indentation is semantic and relative, as in Mermaid: a node hangs under the clos
 
 `MindmapDiagramBuilder` (or `Diagram::mindmap()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/mindmap-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Mindmap\MindmapShape;
 
 $diagram = Diagram::mindmap()
-    ->root('Atelier', 'root')           // the single root; id optional
-    ->child('root', 'Layout', 'layout') // child of an existing parent id
+    ->root('Atelier', 'root', MindmapShape::Circle)
+    ->child('root', 'Layout', 'layout', MindmapShape::Square)
     ->child('layout', 'Grid')
     ->child('layout', 'Stack')
-    ->child('root', 'Diagram', 'diagram')
-    ->child('diagram', 'Sequence')
+    ->child('root', 'Diagram', 'diagram', MindmapShape::Rounded)
+    ->child('diagram', 'Sequence', 'seq', MindmapShape::Hexagon)
     ->child('diagram', 'Timeline')
-    ->build();
-
-Diagram::of($diagram)->saveSvg('mindmap.svg');
+    ->child('root', 'SVG', 'svg', MindmapShape::Cloud)
+    ->child('svg', 'Optimizer')
+    ->child('svg', 'Sanitizer')
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `root()`
 : Sets the single root. A second root or an empty label throws.
@@ -114,9 +126,9 @@ The root uses `accentColors[0]` for its fill and stroke, with its label in `inkO
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 
-<img src="../images/mindmap-diagram-theme.svg" alt="The same mindmap in the blueprint preset">
+<img src="../images/mindmap-diagram-theme.svg" alt="The same mindmap in the neutral preset">
 
-`Theme::blueprint()` on the same tree. Branch colours follow `accentColors` by top-level branch.
+`Theme::neutral()` on the same tree. Branch colours follow `accentColors` by top-level branch.
 
 ## Parse
 

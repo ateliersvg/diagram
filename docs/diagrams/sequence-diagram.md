@@ -7,8 +7,11 @@ title: Sequence
 A sequence diagram is a set of participants and the ordered messages exchanged between them over time, with optional activation bars and grouping blocks.
 
 <figure class="diagram-intro">
-<img src="../images/sequence-diagram.svg" alt="A sequence diagram with participants, messages, and activation bars">
-<figcaption>Participants exchanging ordered messages over time.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/sequence-diagram-dark.svg">
+<img src="../images/sequence-diagram.svg" alt="A checkout sequence between a customer, an API and a database: numbered messages, an activation bar, a note over two lifelines, and an alt block inside a loop">
+</picture>
+<figcaption>The example below: an actor, numbered messages, an activation, a note, and nested loop and alt blocks.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -29,22 +32,25 @@ Reach for it to show a conversation ordered in time: a client and a server excha
 
 Sequence diagrams round-trip through the Mermaid `sequenceDiagram` grammar:
 
+<!-- example: ../examples/sequence-diagram.mmd -->
 ```mermaid
 sequenceDiagram
+    title Checkout
     autonumber
     actor User as Customer
     participant Api as API
-    Note over User,Api: Checkout starts
+    participant Db as Database
     User->>+Api: Pay
-    loop Retry up to 3 times
+    Note over Api,Db: Unique index on cart id
+    loop Up to 3 times
+        Api->>Db: INSERT order
         alt Saved
-            Api-->>User: Receipt
+            Db-->>Api: id
         else Conflict
-            Api--xUser: Duplicate order
-            Note right of Api: Unique index on cart id
+            Db--xApi: duplicate key
         end
     end
-    Api-->>-User: Done
+    Api-->>-User: Receipt
 ```
 
 | Arrow | Meaning | `MessageArrow` |
@@ -60,29 +66,35 @@ sequenceDiagram
 
 `SequenceDiagramBuilder` (or `Diagram::sequence()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/sequence-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Sequence\MessageArrow;
 use Atelier\Diagram\Sequence\SequenceDiagramBuilder;
 
-Diagram::sequence()
+$diagram = Diagram::sequence()
     ->title('Checkout')
     ->autonumber()
-    ->actor('User', 'Customer')                 // id + display label
+    ->actor('User', 'Customer')
     ->participant('Api', 'API')
-    ->noteOver('User', 'Checkout starts', 'Api')
+    ->participant('Db', 'Database')
     ->message('User', 'Api', 'Pay')
-    ->loop('Retry up to 3 times', fn (SequenceDiagramBuilder $retry) => $retry
+    ->activate('Api')
+    ->noteOver('Api', 'Unique index on cart id', 'Db')
+    ->loop('Up to 3 times', fn (SequenceDiagramBuilder $retry) => $retry
+        ->message('Api', 'Db', 'INSERT order')
         ->alt([
             'Saved' => fn (SequenceDiagramBuilder $saved) => $saved
-                ->message('Api', 'User', 'Receipt', MessageArrow::Dashed),
+                ->message('Db', 'Api', 'id', MessageArrow::Dashed),
             'Conflict' => fn (SequenceDiagramBuilder $conflict) => $conflict
-                ->message('Api', 'User', 'Duplicate order', MessageArrow::DashedCross)
-                ->noteRightOf('Api', 'Unique index on cart id'),
+                ->message('Db', 'Api', 'duplicate key', MessageArrow::DashedCross),
         ]))
-    ->diagram()
-    ->saveSvg('checkout.svg');
+    ->message('Api', 'User', 'Receipt', MessageArrow::Dashed)
+    ->deactivate('Api')
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `title()`
 : Sets a title serialized to Mermaid.

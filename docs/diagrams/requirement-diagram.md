@@ -7,8 +7,11 @@ title: Requirement
 A requirement diagram is a small SysML-like view: requirement blocks, implementation or verification elements, and typed relationships between them.
 
 <figure class="diagram-intro">
-<img src="../images/requirement-diagram.svg" alt="A requirement diagram with requirements, elements, and relationships">
-<figcaption>Requirements, implementation elements, and typed relationships.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/requirement-diagram-dark.svg">
+<img src="../images/requirement-diagram.svg" alt="A requirement diagram: the checkout requirement contains the receipt requirement, the cart element satisfies it and the e2e element verifies it">
+</picture>
+<figcaption>The example below: two requirements, two elements, and three kinds of relationship.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -29,18 +32,30 @@ Reach for it to show which parts of a system satisfy, verify, or derive from whi
 
 Requirement diagrams round-trip through a `requirementDiagram` subset:
 
+<!-- example: ../examples/requirement-diagram.mmd -->
 ```mermaid
 requirementDiagram
     requirement checkout {
         id: "REQ-1"
-        text: Customer can checkout
+        text: Customer can check out
         risk: medium
         verifymethod: test
+    }
+    requirement receipt {
+        id: "REQ-2"
+        text: Customer gets a receipt
+        risk: low
+        verifymethod: inspection
     }
     element cart {
         type: component
     }
+    element e2e {
+        type: "test suite"
+    }
+    checkout - contains -> receipt
     cart - satisfies -> checkout
+    e2e - verifies -> checkout
 ```
 
 A `requirement id { ... }` or `element id { ... }` block declares a node; `key: value` lines inside it are fields kept in declaration order. A `source - kind -> target` line declares a typed relationship. Relationship kinds are `contains`, `copies`, `derives`, `satisfies`, `verifies`, `refines`, and `traces`. Node ids match `[A-Za-z_][A-Za-z0-9_]*`, field names match `[A-Za-z][A-Za-z0-9_]*`, and a field value is single-line text, bare (`text: Customer can checkout`) or in double quotes when it holds more than letters, digits, spaces, `_` and `.` (`id: "REQ-1"`). Mermaid itself knows the fields `id`, `text`, `risk` and `verifymethod` on a requirement, `type` and `docref` on an element. Full grammar: [Mermaid support](../mermaid.md#requirement-diagram-subset).
@@ -49,24 +64,32 @@ A `requirement id { ... }` or `element id { ... }` block declares a node; `key: 
 
 `RequirementDiagramBuilder` (or `Diagram::requirement()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/requirement-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 
 $diagram = Diagram::requirement()
     ->requirement('checkout', [
         'id' => 'REQ-1',
-        'text' => 'Customer can checkout',
+        'text' => 'Customer can check out',
         'risk' => 'medium',
         'verifymethod' => 'test',
     ])
-    ->element('cart', [
-        'type' => 'component',
+    ->requirement('receipt', [
+        'id' => 'REQ-2',
+        'text' => 'Customer gets a receipt',
+        'risk' => 'low',
+        'verifymethod' => 'inspection',
     ])
+    ->element('cart', ['type' => 'component'])
+    ->element('e2e', ['type' => 'test suite'])
+    ->relationship('checkout', 'contains', 'receipt')
     ->relationship('cart', 'satisfies', 'checkout')
-    ->build();
-
-Diagram::of($diagram)->saveSvg('requirements.svg');
+    ->relationship('e2e', 'verifies', 'checkout')
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `requirement()` / `element()`
 : Declares a node of the selected kind with an optional field map. Re-declaration merges fields; changing an existing node's kind throws.

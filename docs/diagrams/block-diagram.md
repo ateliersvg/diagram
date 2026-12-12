@@ -7,8 +7,11 @@ title: Block
 A block diagram is a set of rectangular blocks, optional one-level groups that frame related blocks, and directed connectors between them.
 
 <figure class="diagram-intro">
-<img src="../images/block-diagram.svg" alt="A block diagram with grouped blocks and relationships">
-<figcaption>Grouped blocks connected by directed relationships.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/block-diagram-dark.svg">
+<img src="../images/block-diagram.svg" alt="A block diagram on a three-column grid: LayoutSolver points to Grid and, labelled measures, to TextBlock; Grid points into a Primitives group holding Rect and Insets">
+</picture>
+<figcaption>The example below: a grid of three columns, a group three columns wide, and labelled links.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -29,6 +32,7 @@ Reach for it for generic composition sketches: architecture notes, package maps,
 
 `toMermaid()` writes Mermaid's own `block-beta` grammar, so the output renders in Mermaid and anything written for Mermaid within this subset renders here:
 
+<!-- example: ../examples/block-diagram.mmd -->
 ```mermaid
 ---
 title: Layout kernel
@@ -68,26 +72,27 @@ Full grammar: [Mermaid support](../mermaid.md#block-diagram-subset).
 
 `BlockDiagramBuilder` (or `Diagram::block()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/block-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 
 $diagram = Diagram::block()
     ->title('Layout kernel')
     ->columns(3)
-    ->block('Grid', 'Grid')                     // id + display label
+    ->block('Grid', 'Grid')
     ->block('Solver', 'LayoutSolver')
     ->block('Text', 'TextBlock')
-    ->beginGroup('Primitives', 'Primitives', 3) // a one-level group, three columns wide
+    ->beginGroup('Primitives', 'Primitives', 3)
         ->block('Rect', 'Rect')
         ->block('Insets', 'Insets')
     ->endGroup()
-    ->relationship('Solver', 'Grid')            // directed connector
+    ->relationship('Solver', 'Grid')
     ->relationship('Solver', 'Text', 'measures')
     ->relationship('Grid', 'Rect')
-    ->build();
-
-Diagram::of($diagram)->saveSvg('layout-kernel.svg');
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `title()`
 : Sets a title, written to Mermaid as a frontmatter block.

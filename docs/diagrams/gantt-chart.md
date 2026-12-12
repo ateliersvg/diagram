@@ -7,8 +7,11 @@ title: Gantt chart
 A gantt chart lays tasks out on a time axis, one row each, grouped into sections: when each starts, how long it lasts, and what it waits for.
 
 <figure class="diagram-intro">
-<img src="../images/gantt-chart.svg" alt="A gantt chart of a release, in three sections">
-<figcaption>Tasks in sections, placed in time from their dates and dependencies.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/gantt-chart-dark.svg">
+<img src="../images/gantt-chart.svg" alt="A gantt chart of a release in three sections, Design, Build and Launch, with done, active and critical tasks, dependencies and a milestone">
+</picture>
+<figcaption>The example below: tasks placed from dates, durations and dependencies, with their tags.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -27,6 +30,7 @@ Reach for it to plan work over time: release plans, project phases, rollouts. `G
 
 ## Format
 
+<!-- example: ../examples/gantt-chart.mmd -->
 ```mermaid
 gantt
     title Release plan
@@ -50,22 +54,29 @@ This is the Mermaid `gantt` grammar. A task is a label, a colon, its tags, then 
 
 `GanttChartBuilder` (or `Diagram::gantt()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/gantt-chart.php -->
 ```php
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Gantt\GanttTag;
 
 $diagram = Diagram::gantt()
     ->title('Release plan')
+    ->dateFormat('YYYY-MM-DD')
     ->axisFormat('%b %d')
     ->section('Design')
     ->task('Research', '2026-01-05', '10d', id: 'research', tags: [GanttTag::Done])
-    ->task('Prototype', 'after research', '2w', tags: [GanttTag::Active])
+    ->task('Prototype', 'after research', '2w', id: 'proto', tags: [GanttTag::Active])
     ->section('Build')
-    ->task('API', null, '3w', tags: [GanttTag::Crit])
-    ->build();
-
-Diagram::of($diagram)->saveSvg('out.svg');
+    ->task('API', 'after proto', '3w', id: 'api', tags: [GanttTag::Crit])
+    ->task('Client', 'after proto', '25d', id: 'client')
+    ->task('Docs', null, '8d')
+    ->section('Launch')
+    ->task('Beta', 'after api client', '1w', id: 'beta')
+    ->task('Release', 'after beta', '0d', tags: [GanttTag::Milestone])
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `title()`
 : Sets an optional title.
@@ -140,9 +151,9 @@ Each section takes the next of `accentColors`, for its band and its bars; every 
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 
-<img src="../images/gantt-chart-theme.svg" alt="The same gantt chart in the dark preset">
+<img src="../images/gantt-chart-theme.svg" alt="The same gantt chart in the neutral preset">
 
-`Theme::dark()` on the same tasks.
+`Theme::neutral()` on the same tasks.
 
 ## Parse
 

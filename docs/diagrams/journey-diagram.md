@@ -7,8 +7,11 @@ title: Journey
 A journey diagram models a user experience as ordered tasks grouped into sections, each task scored 1 to 5 and attributed to one or more actors.
 
 <figure class="diagram-intro">
-<img src="../images/journey-diagram.svg" alt="A user journey with sections and scored tasks">
-<figcaption>A user journey organized into sections and scored tasks.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/journey-diagram-dark.svg">
+<img src="../images/journey-diagram.svg" alt="A checkout user journey in two sections, Browse and Payment, with four tasks scored from 3 to 5 and a face under each">
+</picture>
+<figcaption>The example below: sections, scored tasks and their actors.</figcaption>
 </figure>
 
 - [Overview](#overview)
@@ -27,6 +30,7 @@ Reach for it to trace how a user moves through a flow and how each step feels: a
 
 ## Format
 
+<!-- example: ../examples/journey-diagram.mmd -->
 ```mermaid
 journey
     title Checkout experience
@@ -44,6 +48,7 @@ Scores are integers from 1 to 5. A task must belong to a section and must declar
 
 `JourneyDiagramBuilder` (or `Diagram::journey()`, which returns it) is the one way to build the model:
 
+<!-- example: ../examples/journey-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 
@@ -55,10 +60,10 @@ $diagram = Diagram::journey()
     ->section('Payment')
     ->task('Enter card', 3, ['Customer', 'PSP'])
     ->task('Confirm order', 5, ['Customer'])
-    ->build();
-
-Diagram::of($diagram)->saveSvg('checkout.svg');
+    ->diagram();
 ```
+
+`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
 
 `title()`
 : Sets the diagram title.
@@ -106,9 +111,9 @@ Each section takes the next of `accentColors`: its header is filled with it, its
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 
-<img src="../images/journey-diagram-theme.svg" alt="The same journey in the mono preset">
+<img src="../images/journey-diagram-theme.svg" alt="The same journey in the neutral preset">
 
-`Theme::mono()` keeps task scores legible without colour.
+`Theme::neutral()` on the same journey.
 
 ## Parse
 
