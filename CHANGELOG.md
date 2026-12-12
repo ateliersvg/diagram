@@ -96,6 +96,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - A flowchart edge label could sit over the segments of another edge, as on the far exit of a decision with a long label
 - A flowchart edge to a subgraph id drew a new node named after the subgraph; it now ends on the cluster's frame, as in Mermaid, and reads back the same
 - A flowchart subgraph whose nodes all went to a subgraph closed before it disappeared from the drawing and from `toMermaid()`; it is drawn as a box with its title, as Mermaid draws it
+- `A ||--|| B : ""`, Mermaid's way to write an unlabelled ER relationship, was rejected; it now reads as no label, and a relationship without a label is written with `: ""`, since Mermaid requires one
 - ER relationships serialized with a left-hand token Mermaid rejects: `A o{--|| B` is now `A }o--|| B`; the mirrored spelling still parses
 - A state diagram read back from Mermaid kept its states in another order when a transition reached a labelled state declared after it
 - A class relation detouring inside one row could run above the drawing, and a widened class diagram left its title off-centre

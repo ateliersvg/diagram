@@ -49,7 +49,7 @@ Each end of a relationship has its own token, as in Mermaid:
 | Zero or more | `}o` | `o{` | `ZeroOrMore` |
 | One or more | `}\|` | `\|{` | `OneOrMore` |
 
-`--` is an identifying relationship, `..` a non-identifying one, drawn dashed. A label of several words is quoted. Entities referenced by a relationship are auto-declared in first-use order. Full grammar: [Mermaid support](../mermaid.md#er-diagram-subset).
+`--` is an identifying relationship, `..` a non-identifying one, drawn dashed. A label of several words is quoted; `: ""` stands for no label, and `toMermaid()` writes it for a relationship without one, as Mermaid requires a label. Entities referenced by a relationship are auto-declared in first-use order. Full grammar: [Mermaid support](../mermaid.md#er-diagram-subset).
 
 ## Builder API
 

@@ -76,7 +76,8 @@ final class ErDiagramSerializer
 
         $line = \sprintf('%s %s %s', $relationship->from, $relationship->edgeToken(), $relationship->to);
         if (null === $relationship->label) {
-            return $line;
+            // Mermaid requires a label; an empty one stands for none.
+            return $line.' : ""';
         }
 
         MermaidSerializable::nonEmpty($relationship->label->text, 'ER diagram', \sprintf('label of relationship "%s" to "%s"', $relationship->from, $relationship->to));
