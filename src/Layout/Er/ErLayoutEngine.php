@@ -241,7 +241,9 @@ final class ErLayoutEngine
      * A cardinality at the end of a line, measured from the entity border
      * along the line, Mermaid's 18 px marker scaled to the spacing unit:
      * a bar for one, a circle for zero, a crow's foot for many, with the
-     * least and most of the range in that order out from the entity.
+     * least and most of the range in that order out from the entity. The
+     * crow's foot is Mermaid's curved lens, `M0,18 Q18,0 36,18 Q18,36 0,18`
+     * with its middle on the border.
      *
      * @return list<NodeInterface>
      */
@@ -252,7 +254,9 @@ final class ErLayoutEngine
         [$ux, $uy] = [$dx / $length, $dy / $length];
         $at = static fn (float $along, float $across): string => PathData::number($end->x + $along * $px * $ux - $across * $px * $uy).' '.PathData::number($end->y + $along * $px * $uy + $across * $px * $ux);
         $bar = static fn (float $along): string => 'M '.$at($along, -9.0).' L '.$at($along, 9.0);
-        $foot = 'M '.$at(0.0, -9.0).' L '.$at(18.0, 0.0).' L '.$at(0.0, 9.0).' M '.$at(0.0, 0.0).' L '.$at(18.0, 0.0);
+        // Mermaid's lens, centred on the border: the half outside it, two
+        // curves from 9 px either side of the line to the line 18 px out.
+        $foot = 'M '.$at(0.0, -9.0).' Q '.$at(9.0, -9.0).' '.$at(18.0, 0.0).' Q '.$at(9.0, 9.0).' '.$at(0.0, 9.0);
         [$strokes, $circle] = match ($cardinality) {
             ErCardinality::ExactlyOne => [$bar(9.0).' '.$bar(15.0), null],
             ErCardinality::ZeroOrOne => [$bar(9.0), 21.0],

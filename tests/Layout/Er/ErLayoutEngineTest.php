@@ -52,9 +52,10 @@ final class ErLayoutEngineTest extends TestCase
         $scene = (new ErLayoutEngine())->layout($diagram, $theme);
 
         $boxes = array_map(static fn (string $entity): Rect => self::boxOf($scene, $entity), ['EMPLOYEE', 'DEPARTMENT', 'PROJECT', 'MILESTONE', 'DELIVERABLE', 'CONTRACT']);
-        // Markers are strokes of several pieces; an edge is one.
+        // Bars are strokes of several pieces and a crow's foot is curved;
+        // an edge is one straight-cornered stroke.
         $paths = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && $theme->edgeColor === $node->style->stroke && null === $node->style->fill));
-        $edges = array_values(array_filter($paths, static fn (PathNode $path): bool => 1 === substr_count($path->data, 'M ')));
+        $edges = array_values(array_filter($paths, static fn (PathNode $path): bool => 1 === substr_count($path->data, 'M ') && !str_contains($path->data, 'Q')));
         $this->assertCount(7, $edges);
         self::assertPathsClearOf($edges, $boxes);
         self::assertNoSharedStretch($edges);
@@ -105,11 +106,14 @@ final class ErLayoutEngineTest extends TestCase
             $this->assertSame([-9.0, 9.0], $across[(string) $at] ?? null, "a bar {$at} px out");
         }
         if ($foot) {
-            // Three prongs spread at the border and meet 18 px out.
-            $prongs = array_map(static fn (float $value): float => $value + 0.0, array_values(array_unique($across['0'], \SORT_REGULAR)));
-            sort($prongs);
-            $this->assertEquals([-9.0, 0.0, 9.0], $prongs);
-            $this->assertContains(0.0, $across['18']);
+            // Mermaid's lens, the half outside the border: two curves from
+            // 9 px either side of the line, bowing out to 9 px across at
+            // 9 px out, meeting on the line 18 px out.
+            preg_match_all('/(-?[\d.]+) (-?[\d.]+)/', $paths[2]->data, $numbers, \PREG_SET_ORDER);
+            $points = array_map(static fn (array $match): array => [round(((float) $match[1] - $x) / $px, 2) + 0.0, round(($border - (float) $match[2]) / $px, 2) + 0.0], $numbers);
+            $this->assertStringStartsWith('M ', $paths[2]->data);
+            $this->assertSame(2, substr_count($paths[2]->data, 'Q'));
+            $this->assertEquals([[-9.0, 0.0], [-9.0, 9.0], [0.0, 18.0], [9.0, 9.0], [9.0, 0.0]], \array_slice($points, 0, 5));
         }
         $circles = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof CircleNode));
         if (null === $circle) {
@@ -119,6 +123,29 @@ final class ErLayoutEngineTest extends TestCase
             $this->assertEqualsWithDelta($border - $circle * $px, $circles[0]->cy, 0.01);
             $this->assertEqualsWithDelta(6.0 * $px, $circles[0]->r, 0.01);
             $this->assertSame($theme->backgroundColor, $circles[0]->style->fill);
+        }
+    }
+
+    public function testEdgesLeaveAnEntityFarEnoughApartAndStraightForTheirMarkers(): void
+    {
+        $theme = Theme::default();
+        $su = $theme->spacingUnit;
+        $scene = (new ErLayoutEngine())->layout((new ErDiagramBuilder())->relationship('ORDER', '||', 'LINE', 'o{', 'has')->relationship('ORDER', '||', 'PAYMENT', 'o{', 'paid by')->relationship('ORDER', '||', 'SHIPMENT', 'o{', 'sent as')->build(), $theme);
+        $edges = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && $theme->edgeColor === $node->style->stroke && 1 === substr_count($node->data, 'M ') && !str_contains($node->data, 'Q')));
+        $this->assertCount(3, $edges);
+
+        // Ports 4.5 spacing units apart, two of Mermaid's 18 px markers.
+        $starts = array_map(static fn (PathNode $edge): float => self::pathPoints($edge)[0][0], $edges);
+        sort($starts);
+        $this->assertEqualsWithDelta(4.5 * $su, $starts[1] - $starts[0], 0.01);
+        $this->assertEqualsWithDelta(4.5 * $su, $starts[2] - $starts[1], 0.01);
+        // Each end runs straight for 40 px, past the widest marker, a
+        // crow's foot and its circle 36 px out, before it may bend.
+        foreach ($edges as $edge) {
+            $points = self::pathPoints($edge);
+            $last = \count($points) - 1;
+            $this->assertGreaterThanOrEqual(40.0 * $su / 8.0 - 0.01, abs($points[1][1] - $points[0][1]));
+            $this->assertGreaterThanOrEqual(40.0 * $su / 8.0 - 0.01, abs($points[$last][1] - $points[$last - 1][1]));
         }
     }
 
@@ -250,7 +277,7 @@ final class ErLayoutEngineTest extends TestCase
         $paths = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && $theme->edgeColor === $node->style->stroke && null === $node->style->fill));
         $ends = [];
         // A loop is one stroke of four points; a single bar is one of two.
-        foreach (array_filter($paths, static fn (PathNode $path): bool => 1 === substr_count($path->data, 'M ') && 4 === \count(self::pathPoints($path))) as $loop) {
+        foreach (array_filter($paths, static fn (PathNode $path): bool => 1 === substr_count($path->data, 'M ') && !str_contains($path->data, 'Q') && 4 === \count(self::pathPoints($path))) as $loop) {
             $points = self::pathPoints($loop);
             foreach ([$points[0], $points[\count($points) - 1]] as [$x, $y]) {
                 $this->assertEqualsWithDelta($box->x + $box->width, $x, 0.01);
