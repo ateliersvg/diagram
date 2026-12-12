@@ -348,10 +348,10 @@ Two grammars, one model.
 | Statement | Meaning |
 |---|---|
 | `Solver` / `Solver["Layout solver"]` / `Solver[Solver]` | block declaration; several may share a line |
-| `block:Core` ... `end` / `block:Core["Core"]` | one-level group |
+| `block:Core` ... `end` / `block:Core["Core"]` / `block:Core:2` | one-level group, spanning two columns with `:2`; its label shows when it differs from its id |
 | `Solver --> Grid` / `Solver --- Grid` | relationship, kept in the order written |
 | `Solver -- "measures" --> Text` | labeled relationship |
-| `columns 3` / `space` / `Grid:2` | grid hints, read and left to the layout |
+| `columns 3` / `space` / `space:2` / `Grid:2` | the grid, laid out as Mermaid lays it out: `columns` of the diagram or of the group it stands in (one row without it), empty cells, and a block spanning two columns |
 | `classDef hot fill:#fee2e2` | class definition |
 | `class Solver,Grid hot` | gives blocks a class |
 | `style Solver fill:#fee2e2` | style of one block, on top of its classes; a later `style` of the same block replaces it |

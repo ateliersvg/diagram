@@ -23,7 +23,7 @@ A block diagram is a set of rectangular blocks, optional one-level groups that f
 
 The model lives in `Atelier\Diagram\Block\`: `BlockDiagram`, `BlockNode` (`id`, `label` defaulting to the id, optional `groupId`), `BlockGroup` (`id`, `label`, member node ids), and `BlockRelationship` (`from`, `to`, optional label). All model classes are immutable.
 
-Reach for it for generic composition sketches: architecture notes, package maps, or layout-kernel diagrams where plain blocks, clusters, and directed connectors are enough. It is not a graph solver: blocks are placed on a deterministic grid in source order, groups expand into visual clusters, and relationships are routed orthogonally. Use a [flowchart](flowchart.md) when you need process steps and decisions, or an [architecture diagram](architecture-diagram.md) for typed service topology.
+Reach for it for generic composition sketches: architecture notes, package maps, or layout-kernel diagrams where plain blocks, clusters, and directed connectors are enough. It is not a graph solver: blocks fill the grid you describe in source order, as Mermaid's do, and relationships run straight between blocks, bending through the gaps when another block is in the way. Use a [flowchart](flowchart.md) when you need process steps and decisions, or an [architecture diagram](architecture-diagram.md) for typed service topology.
 
 ## Format
 
@@ -45,7 +45,7 @@ block-beta
     Solver -- "measures" --> Text
 ```
 
-Ids match `[A-Za-z_][A-Za-z0-9_]*`. A block is `id`, `id["Label"]` or `id[Label]`, and several may share a line. `block:id ... end` frames a group, one level deep: nested groups are rejected, never skipped. `columns`, `space` and the `:2` width of a block shape the Mermaid grid; they are read and left to the layout. The title travels in the frontmatter. Relationship endpoints are declared on first use.
+Ids match `[A-Za-z_][A-Za-z0-9_]*`. A block is `id`, `id["Label"]` or `id[Label]`, and several may share a line. `block:id ... end` frames a group, one level deep: nested groups are rejected, never skipped. `columns 3` sets the columns of the diagram, or of the group it stands in; without it, every block sits on one row, as in Mermaid. `space` and `space:2` leave cells empty, and `:2` after a block or a group id makes it span two columns. All of them are kept and written back. The title travels in the frontmatter. Relationship endpoints are declared on first use.
 
 The same grammar is read under the bare `block` header. With `block Solver [Solver]` and `group Core [Core]` lines, that header is the Atelier dialect of earlier releases, which still parses:
 
@@ -99,6 +99,21 @@ Diagram::of($diagram)->saveSvg('layout-kernel.svg');
   |---|---|---|
   | `$id` | `string` | Unique block identifier. |
   | `$label` | `?string` | Display label; defaults to `$id`. |
+  | `$width` | `int` | Columns it spans, 1 by default (`id:2`). |
+
+`space()`
+: Leaves cells empty (`space`, `space:2`).
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$width` | `int` | Cells left empty, 1 by default. |
+
+`columns()`
+: Sets the columns of the grid, or of the open group's (`columns 3`). Without it, the blocks sit on one row.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$columns` | `int` | At least 1. |
 
 `beginGroup()`
 : Opens a one-level group. Nested groups and duplicate ids throw.
@@ -106,7 +121,8 @@ Diagram::of($diagram)->saveSvg('layout-kernel.svg');
   | Argument | Type | Description |
   |---|---|---|
   | `$id` | `string` | Unique group identifier. |
-  | `$label` | `?string` | Display label; defaults to `$id`. |
+  | `$label` | `?string` | Display label; defaults to `$id`, and shown only when it differs from it. |
+  | `$width` | `int` | Columns it spans, 1 by default (`block:id:2`). |
 
 `endGroup()`
 : Closes the current group. Throws if none is open.
@@ -140,15 +156,16 @@ Diagram::of($diagram)->saveSvg('layout-kernel.svg');
 | Setting | Default | Effect |
 |---|---|---|
 | `title(string)` | none | heading above the grid; it reserves vertical space |
-| `beginGroup()` / `endGroup()` | none | dashed cluster frame around contiguous members |
+| `columns(int)` | one row | columns of the grid, or of the open group's |
+| `beginGroup()` / `endGroup()` | none | dashed frame holding a grid of its own |
 
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Block\BlockLayoutEngine` sizes each block to its measured label and id, lays blocks out on a grid of up to three columns in source order, derives group frames from the bounding box of their members, then routes relationships between block rectangles with `atelier/layout` orthogonal routing. Blocks render as rounded rectangles with the label in bold over the id; group frames are dashed and light; relationship labels sit over a background halo and are placed to avoid overlapping blocks and group labels.
+`Layout\Block\BlockLayoutEngine` follows Mermaid's grid: the blocks, groups and spaces fill `columns` cells row by row in source order, each spanning its width. A cell is as wide as the widest block per column and as tall as the tallest, so the blocks of a grid share one size; a group is a block with a grid of its own, under a header band for its label. A relationship is a straight line between the centres of its blocks, cut at their borders, or the shortest bent path through the gaps when another block stands in the way. Blocks render as rounded rectangles with their label in bold (Mermaid never shows the id); group frames are dashed and light; relationship labels sit over a background halo and are placed to avoid overlapping blocks and group labels.
 
 ## Themes
 
-Block diagrams use `nodeFillColor` for block boxes, `mutedTextColor` for block and group borders and the id text, `edgeColor` for connectors and arrowheads, and `textColor` for labels.
+Block diagrams use `nodeFillColor` for block boxes, `mutedTextColor` for block and group borders and the group label, `edgeColor` for connectors and arrowheads, and `textColor` for labels.
 
 A block can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. See [Mermaid support](../mermaid.md#block-diagram-subset).
 

@@ -2,10 +2,12 @@
 title: Layout kernel
 ---
 block-beta
-    block:Core["Core (v2)"]
+    columns 3
+    block:Core:2["Core (v2)"]
         Solver["Layout solver"]
         Grid["Grid"]
     end
-    Cache["Cache"]
+    space
+    Cache["Cache"]:2
     Solver -- "fills, fast" --> Cache
     Grid --> Cache

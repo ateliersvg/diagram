@@ -347,4 +347,45 @@ final class BlockDiagramParserTest extends TestCase
 
         (new BlockDiagramParser())->parse("block-beta\n  block:G\n    A\n  end\n  A\n");
     }
+
+    public function testKeepsColumnsSpansAndSpacesInSourceOrder(): void
+    {
+        $source = <<<'MERMAID'
+            block-beta
+                columns 3
+                a["Load balancer"]:3
+                space b space:2
+                block:cache:3["Cache"]
+                    columns 2
+                    r1 space r2:2
+                end
+                columns auto
+
+            MERMAID;
+        $diagram = (new BlockDiagramParser())->parse($source);
+
+        $this->assertSame(3, $diagram->columns);
+        $this->assertSame(['a', 1, 'b', 2, 'cache'], $diagram->items());
+        $this->assertSame([3, 1, 1, 2], array_map(static fn (BlockNode $node): int => $node->width, $diagram->nodes));
+        $this->assertSame(3, $diagram->groups[0]->width);
+        $this->assertSame(2, $diagram->groups[0]->columns);
+        $this->assertSame(['r1', 1, 'r2'], $diagram->groups[0]->items());
+
+        $mermaid = (new BlockDiagramSerializer())->serialize($diagram);
+        $this->assertStringContainsString("    columns 3\n    a[\"Load balancer\"]:3\n    space\n    b[\"b\"]\n    space:2\n    block:cache:3[\"Cache\"]\n        columns 2\n        r1[\"r1\"]\n        space\n        r2[\"r2\"]:2\n    end\n", $mermaid);
+        $this->assertEquals($diagram, (new BlockDiagramParser())->parse($mermaid));
+    }
+
+    public function testRejectsAGridOfNoColumnAndABlockOfNoWidth(): void
+    {
+        foreach (["block-beta\n    columns 0\n    a\n" => 'A block grid has at least one column', "block-beta\n    a:0\n" => 'A block spans at least one column'] as $source => $message) {
+            try {
+                (new BlockDiagramParser())->parse($source);
+                $this->fail('Expected a ParseException.');
+            } catch (ParseException $exception) {
+                $this->assertStringStartsWith($message, $exception->getMessage());
+                $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
+            }
+        }
+    }
 }

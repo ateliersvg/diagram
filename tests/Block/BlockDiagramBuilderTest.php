@@ -239,4 +239,47 @@ final class BlockDiagramBuilderTest extends TestCase
 
         new BlockRelationship('  ', 'a');
     }
+
+    public function testLaysTheGridOutAsWritten(): void
+    {
+        $diagram = (new BlockDiagramBuilder())
+            ->columns(3)
+            ->block('a', 'A', 3)
+            ->space(2)
+            ->beginGroup('g', 'G', 2)
+                ->columns(2)
+                ->block('b')
+                ->space()
+            ->endGroup()
+            ->build();
+
+        $this->assertSame(3, $diagram->columns);
+        $this->assertSame(['a', 2, 'g'], $diagram->items());
+        $this->assertSame(['b', 1], $diagram->groups[0]->items());
+        $this->assertSame([2, 2], [$diagram->groups[0]->width, $diagram->groups[0]->columns]);
+        $this->assertSame(['a', 'g'], (new BlockDiagram($diagram->nodes, $diagram->groups))->items());
+        $this->assertSame(['b'], (new BlockGroup('g', 'G', ['b']))->items());
+    }
+
+    public function testRejectsAGridItCannotLayOut(): void
+    {
+        $cases = [
+            'no column' => static fn (): BlockDiagramBuilder => (new BlockDiagramBuilder())->columns(0),
+            'an empty space' => static fn (): BlockDiagramBuilder => (new BlockDiagramBuilder())->space(0),
+            'a group of no width' => static fn (): BlockDiagramBuilder => (new BlockDiagramBuilder())->beginGroup('g', null, 0),
+            'a block of no width' => static fn (): BlockNode => new BlockNode('a', 'A', width: 0),
+            'a diagram of no column' => static fn (): BlockDiagram => new BlockDiagram([new BlockNode('a', 'A')], columns: 0),
+            'a group of no width in the model' => static fn (): BlockGroup => new BlockGroup('g', 'G', ['a'], 0),
+            'a space of no width in an order' => static fn (): BlockDiagram => new BlockDiagram([new BlockNode('a', 'A')], order: ['a', 0]),
+            'an order missing a block' => static fn (): BlockDiagram => new BlockDiagram([new BlockNode('a', 'A'), new BlockNode('b', 'B')], order: ['a']),
+        ];
+        foreach ($cases as $case => $build) {
+            try {
+                $build();
+                $this->fail('Expected an InvalidArgumentException for '.$case.'.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertNotSame('', $exception->getMessage(), $case);
+            }
+        }
+    }
 }
