@@ -207,6 +207,14 @@ final class GraphEdgesTest extends TestCase
     C -->|self loop| C
     A --> C
 '];
+        yield 'transitions both ways inside a composite state' => ['stateDiagram-v2
+    [*] --> Inner
+    state Inner {
+        X --> Y : go
+        Y --> X : back
+    }
+    Inner --> [*]
+'];
         yield 'a class tree' => ['classDiagram
     Shape <|-- Polygon
     Shape <|-- Ellipse
@@ -238,10 +246,11 @@ final class GraphEdgesTest extends TestCase
     public function testLabelsKeepClearOfEachOtherTheBoxesAndTheOtherEdges(string $source): void
     {
         $scene = LayoutRegistry::default()->layout(Diagram::fromMermaid($source)->getModel(), Theme::default());
+        $nodes = self::flattened($scene->nodes);
 
         $halos = [];
         $boxes = [];
-        foreach ($scene->nodes as $node) {
+        foreach ($nodes as $node) {
             if ($node instanceof RectNode) {
                 $rect = new Rect($node->x, $node->y, $node->width, $node->height);
                 if (0.96 === $node->style->opacity) {
@@ -252,7 +261,7 @@ final class GraphEdgesTest extends TestCase
             }
         }
         $this->assertNotEmpty($halos);
-        $edges = array_values(array_filter(self::paths($scene->nodes), static fn (PathNode $path): bool => 1 === substr_count($path->data, 'M')));
+        $edges = array_values(array_filter(self::paths($nodes), static fn (PathNode $path): bool => 1 === substr_count($path->data, 'M')));
         foreach ($halos as $k => $halo) {
             foreach (\array_slice($halos, $k + 1) as $other) {
                 $this->assertFalse(self::overlap($halo, $other), \sprintf('The labels at %s,%s and %s,%s overlap.', $halo->x, $halo->y, $other->x, $other->y));

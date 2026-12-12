@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Tests\Layout\Support;
 
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
+use Atelier\Diagram\Scene\GroupNode;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
@@ -83,6 +84,32 @@ trait SceneGeometry
             }
         }
         self::fail(\sprintf('No text "%s".', $text));
+    }
+
+    /**
+     * The rects and paths of a scene with those in groups moved by their
+     * group's translation, as drawn.
+     *
+     * @param list<NodeInterface> $nodes
+     *
+     * @return list<NodeInterface>
+     */
+    private static function flattened(array $nodes, float $dx = 0.0, float $dy = 0.0): array
+    {
+        $flat = [];
+        foreach ($nodes as $node) {
+            if ($node instanceof GroupNode) {
+                $flat = [...$flat, ...self::flattened($node->children, $dx + $node->translateX, $dy + $node->translateY)];
+            } elseif ($node instanceof RectNode) {
+                $flat[] = new RectNode($node->x + $dx, $node->y + $dy, $node->width, $node->height, $node->style, $node->cornerRadius);
+            } elseif ($node instanceof PathNode) {
+                $flat[] = new PathNode((string) preg_replace_callback('/(-?[\d.]+) (-?[\d.]+)/', static fn (array $pair): string => ((float) $pair[1] + $dx).' '.((float) $pair[2] + $dy), $node->data), $node->style);
+            } else {
+                $flat[] = $node;
+            }
+        }
+
+        return $flat;
     }
 
     /**
