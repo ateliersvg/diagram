@@ -76,6 +76,44 @@ final class PreambleTest extends TestCase
         $this->assertSame(['flowchart LR', '', '', '    A --> B'], explode("\n", $preamble->source));
     }
 
+    #[DataProvider('grammarsWithoutAccessibility')]
+    public function testAStrictParseRejectsAccessibilityWhereMermaidHasNone(string $header, string $statement): void
+    {
+        try {
+            Preamble::read($header."\n    ".$statement."\n    A\n");
+            $this->fail('Expected a ParseException.');
+        } catch (ParseException $exception) {
+            $this->assertSame(2, $exception->getLineNumber());
+            $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
+            $this->assertStringStartsWith(\sprintf('Mermaid reads no accTitle or accDescr in a %s diagram; parse with strict: false', $header), $exception->getMessage());
+        }
+    }
+
+    #[DataProvider('grammarsWithoutAccessibility')]
+    public function testALenientParseDropsAccessibilityWhereMermaidHasNone(string $header, string $statement): void
+    {
+        $preamble = Preamble::read($header."\n    ".$statement."\n    A\n", strict: false);
+
+        $this->assertNull($preamble->accessibleTitle);
+        $this->assertNull($preamble->accessibleDescription);
+        $this->assertStringNotContainsString('acc', $preamble->source);
+        $this->assertStringEndsWith("\n    A", $preamble->source);
+        $this->assertSame(['parser.ignored_statement'], array_map(static fn (ParserDiagnostic $warning): string => $warning->code, $preamble->warnings));
+        $this->assertSame(2, $preamble->warnings[0]->span->startLine);
+        $this->assertSame('Ignored accessibility statement, which Mermaid does not read in a '.$header.' diagram', $preamble->warnings[0]->message);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function grammarsWithoutAccessibility(): iterable
+    {
+        yield 'block title' => ['block-beta', 'accTitle: Blocks'];
+        yield 'block description' => ['block', 'accDescr: Blocks'];
+        yield 'mindmap description block' => ['mindmap', "accDescr {\n        Ideas\n    }"];
+        yield 'kanban title' => ['kanban', 'accTitle: Board'];
+    }
+
     public function testCapturesAMultiLineAccessibleDescription(): void
     {
         $preamble = Preamble::read("flowchart LR\n    accDescr {\n        Build first,\n        then ship.\n    }\n    A --> B\n");

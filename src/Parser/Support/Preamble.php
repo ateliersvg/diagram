@@ -56,6 +56,13 @@ final readonly class Preamble
     private const array TERMINATED_GRAMMARS = ['flowchart', 'graph', 'sequenceDiagram', 'erDiagram', 'requirementDiagram'];
 
     /**
+     * Grammars whose Mermaid lexer has no accTitle or accDescr: Mermaid
+     * rejects them in a block diagram or a mindmap, and reads them as a
+     * card in a kanban board.
+     */
+    private const array WITHOUT_ACCESSIBILITY = ['block', 'block-beta', 'mindmap', 'kanban'];
+
+    /**
      * Grammars that read their style statements, and those statements: in
      * lenient mode, the parser drops the ones it rejects (see withoutStyleAt()).
      */
@@ -133,6 +140,15 @@ final readonly class Preamble
             || (isset(self::STYLED_GRAMMARS[$keyword]) && 1 === preg_match(self::STYLED_GRAMMARS[$keyword], $statement));
     }
 
+    /**
+     * Whether Mermaid reads accTitle and accDescr in a diagram whose
+     * header keyword is $keyword.
+     */
+    public static function readsAccessibility(string $keyword): bool
+    {
+        return !\in_array($keyword, self::WITHOUT_ACCESSIBILITY, true);
+    }
+
     public static function read(string $source, ?ParserInputLimits $limits = null, bool $strict = true): self
     {
         $limits ??= ParserInputLimits::default();
@@ -203,14 +219,23 @@ final readonly class Preamble
                 $trimmed = trim($lines[$index]);
             }
 
+            $readsAccessibility = self::readsAccessibility($keyword);
+            if (!$readsAccessibility && 1 === preg_match('/^acc(?:Title\s*:|Descr\s*[:{])/', $trimmed)) {
+                $start = new Line($index + 1, $trimmed);
+                if ($strict) {
+                    throw ParseErrors::syntax($start, \sprintf('Mermaid reads no accTitle or accDescr in a %s diagram; parse with strict: false to drop it', $keyword), ParserDiagnosticCode::UnsupportedSyntax);
+                }
+                $warnings[] = self::ignored($start, 'accessibility statement, which Mermaid does not read in a '.$keyword.' diagram');
+            }
+
             if (1 === preg_match('/^accTitle\s*:\s*(.+)$/', $trimmed, $match)) {
-                $accessibleTitle = trim($match[1]);
+                $accessibleTitle = $readsAccessibility ? trim($match[1]) : null;
                 $lines[$index] = '';
                 continue;
             }
 
             if (1 === preg_match('/^accDescr\s*:\s*(.+)$/', $trimmed, $match)) {
-                $accessibleDescription = trim($match[1]);
+                $accessibleDescription = $readsAccessibility ? trim($match[1]) : null;
                 $lines[$index] = '';
                 continue;
             }
@@ -237,7 +262,7 @@ final readonly class Preamble
                     $rest = $lines[$index];
                 }
                 $description = trim(implode("\n", array_filter($parts, static fn (string $part): bool => '' !== $part)));
-                $accessibleDescription = '' !== $description ? $description : null;
+                $accessibleDescription = '' !== $description && $readsAccessibility ? $description : null;
                 continue;
             }
 

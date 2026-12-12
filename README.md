@@ -147,7 +147,7 @@ $lenient = Diagram::fromMermaid($source, strict: false); // drops the presentati
 
 `strict: false` drops the presentation statements listed under [Lenient mode](docs/reference/mermaid.md#lenient-mode), such as `click` or a style statement with a property outside the supported set, and `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()`; the styles a grammar reads are drawn in both modes.
 
-Frontmatter titles, `accTitle` / `accDescr` and `%%` comment lines are read for every grammar.
+Frontmatter titles and `%%` comment lines are read for every grammar, `accTitle` / `accDescr` for every grammar whose Mermaid lexer has them (all but block, mindmap and kanban).
 
 What the parser accepts, the Markdown renderer emits, and round-trip tests hold both sides to
 it. See the [Mermaid reference](docs/reference/mermaid.md), and [Coming from Mermaid](docs/coming-from-mermaid.md) to check sources written for Mermaid.
