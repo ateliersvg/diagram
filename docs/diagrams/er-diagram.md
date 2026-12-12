@@ -128,7 +128,7 @@ Diagram::of($diagram)->saveSvg('schema.svg');
 - **Relationship labels**: a label widens the routing corridor so the text over its background halo does not collide with the connectors.
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Er\ErLayoutEngine` places entity boxes in a compact grid, then routes relationships through `atelier/layout` orthogonal routing. Cardinality tokens render as short bold text near each endpoint over a light background, in place of crow-foot glyphs. Key markers follow the attribute name in a smaller, muted face; comments stay in the model and the Mermaid output.
+`Layout\Er\ErLayoutEngine` ranks entities from the first entity of each relationship to the second, as Mermaid does, and places and routes them with `Layout\Graph\GraphLayout`, around every box; a self-relationship loops round the far side of its entity. Cardinality tokens render as short bold text near each endpoint over a light background, in place of crow-foot glyphs. Key markers follow the attribute name in a smaller, muted face; comments stay in the model and the Mermaid output.
 
 ## Themes
 

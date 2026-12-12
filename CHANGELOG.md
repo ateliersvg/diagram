@@ -19,11 +19,9 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Flowchart: `subgraph()` taking a closure
 - `ArrowHead::Cross`
 - `LayeredGraph`, which ranks the nodes of a directed graph and orders each rank to reduce crossings
-- `RankRouter`, orthogonal routing that sends an edge around the nodes in its way
 - State: composite states at any depth, `<<choice>>`, `<<fork>>`, `<<join>>`, notes, the four directions; `composite()`, `choice()`, `fork()`, `join()`, `noteRightOf()`, `noteLeftOf()`
 - Class: `ClassRelationKind` (inheritance, realization, composition, aggregation, dependency, links), class blocks, stereotypes, multiplicities; `extends()`, `implements()`, `title()`
 - ER: key markers, attribute comments, non-identifying relationships, hyphenated entity names, `title()`
-- `RankRouter::spread()`, one port per relation where several meet the same side of a box
 - `GroupNode` translation
 - Sequence: `actor`, notes, `autonumber`, six more arrows, `+` / `-` activation shorthand, nested blocks, `critical`, `break`, `rect`
 - Sequence: `loop()`, `opt()`, `break()`, `alt()`, `par()`, `critical()`, `highlight()` taking closures; `noteOver()`, `noteLeftOf()`, `noteRightOf()`, `actor()`, `autonumber()`; a note keeps its place against the fragment boundaries around it (`SequenceNote::$boundaries`, `boundary()`)
@@ -87,6 +85,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Architecture diagrams place their services as the edge sides say, on one grid across the groups as Mermaid does, with no "Ungrouped" frame around the services of no group; a group frame never takes in another's service nor overlaps another frame; services no edge places pack into a block; an edge built without sides is placed as `R` to `L`, as it is written; edges leave and enter by their sides and go round the other services, their labels on their longest clear stretch; `a:L <-- R:b` is no longer turned into `b --> a`
 - Mindmaps spread over both sides of the root as Mermaid's do, each child one gap beyond its own parent, each top-level branch in a colour of its own (outline, tint and connectors), past the theme's accents as Mermaid's eleven sections, on a canvas that fits the content; the 420 x 260 minimum is gone
 - Large flowcharts and ER diagrams lay out about twice as fast: edge labels are placed against a grid of what they must avoid, built once per diagram, and the channels of edges that skip ranks are merged when searched rather than when taken
+- **State, class, ER, requirement and C4 diagrams are laid out and routed as flowcharts are** (`Layout\Graph\GraphLayout`): ranked along their edges (as Mermaid ranks them: a class relation from parent to child or whole to part, any other from its source; C4 persons first and boundaries kept around their elements), with edges that leave and enter along the flow on ports of their own, bend between ranks and skip ranks in free channels, so no edge runs through a box and no two share a stretch; labels keep off boxes, other edges and titles. Requirement relationships are labelled `«kind»`, dashed with an open arrowhead, a containment solid from a circled cross; edges within one rank and self-loops, in every graph diagram and flowcharts, are drawn as visible loops round the node's far side with their label beside them. State transitions are drawn as rounded orthogonal paths with level labels
 
 ### Fixed
 

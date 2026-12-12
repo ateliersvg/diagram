@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Tests\Layout\Graph;
 
 use Atelier\Diagram\Layout\Graph\GraphRouter;
-use Atelier\Diagram\Layout\Support\RankRouter;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Layout\Connection\OrthogonalConnection;
 use Atelier\Layout\Connection\PortSide;
@@ -215,19 +214,91 @@ final class GraphRouterTest extends TestCase
         $this->assertSame([100.0, 85.0, 55.0, 40.0], array_map(static fn (Point $point): float => $point->y, $points));
     }
 
-    public function testEdgesWithinOneRankAndSelfLoopsAreLeftToTheRankRouter(): void
+    public function testNeighboursInARankJoinStraightAcrossAPortPitchApart(): void
+    {
+        $frames = ['a' => new Rect(0.0, 0.0, 100.0, 40.0), 'b' => new Rect(150.0, 0.0, 100.0, 40.0)];
+        $routed = (new GraphRouter())->route([['a', 'b'], ['b', 'a']], $frames, ['a' => 0, 'b' => 0], [[0.0, 40.0]], Direction::TopToBottom, self::SU);
+        [$there, $back] = $routed['connections'];
+
+        $this->assertEquals([new Point(100.0, 14.0), new Point(150.0, 14.0)], $there->points);
+        $this->assertEquals([new Point(150.0, 26.0), new Point(100.0, 26.0)], $back->points);
+        $this->assertSame([PortSide::Right, PortSide::Left], [$there->start->side, $there->end->side]);
+        $this->assertSame([PortSide::Left, PortSide::Right], [$back->start->side, $back->end->side]);
+        $this->assertLessThan(0.0, $back->tipTangent->x);
+        $this->assertSame([], $routed['gaps']);
+    }
+
+    public function testAnEdgeWithinARankPastANodeDipsIntoTheGapNearestTheRank(): void
     {
         $frames = [
             'a' => new Rect(0.0, 0.0, 100.0, 40.0),
-            'b' => new Rect(150.0, 0.0, 100.0, 40.0),
+            'm' => new Rect(150.0, 0.0, 100.0, 40.0),
+            'b' => new Rect(300.0, 0.0, 100.0, 40.0),
+            'c' => new Rect(0.0, 140.0, 100.0, 40.0),
         ];
-        $routed = (new GraphRouter())->route([['a', 'b'], ['a', 'a']], $frames, ['a' => 0, 'b' => 0], [[0.0, 40.0]], Direction::TopToBottom, self::SU);
-        $lanes = 0;
-        $rankRouter = new RankRouter();
+        $edges = [['a', 'b'], ['b', 'c']];
+        $routed = (new GraphRouter())->route($edges, $frames, ['a' => 0, 'm' => 0, 'b' => 0, 'c' => 1], [[0.0, 40.0], [140.0, 180.0]], Direction::TopToBottom, self::SU);
+        [$within, $down] = $routed['connections'];
 
-        $this->assertEquals($rankRouter->connect('a', 'b', $frames, self::SU, Direction::TopToBottom, $lanes), $routed['connections'][0]);
-        $this->assertEquals($rankRouter->connect('a', 'a', $frames, self::SU, Direction::TopToBottom, $lanes), $routed['connections'][1]);
+        $this->assertCount(4, $within->points);
+        $this->assertSame([PortSide::Bottom, PortSide::Bottom], [$within->start->side, $within->end->side]);
+        $this->assertSame(40.0, $within->endPoint()->y);
+        $this->assertLessThan(0.0, $within->tipTangent->y);
+        // Its level is nearer the rank than the bend of the edge going down.
+        $this->assertLessThan($down->points[1]->y, $within->points[1]->y);
+        $this->assertNoCrossings([$within], $frames);
+        $this->assertNoCrossings($routed['connections']);
+    }
+
+    public function testAnEdgeWithinTheLastRankDipsBelowIt(): void
+    {
+        $frames = ['a' => new Rect(0.0, 0.0, 100.0, 40.0), 'm' => new Rect(0.0, 60.0, 100.0, 40.0), 'b' => new Rect(0.0, 120.0, 100.0, 40.0)];
+        $routed = (new GraphRouter())->route([['a', 'b']], $frames, ['a' => 0, 'm' => 0, 'b' => 0], [[0.0, 100.0]], Direction::LeftToRight, self::SU, [0 => [20.0, 30.0]]);
+        $within = $routed['connections'][0];
+
+        // Left to right: the rank is a column, the edge dips right of it.
+        $this->assertSame([PortSide::Right, PortSide::Right], [$within->start->side, $within->end->side]);
+        $this->assertGreaterThan(100.0 + 10.0, $within->points[1]->x);
         $this->assertSame([], $routed['gaps']);
+    }
+
+    public function testSelfLoopsNestOnTheFarSideOfTheirNode(): void
+    {
+        $frames = ['a' => new Rect(0.0, 0.0, 100.0, 40.0)];
+        $edges = [['a', 'a'], ['a', 'a']];
+        [$inner, $outer] = (new GraphRouter())->route($edges, $frames, ['a' => 0], [[0.0, 40.0]], Direction::TopToBottom, self::SU)['connections'];
+
+        foreach ([$inner, $outer] as $loop) {
+            $this->assertSame([PortSide::Right, PortSide::Right], [$loop->start->side, $loop->end->side]);
+            $this->assertSame(100.0, $loop->startPoint()->x);
+            $this->assertSame(100.0, $loop->endPoint()->x);
+            $this->assertLessThan(0.0, $loop->tipTangent->x);
+            $this->assertCount(4, $loop->points);
+        }
+        $this->assertGreaterThan($inner->points[1]->x, $outer->points[1]->x);
+        $this->assertLessThan($inner->startPoint()->y, $outer->startPoint()->y);
+        $this->assertGreaterThan($inner->endPoint()->y, $outer->endPoint()->y);
+        // The trail holds both loops and the widest label.
+        $this->assertSame(['a' => 4.0 * self::SU + 30.0], GraphRouter::trails($edges, [1 => [10.0, 30.0]], self::SU));
+        $this->assertSame([], GraphRouter::trails([['a', 'b']], [], self::SU));
+    }
+
+    public function testASelfLoopInAHorizontalFlowHangsBelowItsNode(): void
+    {
+        $frames = ['a' => new Rect(0.0, 0.0, 100.0, 40.0)];
+        $loop = (new GraphRouter())->route([['a', 'a']], $frames, ['a' => 0], [[0.0, 100.0]], Direction::LeftToRight, self::SU)['connections'][0];
+
+        $this->assertSame([PortSide::Bottom, PortSide::Bottom], [$loop->start->side, $loop->end->side]);
+        $this->assertSame(40.0, $loop->startPoint()->y);
+        $this->assertGreaterThan(40.0, $loop->points[1]->y);
+    }
+
+    public function testALoopBesideANodeSendsTheEdgeToItsNeighbourThroughTheGap(): void
+    {
+        $frames = ['a' => new Rect(0.0, 0.0, 100.0, 40.0), 'b' => new Rect(150.0, 0.0, 100.0, 40.0)];
+        $routed = (new GraphRouter())->route([['a', 'a'], ['a', 'b']], $frames, ['a' => 0, 'b' => 0], [[0.0, 40.0]], Direction::TopToBottom, self::SU);
+
+        $this->assertSame(PortSide::Bottom, $routed['connections'][1]->end->side);
     }
 
     /**

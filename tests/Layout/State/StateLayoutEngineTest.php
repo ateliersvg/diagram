@@ -8,15 +8,15 @@ use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Layout\State\StateLayoutEngine;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
-use Atelier\Diagram\Scene\LineNode;
-use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\State\State;
 use Atelier\Diagram\State\StateDiagram;
 use Atelier\Diagram\State\StateDiagramBuilder;
 use Atelier\Diagram\State\Transition;
 use Atelier\Diagram\Tests\ExampleFixtures;
+use Atelier\Diagram\Tests\Layout\Support\SceneGeometry;
 use Atelier\Diagram\Theme\Theme;
+use Atelier\Layout\Geometry\Rect;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -27,6 +27,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Transition::class)]
 final class StateLayoutEngineTest extends TestCase
 {
+    use SceneGeometry;
+
     use ExampleFixtures;
 
     /**
@@ -75,44 +77,54 @@ final class StateLayoutEngineTest extends TestCase
         $this->assertStringContainsString('height="88"', $svg);
     }
 
-    public function testTransitionSkippingARankIsDrawnAsACurve(): void
+    public function testATransitionSkippingRanksGoesAroundTheStatesBetween(): void
     {
-        // A->B->C establishes ranks 0,1,2; the extra A->C jumps a rank and must
-        // bow into a cubic curve instead of a straight line. Labels on both a
-        // skip edge and an adjacent edge exercise the curved- and straight-edge
-        // label placement (the latter via the readable-angle path in LR mode).
-        $diagram = (new StateDiagramBuilder())
-            ->direction(Direction::LeftToRight)
-            ->transition('A', 'B', 'step')
-            ->transition('B', 'C')
-            ->transition('A', 'C', 'skip')
-            ->build();
+        // H12: A->D skipped B and C on a bow that cut through them.
+        foreach ([Direction::TopToBottom, Direction::LeftToRight] as $direction) {
+            $diagram = (new StateDiagramBuilder())
+                ->direction($direction)
+                ->transition('A', 'B', 'step')
+                ->transition('B', 'C')
+                ->transition('C', 'D')
+                ->transition('A', 'D', 'skip')
+                ->transition('D', 'A', 'again')
+                ->build();
+            $theme = Theme::default();
+            $scene = (new StateLayoutEngine())->layout($diagram, $theme);
 
-        $scene = (new StateLayoutEngine())->layout($diagram, Theme::default());
-
-        // Adjacent transitions render as straight LineNodes; the rank-skipping
-        // A->C bows into a cubic PathNode, so only the two adjacent edges remain
-        // straight.
-        $lines = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
-        $this->assertCount(2, $lines, 'only the two adjacent transitions should stay straight; A->C must curve');
+            $edges = self::paths($scene->nodes, $theme->edgeColor);
+            $this->assertCount(5, $edges);
+            foreach ($edges as $edge) {
+                $this->assertDoesNotMatchRegularExpression('/C /', $edge->data);
+            }
+            $boxes = array_map(static fn (string $state): Rect => self::boxOf($scene, $state), ['A', 'B', 'C', 'D']);
+            self::assertPathsClearOf($edges, $boxes);
+            foreach (['step', 'skip', 'again'] as $label) {
+                self::assertClearOf(self::boxOf($scene, $label), $boxes);
+            }
+        }
     }
 
-    public function testUnlabeledSelfLoopIsDrawnAsACurve(): void
+    public function testASelfLoopGoesRoundTheFarSideOfItsState(): void
     {
         $diagram = (new StateDiagramBuilder())
             ->direction(Direction::LeftToRight)
             ->transition('A', 'B')
-            ->transition('A', 'A')
+            ->transition('A', 'A', 'retry')
             ->build();
+        $theme = Theme::default();
+        $scene = (new StateLayoutEngine())->layout($diagram, $theme);
 
-        $scene = (new StateLayoutEngine())->layout($diagram, Theme::default());
-
-        // A->B is the only straight edge; the self-loop adds a cubic curve plus
-        // two arrowheads (which are also paths), so one line and three paths.
-        $lines = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
-        $paths = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode));
-        $this->assertCount(1, $lines);
-        $this->assertCount(3, $paths, 'the self-loop curve and its arrow add two paths beyond the A->B arrow');
+        $a = self::boxOf($scene, 'A');
+        $edges = self::paths($scene->nodes, $theme->edgeColor);
+        self::assertPathsClearOf($edges, [$a, self::boxOf($scene, 'B')]);
+        // Left to right, the far side across the flow is below: the loop
+        // leaves and enters A's bottom and hangs below it.
+        $loop = self::pathPoints($edges[1]);
+        $this->assertEqualsWithDelta($a->y + $a->height, $loop[0][1], 0.01);
+        $this->assertEqualsWithDelta($a->y + $a->height, $loop[\count($loop) - 1][1], 0.01);
+        $this->assertGreaterThan($a->y + $a->height + 8.0, max(array_column($loop, 1)));
+        self::assertClearOf(self::boxOf($scene, 'retry'), [$a]);
     }
 
     public function testPureCycleWithoutASourceStateIsLaidOut(): void

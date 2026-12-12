@@ -56,6 +56,44 @@ final class FlowchartGeometryTest extends TestCase
         yield 'right to left' => ["flowchart RL\n    A --> B & C\n    B --> D\n    C --> D\n    A --> D\n"];
     }
 
+    public function testSelfLoopsAreVisibleLoopsBesideTheirNodeWithTheirLabel(): void
+    {
+        // Before, A --> A drew nothing visible.
+        foreach (['TD', 'LR'] as $direction) {
+            $flowchart = (new FlowchartParser())->parse("flowchart {$direction}\n    A -->|again| A\n    A --> B\n    B --> B\n    B --> B\n    B --> C\n");
+            $arrangement = (new FlowchartLayoutEngine())->arrange($flowchart, Theme::default());
+            $su = Theme::default()->spacingUnit;
+
+            foreach ([0, 2, 3] as $index) {
+                $loop = $arrangement->connections[$index];
+                $node = $arrangement->frames[$flowchart->edges[$index]->from];
+                $this->assertSame($loop->start->side, $loop->end->side);
+                $this->assertSame('TD' === $direction ? PortSide::Right : PortSide::Bottom, $loop->start->side);
+                $reach = 'TD' === $direction
+                    ? max(array_map(static fn (Point $point): float => $point->x, $loop->points)) - $node->right()
+                    : max(array_map(static fn (Point $point): float => $point->y, $loop->points)) - $node->bottom();
+                $this->assertGreaterThanOrEqual(2.0 * $su, $reach);
+                foreach ($arrangement->frames as $frame) {
+                    foreach ($loop->segments as $segment) {
+                        $this->assertFalse(self::crossesInside($segment->start, $segment->end, $frame), "{$direction}: a loop runs through a node");
+                    }
+                }
+            }
+            // B's two loops nest apart.
+            $this->assertNotEquals($arrangement->connections[2]->points, $arrangement->connections[3]->points);
+            foreach ($arrangement->frames as $frame) {
+                $label = $arrangement->labelFrames[0];
+                $this->assertFalse($label->x < $frame->right() && $frame->x < $label->right() && $label->y < $frame->bottom() && $frame->y < $label->bottom(), "{$direction}: the loop label covers a node");
+            }
+        }
+    }
+
+    private static function crossesInside(Point $start, Point $end, Rect $frame): bool
+    {
+        return min($start->x, $end->x) < $frame->right() - 0.5 && max($start->x, $end->x) > $frame->x + 0.5
+            && min($start->y, $end->y) < $frame->bottom() - 0.5 && max($start->y, $end->y) > $frame->y + 0.5;
+    }
+
     #[DataProvider('sources')]
     public function testEdgesMissTheNodesTheyDoNotJoin(string $source): void
     {

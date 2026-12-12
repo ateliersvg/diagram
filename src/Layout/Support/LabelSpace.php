@@ -22,6 +22,8 @@ final class LabelSpace
     /** Tests made against stored items, counted to keep the cost in check. */
     public int $probes = 0;
 
+    private ?Rect $bounds = null;
+
     /**
      * Boxes, then segments as degenerate boxes, by item.
      *
@@ -92,7 +94,23 @@ final class LabelSpace
      */
     public function isFree(Rect $rect, ?int $owner = null): bool
     {
-        return [] === $this->overlapping($rect, $owner, true);
+        return $this->inside($rect) && [] === $this->overlapping($rect, $owner, true);
+    }
+
+    /**
+     * Keeps what is placed inside $bounds: anything reaching past them
+     * counts as covering a box.
+     */
+    public function within(Rect $bounds): self
+    {
+        $this->bounds = $bounds;
+
+        return $this;
+    }
+
+    private function inside(Rect $rect): bool
+    {
+        return null === $this->bounds || ($rect->x >= $this->bounds->x && $rect->y >= $this->bounds->y && $rect->x + $rect->width <= $this->bounds->x + $this->bounds->width && $rect->y + $rect->height <= $this->bounds->y + $this->bounds->height);
     }
 
     /**
@@ -103,7 +121,8 @@ final class LabelSpace
      */
     public function overlaps(Rect $rect, ?int $owner = null): array
     {
-        $boxes = $segments = 0;
+        $boxes = $this->inside($rect) ? 0 : 1;
+        $segments = 0;
         foreach ($this->overlapping($rect, $owner, false) as $item) {
             if (null === $this->owners[$item]) {
                 ++$boxes;

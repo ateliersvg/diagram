@@ -137,7 +137,7 @@ Diagram::classDiagram()
 
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\ClassDiagram\ClassDiagramLayoutEngine` stacks class boxes in rows: a parent sits above its children and a whole above its parts, while classes joined by plain associations only share one row in source order. `Layout\Support\RankRouter` routes relations as orthogonal paths, around any box in the way. Inheritance and realization end in a hollow triangle, composition in a filled diamond, aggregation in a hollow one, dependency in an open arrowhead; realization, dependency and dashed links use a dashed line. Class names and member rows are bounded and wrapped, so long labels do not force unusable boxes. Relation labels are centered on the route, wrapped when needed, and drawn over a background halo so the edge stays readable.
+`Layout\ClassDiagram\ClassDiagramLayoutEngine` ranks class boxes as Mermaid does: a parent sits above its children and a whole above its parts, and any other relation puts its source above its target. `Layout\Graph\GraphLayout` places them and routes relations as orthogonal paths that never cross a box, each on a port of its own; a self-association loops round the far side of its class. Inheritance and realization end in a hollow triangle, composition in a filled diamond, aggregation in a hollow one, dependency in an open arrowhead; realization, dependency and dashed links use a dashed line. Class names and member rows are bounded and wrapped, so long labels do not force unusable boxes. Relation labels are centered on the route, wrapped when needed, and drawn over a background halo so the edge stays readable.
 
 ## Themes
 

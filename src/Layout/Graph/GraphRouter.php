@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Layout\Graph;
 
-use Atelier\Diagram\Layout\Support\RankRouter;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Layout\Connection\OrthogonalConnection;
 use Atelier\Layout\Connection\Port;
@@ -25,7 +24,11 @@ use Atelier\Layout\Geometry\Rect;
  * per edge. Several edges on one side of a node each get their own port,
  * in the order of where they head.
  *
- * Edges within one rank, and self-loops, are left to RankRouter.
+ * An edge within one rank runs straight across when nothing stands
+ * between its nodes, and otherwise dips into the gap after the rank, at a
+ * level of its own nearest the rank. A self-loop goes out of the node's
+ * far side across the flow and back in, nested loops further out; the
+ * room it needs beside the node, label included, is its trail.
  *
  * The geometry is worked out for a vertical flow; a horizontal one is
  * transposed on the way in and on the way out.
@@ -34,8 +37,8 @@ use Atelier\Layout\Geometry\Rect;
  */
 final readonly class GraphRouter
 {
-    /** Largest spacing between two ports on one side, in spacing units. */
-    private const float PORT_PITCH = 1.5;
+    /** Largest spacing between two ports on one side, in spacing units, unless the diagram asks for more room for its markers. */
+    public const float PORT_PITCH = 1.5;
 
     /** Share of a side ports may spread over. */
     private const float PORT_SPAN = 0.6;
@@ -52,10 +55,9 @@ final readonly class GraphRouter
     /** Spacing between two channels side by side, in spacing units. */
     private const float CHANNEL_PITCH = 1.5;
 
-    public function __construct(
-        private RankRouter $rankRouter = new RankRouter(),
-    ) {
-    }
+    /** How far the innermost self-loop reaches out, and each next one further, in spacing units. */
+    private const float LOOP_REACH = 2.5;
+    private const float LOOP_PITCH = 1.5;
 
     /**
      * @param list<array{0: string, 1: string}>                                       $edges     [from id, to id]
@@ -64,24 +66,51 @@ final readonly class GraphRouter
      * @param list<array{0: float, 1: float}>                                         $rankSpans where each rank starts and ends along the flow
      * @param array<int, array{0: float, 1: float}>                                   $labels    room each label takes along the flow and across it, by edge
      * @param list<array{0: float, 1: float, 2: int, 3: int, 4: array<string, true>}> $clusters  where each cluster spans across the flow, its first and last rank, its nodes
+     * @param float                                                                   $pitch     largest spacing between two ports on one side, in spacing units
      *
      * @return array{connections: list<OrthogonalConnection>, gaps: array<int, float>} one connection per edge;
      *                                                                                 the room the bends need in each gap
      */
-    public function route(array $edges, array $frames, array $rankOf, array $rankSpans, Direction $direction, float $su, array $labels = [], array $clusters = []): array
+    public function route(array $edges, array $frames, array $rankOf, array $rankSpans, Direction $direction, float $su, array $labels = [], array $clusters = [], float $pitch = self::PORT_PITCH): array
     {
         $horizontal = $direction->isHorizontal();
         $rects = $horizontal ? array_map(self::transposed(...), $frames) : $frames;
+        $trails = self::trails($edges, $labels, $su);
+
+        // Each rank's nodes in order across the flow.
+        $order = [];
+        foreach ($rects as $id => $rect) {
+            $order[$rankOf[$id]][(string) $id] = $rect->x;
+        }
+        $position = [];
+        foreach ($order as $ids) {
+            asort($ids);
+            $position += array_flip(array_map(strval(...), array_keys($ids)));
+        }
 
         $between = [];
         $long = [];
+        $loops = [];
+        $beside = [];
+        $besideTotal = [];
+        $under = [];
         foreach ($edges as $index => [$from, $to]) {
-            if ($from === $to || $rankOf[$from] === $rankOf[$to]) {
-                continue;
-            }
-            $between[] = $index;
-            if (abs($rankOf[$to] - $rankOf[$from]) > 1) {
-                $long[] = $index;
+            if ($from === $to) {
+                $loops[$from][] = $index;
+            } elseif ($rankOf[$from] === $rankOf[$to]) {
+                // Neighbours join straight across, unless a loop takes the side between them.
+                $left = $position[$from] < $position[$to] ? $from : $to;
+                if (1 === abs($position[$from] - $position[$to]) && !isset($trails[$left])) {
+                    $beside[$index] = $pair = $left.'|'.($left === $from ? $to : $from);
+                    $besideTotal[$pair] = ($besideTotal[$pair] ?? 0) + 1;
+                } else {
+                    $under[$index] = true;
+                }
+            } else {
+                $between[] = $index;
+                if (abs($rankOf[$to] - $rankOf[$from]) > 1) {
+                    $long[] = $index;
+                }
             }
         }
 
@@ -90,7 +119,7 @@ final readonly class GraphRouter
         // Each rank's nodes, as spans across the flow.
         $nodeSpans = [];
         foreach ($rects as $id => $rect) {
-            $nodeSpans[$rankOf[$id]][] = [$rect->x, $rect->x + $rect->width];
+            $nodeSpans[$rankOf[$id]][] = [$rect->x, $rect->x + $rect->width + ($trails[$id] ?? 0.0)];
         }
         $free = new RankChannels(\count($rankSpans), $nodeSpans, $clusters, self::CHANNEL_PITCH * $su);
         $channelOf = [];
@@ -105,20 +134,50 @@ final readonly class GraphRouter
             $channelOf[$index] = $channel;
         }
 
-        /** @var array<int, array{down: bool, channel: ?float}> $routes */
+        /** @var array<int, array{down: bool, channel: ?float, under?: true}> $routes */
         $routes = [];
         foreach ($between as $index) {
             $routes[$index] = ['down' => $rankOf[$edges[$index][1]] > $rankOf[$edges[$index][0]], 'channel' => $channelOf[$index] ?? null];
         }
+        foreach (array_keys($under) as $index) {
+            $routes[$index] = ['down' => true, 'channel' => null, 'under' => true];
+        }
 
-        $ports = $this->ports($edges, $routes, $rects, $su);
+        $ports = $this->ports($edges, $routes, $rects, $su, $pitch);
         [$levels, $slots, $gaps] = self::levels($edges, $routes, $ports, $rankOf, $labels, $su);
+        // Where a level lies in its gap: levels share what the gap leaves
+        // around their slots evenly. Past the last rank, the gap is as deep
+        // as its levels need.
+        $levelAt = static function (int $gap, int $level) use ($rankSpans, $slots, $gaps): float {
+            $start = $rankSpans[$gap][1];
+            $free = ($rankSpans[$gap + 1][0] ?? $start + $gaps[$gap]) - $start - array_sum($slots[$gap]);
+
+            return $start + ($level + 1) * $free / (\count($slots[$gap]) + 1) + array_sum(\array_slice($slots[$gap], 0, $level)) + $slots[$gap][$level] / 2.0;
+        };
 
         $connections = [];
-        $lanes = 0;
+        $besideCount = [];
         foreach ($edges as $index => [$from, $to]) {
-            if (!isset($routes[$index])) {
-                $connections[] = $this->rankRouter->connect($from, $to, $frames, $su, $direction, $lanes);
+            $source = $rects[$from];
+            $target = $rects[$to];
+            if (isset($loops[$from]) && $from === $to) {
+                $connections[] = self::loop($source, (int) array_search($index, $loops[$from], true), \count($loops[$from]), $su, $horizontal);
+                continue;
+            }
+            if (isset($beside[$index])) {
+                $pair = $beside[$index];
+                $connections[] = self::beside($source, $target, $besideCount[$pair] = ($besideCount[$pair] ?? -1) + 1, $besideTotal[$pair], $pitch * $su, $horizontal);
+                continue;
+            }
+            if (isset($under[$index])) {
+                $main = $levelAt($rankOf[$from], $levels[$index][0]);
+                $points = [
+                    new Point($ports[$index][0], $source->y + $source->height),
+                    new Point($ports[$index][0], $main),
+                    new Point($ports[$index][1], $main),
+                    new Point($ports[$index][1], $target->y + $target->height),
+                ];
+                $connections[] = self::connection($points, PortSide::Bottom, PortSide::Bottom, $horizontal);
                 continue;
             }
 
@@ -130,11 +189,8 @@ final readonly class GraphRouter
             $cross = $crosses[0];
             foreach (self::gapsCrossed($rankOf[$from], $rankOf[$to], \count($crosses) - 1) as $leg => $gap) {
                 if (isset($levels[$index][$leg])) {
-                    // Levels share what the gap leaves around their slots evenly.
                     $level = $levels[$index][$leg];
-                    $start = $rankSpans[$gap][1];
-                    $free = $rankSpans[$gap + 1][0] - $start - array_sum($slots[$gap]);
-                    $main = $start + ($level + 1) * $free / (\count($slots[$gap]) + 1) + array_sum(\array_slice($slots[$gap], 0, $level)) + $slots[$gap][$level] / 2.0;
+                    $main = $levelAt($gap, $level);
                     if (abs($crosses[$leg + 1] - $cross) < 0.01) {
                         // A straight edge: the stretch across its label's level carries the label.
                         $points[] = new Point($cross, $main - ($down ? 1.0 : -1.0) * $slots[$gap][$level] / 2.0);
@@ -148,23 +204,24 @@ final readonly class GraphRouter
             }
             $points[] = new Point($cross, $down ? $target->y : $target->y + $target->height);
 
-            $connections[] = self::connection($points, $down, $horizontal);
+            $connections[] = self::connection($points, $down ? PortSide::Bottom : PortSide::Top, $down ? PortSide::Top : PortSide::Bottom, $horizontal);
         }
 
-        return ['connections' => $connections, 'gaps' => $gaps];
+        // Past the last rank, the room comes from the drawing growing.
+        return ['connections' => $connections, 'gaps' => array_filter($gaps, static fn (int $gap): bool => $gap < \count($rankSpans) - 1, \ARRAY_FILTER_USE_KEY)];
     }
 
     /**
      * Port of each end of each edge, across the flow. Ports on one side are
      * ordered by where their edges head and centred on the side.
      *
-     * @param list<array{0: string, 1: string}>              $edges
-     * @param array<int, array{down: bool, channel: ?float}> $routes
-     * @param array<string, Rect>                            $rects
+     * @param list<array{0: string, 1: string}>                            $edges
+     * @param array<int, array{down: bool, channel: ?float, under?: true}> $routes
+     * @param array<string, Rect>                                          $rects
      *
      * @return array<int, array{0: float, 1: float}> [start, end] by edge
      */
-    private function ports(array $edges, array $routes, array $rects, float $su): array
+    private function ports(array $edges, array $routes, array $rects, float $su, float $portPitch): array
     {
         /** @var array<string, list<array{0: float, 1: int, 2: int}>> $sides side key => [heading, edge, end] */
         $sides = [];
@@ -172,7 +229,8 @@ final readonly class GraphRouter
         foreach ($routes as $index => $route) {
             [$from, $to] = $edges[$index];
             $out = ($route['down'] ? 'after|' : 'before|').$from;
-            $in = ($route['down'] ? 'before|' : 'after|').$to;
+            // An edge within a rank meets both its nodes on the side after it.
+            $in = ($route['down'] && !isset($route['under']) ? 'before|' : 'after|').$to;
             $owner[$out] = $from;
             $owner[$in] = $to;
             $sides[$out][] = [$route['channel'] ?? self::centre($rects[$to]), $index, 0];
@@ -208,7 +266,7 @@ final readonly class GraphRouter
                     break;
                 }
             }
-            $pitch = \count($bundles) > 1 ? min(self::PORT_PITCH * $su, $span / (\count($bundles) - 1)) : 0.0;
+            $pitch = \count($bundles) > 1 ? min($portPitch * $su, $span / (\count($bundles) - 1)) : 0.0;
             foreach ($bundles as $position => $bundle) {
                 foreach ($bundle as [$index, $end]) {
                     $ports[$index][$end] = self::centre($rect) + ($position - (\count($bundles) - 1) / 2.0) * $pitch;
@@ -248,11 +306,11 @@ final readonly class GraphRouter
      * the label of an edge gets the room the label takes; so does the middle
      * of a gap a straight labelled edge crosses.
      *
-     * @param list<array{0: string, 1: string}>              $edges
-     * @param array<int, array{down: bool, channel: ?float}> $routes
-     * @param array<int, array{0: float, 1: float}>          $ports
-     * @param array<string, int>                             $rankOf
-     * @param array<int, array{0: float, 1: float}>          $labels room each edge's label takes along the flow, then across it
+     * @param list<array{0: string, 1: string}>                            $edges
+     * @param array<int, array{down: bool, channel: ?float, under?: true}> $routes
+     * @param array<int, array{0: float, 1: float}>                        $ports
+     * @param array<string, int>                                           $rankOf
+     * @param array<int, array{0: float, 1: float}>                        $labels room each edge's label takes along the flow, then across it
      *
      * @return array{0: array<int, array<int, int>>, 1: array<int, list<float>>, 2: array<int, float>} level of each bend, [edge][leg];
      *                                                                                                 room each level of a gap holds; room each gap needs
@@ -263,9 +321,15 @@ final readonly class GraphRouter
         $bends = [];
         $bendCount = [];
         $straight = [];
+        $under = [];
         $gaps = [];
         foreach ($routes as $index => $route) {
             [$from, $to] = $edges[$index];
+            if (isset($route['under'])) {
+                $under[$rankOf[$from]][] = [abs($ports[$index][1] - $ports[$index][0]), $index];
+                $bends[$rankOf[$from]] ??= [];
+                continue;
+            }
             $crosses = [$ports[$index][0], ...(null === $route['channel'] ? [] : [$route['channel']]), $ports[$index][1]];
             $crossed = self::gapsCrossed($rankOf[$from], $rankOf[$to], \count($crosses) - 1);
             $bendCount[$index] = 0;
@@ -301,14 +365,25 @@ final readonly class GraphRouter
                 }
             }
 
-            $count = ($shared ? max(\count($left), \count($right)) : \count($left) + \count($right)) + (isset($straight[$gap]) ? 1 : 0);
+            // Edges within the rank above take the levels nearest it, the
+            // shortest first, so that they nest.
+            $within = $under[$gap] ?? [];
+            sort($within);
+            $first = \count($within);
+            $count = $first + ($shared ? max(\count($left), \count($right)) : \count($left) + \count($right)) + (isset($straight[$gap]) ? 1 : 0);
             $slots[$gap] = array_fill(0, $count, 0.0);
+            foreach ($within as $level => [, $index]) {
+                $levels[$index][0] = $level;
+                if (isset($labels[$index])) {
+                    $slots[$gap][$level] = $labels[$index][0];
+                }
+            }
             foreach ($straight[$gap] ?? [] as $index) {
                 $levels[$index][0] = $count - 1;
                 $slots[$gap][$count - 1] = max($slots[$gap][$count - 1], $labels[$index][0]);
             }
             foreach ([...$left, ...$right] as $position => $bend) {
-                $level = $position < \count($left) ? $position : $position - \count($left) + ($shared ? 0 : \count($left));
+                $level = $first + ($position < \count($left) ? $position : $position - \count($left) + ($shared ? 0 : \count($left)));
                 $levels[$bend[2]][$bend[3]] = $level;
                 // The label of an edge with a single bend sits on that bend.
                 if (1 === $bendCount[$bend[2]] && isset($labels[$bend[2]])) {
@@ -339,30 +414,101 @@ final readonly class GraphRouter
 
     /**
      * @param non-empty-list<Point> $points vertical-flow points, start first
+     * @param PortSide              $start  side the edge leaves, in the vertical flow
+     * @param PortSide              $end    side the edge enters, in the vertical flow
      */
-    private static function connection(array $points, bool $down, bool $horizontal): OrthogonalConnection
+    private static function connection(array $points, PortSide $start, PortSide $end, bool $horizontal): OrthogonalConnection
     {
         if ($horizontal) {
             $points = array_map(static fn (Point $point): Point => new Point($point->y, $point->x), $points);
         }
         $count = \count($points);
-        $sides = $down ? [PortSide::Bottom, PortSide::Top] : [PortSide::Top, PortSide::Bottom];
-        if ($horizontal) {
-            $sides = array_map(static fn (PortSide $side): PortSide => PortSide::Bottom === $side ? PortSide::Right : PortSide::Left, $sides);
-        }
-
         $middle = intdiv($count - 1, 2);
         $last = $points[$count - 1];
         $previous = $points[$count - 2];
 
         return new OrthogonalConnection(
-            new Port($points[0], $sides[0]),
-            new Port($last, $sides[1]),
+            new Port($points[0], self::side($start, $horizontal)),
+            new Port($last, self::side($end, $horizontal)),
             $points,
             OrthogonalConnection::segmentsForPoints($points),
             new Point(($points[$middle]->x + $points[$middle + 1]->x) / 2.0, ($points[$middle]->y + $points[$middle + 1]->y) / 2.0),
             new Point($last->x - $previous->x, $last->y - $previous->y),
         );
+    }
+
+    /**
+     * A side in the vertical flow, as drawn: a horizontal flow swaps the axes.
+     */
+    private static function side(PortSide $side, bool $horizontal): PortSide
+    {
+        return !$horizontal ? $side : match ($side) {
+            PortSide::Top => PortSide::Left,
+            PortSide::Bottom => PortSide::Right,
+            PortSide::Left => PortSide::Top,
+            PortSide::Right => PortSide::Bottom,
+        };
+    }
+
+    /**
+     * Room each node's self-loops take beside it, across the flow and after
+     * it: the outermost loop's reach and the widest of their labels.
+     *
+     * @param list<array{0: string, 1: string}>     $edges
+     * @param array<int, array{0: float, 1: float}> $labels room each label takes along the flow and across it, by edge
+     *
+     * @return array<string, float> by node id; nodes without a loop are left out
+     */
+    public static function trails(array $edges, array $labels, float $su): array
+    {
+        $loops = [];
+        $widest = [];
+        foreach ($edges as $index => [$from, $to]) {
+            if ($from === $to) {
+                $loops[$from] = ($loops[$from] ?? 0) + 1;
+                $widest[$from] = max($widest[$from] ?? 0.0, $labels[$index][1] ?? 0.0);
+            }
+        }
+        $trails = [];
+        foreach ($loops as $id => $count) {
+            $trails[(string) $id] = (self::LOOP_REACH + self::LOOP_PITCH * ($count - 1)) * $su + max(self::LOOP_PITCH * $su, $widest[$id]);
+        }
+
+        return $trails;
+    }
+
+    /**
+     * The $k-th of a node's $count self-loops: out of the far side across
+     * the flow, along it, and back in, inner loops nearer the node.
+     */
+    private static function loop(Rect $rect, int $k, int $count, float $su, bool $horizontal): OrthogonalConnection
+    {
+        $side = $rect->x + $rect->width;
+        $reach = $side + (self::LOOP_REACH + self::LOOP_PITCH * $k) * $su;
+        $middle = $rect->y + $rect->height / 2.0;
+        $half = $rect->height / 2.0 * (0.25 + 0.5 * ($k + 1) / ($count + 1));
+        $points = [new Point($side, $middle - $half), new Point($reach, $middle - $half), new Point($reach, $middle + $half), new Point($side, $middle + $half)];
+
+        return self::connection($points, PortSide::Right, PortSide::Right, $horizontal);
+    }
+
+    /**
+     * The $k-th of $count edges between two neighbours of a rank: straight
+     * across from one to the other, the edges a port pitch apart.
+     */
+    private static function beside(Rect $source, Rect $target, int $k, int $count, float $pitch, bool $horizontal): OrthogonalConnection
+    {
+        $rightwards = $target->x > $source->x;
+        $low = max($source->y, $target->y);
+        $high = min($source->y + $source->height, $target->y + $target->height);
+        $pitch = min($pitch, self::PORT_SPAN * ($high - $low) / max(1, $count - 1));
+        $along = ($low + $high) / 2.0 + ($k - ($count - 1) / 2.0) * $pitch;
+        $points = [
+            new Point($rightwards ? $source->x + $source->width : $source->x, $along),
+            new Point($rightwards ? $target->x : $target->x + $target->width, $along),
+        ];
+
+        return self::connection($points, $rightwards ? PortSide::Right : PortSide::Left, $rightwards ? PortSide::Left : PortSide::Right, $horizontal);
     }
 
     private static function within(float $cross, Rect $rect): bool

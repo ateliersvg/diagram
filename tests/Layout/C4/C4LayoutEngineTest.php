@@ -10,13 +10,17 @@ use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\Tests\Layout\Support\SceneGeometry;
 use Atelier\Diagram\Theme\Theme;
+use Atelier\Layout\Geometry\Rect;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(C4LayoutEngine::class)]
 final class C4LayoutEngineTest extends TestCase
 {
+    use SceneGeometry;
+
     public function testLaysOutBoundariesExternalElementsStereotypesAndRelationshipLabels(): void
     {
         $diagram = (new C4DiagramBuilder())
@@ -122,50 +126,67 @@ final class C4LayoutEngineTest extends TestCase
         $this->assertSame('#f8fafc', $boxes[0]->style->fill);
     }
 
-    public function testExternalElementsStayInOneLaneWhenRelationshipsAreLabelled(): void
+    public function testRelationshipsGoAroundElementsAndTheirLabelsKeepOffElementsAndTitles(): void
+    {
+        // Mermaid's container sample: before, edges ran through Mobile App,
+        // Web Application and Database, and labels sat on their titles.
+        $diagram = (new C4DiagramBuilder())
+            ->externalSystem('email', 'E-Mail System', 'The internal Microsoft Exchange system')
+            ->person('customer', 'Customer', 'A customer of the bank')
+            ->boundary('c1', 'Internet Banking')
+                ->container('spa', 'Single-Page App', 'JavaScript, Angular')
+                ->container('mobile', 'Mobile App', 'C#, Xamarin')
+                ->container('web', 'Web Application', 'Java, Spring MVC')
+                ->database('db', 'Database', 'SQL Database')
+                ->container('api', 'API Application', 'Java, Docker Container')
+            ->endBoundary()
+            ->externalSystem('bank', 'Mainframe Banking System')
+            ->relationship('customer', 'web', 'Uses', 'HTTPS')
+            ->relationship('customer', 'spa', 'Uses', 'HTTPS')
+            ->relationship('customer', 'mobile', 'Uses')
+            ->relationship('web', 'spa', 'Delivers')
+            ->relationship('spa', 'api', 'Uses', 'async, JSON/HTTPS')
+            ->relationship('mobile', 'api', 'Uses', 'async, JSON/HTTPS')
+            ->relationship('api', 'db', 'Reads from and writes to', 'sync, JDBC')
+            ->relationship('email', 'customer', 'Sends e-mails to')
+            ->relationship('api', 'email', 'Sends e-mails using', 'sync, SMTP')
+            ->relationship('api', 'bank', 'Uses', 'sync/async, XML/HTTPS')
+            ->build();
+        $theme = Theme::default();
+        $scene = (new C4LayoutEngine())->layout($diagram, $theme);
+
+        $boxes = array_map(static fn (string $label): Rect => self::boxOf($scene, $label), ['E-Mail System', 'Customer', 'Single-Page App', 'Mobile App', 'Web Application', 'Database', 'API Application', 'Mainframe Banking System']);
+        $edges = self::paths($scene->nodes, $theme->edgeColor);
+        $this->assertCount(10, $edges);
+        self::assertPathsClearOf($edges, $boxes);
+
+        $title = self::textFrame($scene, 'System Boundary: Internet Banking');
+        foreach ($scene->nodes as $node) {
+            if ($node instanceof TextNode && str_contains($node->text, '/') || $node instanceof TextNode && \in_array($node->text, ['Uses', 'Delivers', 'Sends e-mails to'], true)) {
+                $label = self::boxOf($scene, $node->text);
+                self::assertClearOf($label, [...$boxes, $title]);
+            }
+        }
+    }
+
+    public function testElementsRankAlongTheirRelationshipsPersonsFirst(): void
     {
         $diagram = (new C4DiagramBuilder())
-            ->person('buyer', 'Buyer')
             ->externalSystem('stripe', 'Stripe')
+            ->person('buyer', 'Buyer')
             ->externalSystem('warehouse', 'Warehouse')
             ->relationship('buyer', 'stripe', 'charges card')
             ->relationship('buyer', 'warehouse', 'creates shipment')
+            ->relationship('stripe', 'buyer', 'sends receipts')
             ->build();
 
         $scene = (new C4LayoutEngine())->layout($diagram, Theme::default());
-        $texts = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode));
-        $positions = [];
-        foreach ($texts as $text) {
-            if (\in_array($text->text, ['Buyer', 'Stripe', 'Warehouse'], true)) {
-                $positions[$text->text] = $text->x;
-            }
-        }
+        $buyer = self::boxOf($scene, 'Buyer');
+        $stripe = self::boxOf($scene, 'Stripe');
+        $warehouse = self::boxOf($scene, 'Warehouse');
 
-        $this->assertSame($positions['Buyer'], $positions['Stripe']);
-        $this->assertSame($positions['Buyer'], $positions['Warehouse']);
-    }
-
-    public function testLabelledElementsReserveAFullRelationshipLabelLane(): void
-    {
-        $diagram = (new C4DiagramBuilder())
-            ->boundary('shop', 'Shop')
-                ->container('web', 'Web App', 'Symfony')
-                ->container('api', 'API', 'PHP')
-                ->database('db', 'Orders DB', 'PostgreSQL')
-            ->endBoundary()
-            ->relationship('web', 'api', 'submits checkout', 'HTTPS')
-            ->build();
-
-        $scene = (new C4LayoutEngine())->layout($diagram, Theme::default());
-        $texts = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode));
-        $positions = [];
-        foreach ($texts as $text) {
-            if (\in_array($text->text, ['Web App', 'API'], true)) {
-                $positions[$text->text] = $text->x;
-            }
-        }
-
-        $this->assertGreaterThan(300.0, $positions['API'] - $positions['Web App']);
+        $this->assertLessThan($stripe->y, $buyer->y + $buyer->height);
+        $this->assertSame($stripe->y, $warehouse->y);
     }
 
     /**

@@ -45,6 +45,9 @@ final readonly class ConnectionLabelArtist
 
     private const float MAX_WIDTH_UNITS = 12.0;
 
+    /** Where along a segment a label is tried, as a share of its length: the middle first. */
+    private const array ALONG = [0.5, 0.3, 0.7, 0.15, 0.85];
+
     private const float LINE_HEIGHT = 1.5;
 
     /** Browser system-font metrics are wider than CharWidthTextMeasurer. */
@@ -134,17 +137,40 @@ final readonly class ConnectionLabelArtist
             ConnectionLabelPlacement::Below => [ConnectionLabelPlacement::Below, ConnectionLabelPlacement::Centered, ConnectionLabelPlacement::Above],
             default => [ConnectionLabelPlacement::Centered, ConnectionLabelPlacement::Above, ConnectionLabelPlacement::Below],
         };
-        $segment = $connection->segmentAt(intdiv(\count($connection->segments), 2));
-        $frame = null;
-        foreach ($order as $candidate) {
-            $frame = self::frameOn($segment, $candidate, $size, $padding);
-            if ($space->isFree($frame, $owner)) {
-                break;
+        // The middle of the middle segment first, then further along it,
+        // over the line, then beside it; then the other segments, nearest
+        // the middle first. Nowhere free: the spot that covers the fewest boxes,
+        // then the fewest segments.
+        $middle = intdiv(\count($connection->segments), 2);
+        $segments = [$middle];
+        for ($step = 1; \count($segments) < \count($connection->segments); ++$step) {
+            foreach ([$middle + $step, $middle - $step] as $index) {
+                if (isset($connection->segments[$index])) {
+                    $segments[] = $index;
+                }
             }
-            $frame = null;
+        }
+        $candidates = [];
+        foreach ($segments as $index) {
+            foreach ($order as $candidate) {
+                foreach (self::ALONG as $along) {
+                    $frame = self::frameOn($connection->segmentAt($index), $candidate, $size, $padding, $along);
+                    if ($space->isFree($frame, $owner)) {
+                        return $this->drawn($text, $frame, $metrics, $safeTextWidth, $theme, $textStyle);
+                    }
+                    $candidates[] = $frame;
+                }
+            }
+        }
+        $best = [[\PHP_INT_MAX, \PHP_INT_MAX], self::frameOn($connection->segmentAt($middle), $order[0], $size, $padding)];
+        foreach ($candidates as $frame) {
+            $cost = $space->overlaps($frame, $owner);
+            if ($cost < $best[0]) {
+                $best = [$cost, $frame];
+            }
         }
 
-        return $this->drawn($text, $frame ?? self::frameOn($segment, $order[0], $size, $padding), $metrics, $safeTextWidth, $theme, $textStyle);
+        return $this->drawn($text, $best[1], $metrics, $safeTextWidth, $theme, $textStyle);
     }
 
     /**
@@ -166,13 +192,14 @@ final readonly class ConnectionLabelArtist
     }
 
     /**
-     * The halo on a segment: over its middle, or beside it, above or left
-     * of it for Above, below or right of it for Below.
+     * The halo on a segment, $along the way from its start: over it, or
+     * beside it, above or left of it for Above, below or right of it for
+     * Below.
      */
-    private static function frameOn(ConnectionSegment $segment, ConnectionLabelPlacement $placement, Size $size, float $padding): Rect
+    private static function frameOn(ConnectionSegment $segment, ConnectionLabelPlacement $placement, Size $size, float $padding, float $along = 0.5): Rect
     {
-        $x = ($segment->start->x + $segment->end->x) / 2.0;
-        $y = ($segment->start->y + $segment->end->y) / 2.0;
+        $x = $segment->start->x + $along * ($segment->end->x - $segment->start->x);
+        $y = $segment->start->y + $along * ($segment->end->y - $segment->start->y);
         $side = match ($placement) {
             ConnectionLabelPlacement::Above => -1.0,
             ConnectionLabelPlacement::Below => 1.0,

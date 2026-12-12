@@ -32,6 +32,7 @@ use Atelier\Diagram\Scene\Style\StrokeLineJoin;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Theme\Theme;
+use Atelier\Layout\Connection\ConnectionLabelPlacement;
 use Atelier\Layout\Connection\OrthogonalConnection;
 use Atelier\Layout\Connection\Port;
 use Atelier\Layout\Connection\PortSide;
@@ -227,7 +228,7 @@ final class FlowchartLayoutEngine
 
         // Labels keep clear of the nodes, the cluster titles and borders,
         // and the labels placed before them.
-        $space = LabelSpace::of($frames, 8.0 * $su);
+        $space = LabelSpace::of($frames, 8.0 * $su)->within(new Rect(0.0, 0.0, $placed->width, $placed->height));
         foreach ($placed->clusters as $id => $frame) {
             $space->add($placed->clusterTitles[$id]);
             foreach (self::borders($frame) as $border) {
@@ -241,7 +242,7 @@ final class FlowchartLayoutEngine
                 continue;
             }
             $color = $flowchart->styles->forLink($index)?->color();
-            $label = $this->connectionLabels->place($edge->label->text, $onOutlines[$index], $space, $theme, null === $color ? $labelStyle : new TextStyle($labelStyle->fontFamily, $labelStyle->fontSize, $labelStyle->fontWeight, $labelStyle->anchor, $color));
+            $label = $this->connectionLabels->place($edge->label->text, $onOutlines[$index], $space, $theme, null === $color ? $labelStyle : new TextStyle($labelStyle->fontFamily, $labelStyle->fontSize, $labelStyle->fontWeight, $labelStyle->anchor, $color), $edge->from === $edge->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered);
             $labels[$index] = $label['nodes'];
             $space->add($labelFrames[$index] = $label['frame']);
         }

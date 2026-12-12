@@ -22,6 +22,17 @@ final class LabelSpaceTest extends TestCase
         $this->assertTrue($space->isFree(new Rect(0.0, 0.0, 10.0, 10.0)));
     }
 
+    public function testAnythingReachingPastTheBoundsIsTaken(): void
+    {
+        $space = (new LabelSpace())->within(new Rect(0.0, 0.0, 100.0, 50.0));
+
+        $this->assertTrue($space->isFree(new Rect(0.0, 0.0, 100.0, 50.0)));
+        $this->assertFalse($space->isFree(new Rect(-1.0, 10.0, 20.0, 10.0)));
+        $this->assertFalse($space->isFree(new Rect(90.0, 45.0, 20.0, 10.0)));
+        $this->assertSame([1, 0], $space->overlaps(new Rect(90.0, 10.0, 20.0, 10.0)));
+        $this->assertSame([0, 0], (new LabelSpace())->overlaps(new Rect(-90.0, 10.0, 20.0, 10.0)));
+    }
+
     public function testASegmentBlocksEveryLabelButItsEdgesOwn(): void
     {
         $space = new LabelSpace(32.0);

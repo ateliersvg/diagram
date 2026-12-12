@@ -66,7 +66,9 @@ final readonly class GraphLayout
             $along[$id] = $leftToRight ? $size->width : $size->height;
         }
         $nodeGap = $graph->nodeGap;
-        $centres = RankPlacement::centres($ranked, $across, $edgeEnds, $nodeGap);
+        // Self-loops take room beside their node.
+        $trails = GraphRouter::trails($edgeEnds, $labelReach, $su);
+        $centres = RankPlacement::centres($ranked, $across, $edgeEnds, $nodeGap, $trails);
         $thickness = [];
         foreach ($ranked as $rank => $ids) {
             $thickness[$rank] = max([0.0, ...array_map(static fn (string $id): float => $along[$id], $ids)]);
@@ -109,7 +111,7 @@ final readonly class GraphLayout
                 $roomAcross[$id] = $leftToRight ? [$room[1], $room[3]] : [$room[0], $room[2]];
                 $roomAlong[$id] = $leftToRight ? [$room[0], $room[2]] : [$room[1], $room[3]];
             }
-            $placed = $clusters->separated($ranked, $centres, $across, $roomAcross, $nodeGap);
+            $placed = $clusters->separated($ranked, $centres, $across, $roomAcross, $nodeGap, $trails);
 
             // Clusters opening at a rank take room before it, closing ones after it.
             $before = $after = array_fill(0, \count($ranked), 0.0);
@@ -136,10 +138,10 @@ final readonly class GraphLayout
             }
 
             $obstacles = [];
-            foreach ($clusters->spans($placed, $across, $roomAcross) as $id => [$low, $high]) {
+            foreach ($clusters->spans($placed, $across, $roomAcross, $trails) as $id => [$low, $high]) {
                 $obstacles[] = [$crossOrigin + $low, $crossOrigin + $high, $clusterRanks[$id][0], $clusterRanks[$id][1], $members[$id]];
             }
-            $routed = $this->router->route($edgeEnds, $frames, $rankOf, $rankSpans, $graph->direction, $su, $labelReach, $obstacles);
+            $routed = $this->router->route($edgeEnds, $frames, $rankOf, $rankSpans, $graph->direction, $su, $labelReach, $obstacles, $graph->portPitch);
             $connections = $routed['connections'];
 
             $settled = true;
@@ -166,7 +168,17 @@ final readonly class GraphLayout
 
             // The drawing moves by whole snapping steps, so that the nodes
             // land where this pass put them and the next pass agrees.
-            $bounds = self::extent([...array_values($frames), ...array_values($clusterFrames)], $connections);
+            $reach = [];
+            foreach ($trails as $id => $trail) {
+                $frame = $frames[$id];
+                $reach[] = $leftToRight ? new Rect($frame->x, $frame->y, $frame->width, $frame->height + $trail) : new Rect($frame->x, $frame->y, $frame->width + $trail, $frame->height);
+            }
+            // A label over the middle of its edge stays on the drawing.
+            foreach ($graph->labels as $index => $room) {
+                $middle = $connections[$index]->segmentAt(intdiv(\count($connections[$index]->segments), 2));
+                $reach[] = new Rect(($middle->start->x + $middle->end->x - $room->width) / 2.0, ($middle->start->y + $middle->end->y - $room->height) / 2.0, $room->width, $room->height);
+            }
+            $bounds = self::extent([...array_values($frames), ...array_values($clusterFrames), ...$reach], $connections);
             $width = max($minWidth, $bounds->width + 2.0 * $margin);
             $height = max($minHeight, $top + $bounds->height + $margin);
             $shift = [self::snapped(($width - $bounds->width) / 2.0 - $bounds->x), self::snapped($top - $bounds->y)];

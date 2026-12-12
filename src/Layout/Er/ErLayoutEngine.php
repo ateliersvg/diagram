@@ -6,11 +6,12 @@ namespace Atelier\Diagram\Layout\Er;
 
 use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Er\ErRelationship;
+use Atelier\Diagram\Layout\Graph\Graph;
+use Atelier\Diagram\Layout\Graph\GraphLayout;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\ElementStyle;
 use Atelier\Diagram\Layout\Support\LabelSpace;
 use Atelier\Diagram\Layout\Support\PathData;
-use Atelier\Diagram\Layout\Support\RankRouter;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
@@ -24,21 +25,16 @@ use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
-use Atelier\Layout\Alignment;
 use Atelier\Layout\Connection\ConnectionLabelPlacement;
 use Atelier\Layout\Connection\OrthogonalConnection;
-use Atelier\Layout\Connection\OrthogonalConnector;
-use Atelier\Layout\Element\Frame;
-use Atelier\Layout\Element\Grid;
 use Atelier\Layout\Geometry\Rect;
-use Atelier\Layout\LayoutContext;
-use Atelier\Layout\LayoutSolver;
+use Atelier\Layout\Geometry\Size;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
 final class ErLayoutEngine
 {
-    private readonly OrthogonalConnector $connector;
+    private readonly GraphLayout $graphs;
 
     private readonly ConnectionLabelArtist $connectionLabels;
 
@@ -47,7 +43,7 @@ final class ErLayoutEngine
     public function __construct(
         private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
-        $this->connector = new OrthogonalConnector();
+        $this->graphs = new GraphLayout();
         $this->connectionLabels = new ConnectionLabelArtist($this->measurer);
         $this->titles = new TitleArtist($this->measurer);
     }
@@ -57,7 +53,6 @@ final class ErLayoutEngine
         $su = $theme->spacingUnit;
         $margin = 4.0 * $su;
         $hasRelationshipLabels = [] !== array_filter($diagram->relationships, static fn (ErRelationship $relationship): bool => null !== $relationship->label);
-        $gap = ($hasRelationshipLabels ? 18.0 : 6.0) * $su;
         $headerHeight = 3.25 * $su;
         $rowHeight = 2.7 * $su;
         $paddingX = 1.5 * $su;
@@ -86,56 +81,40 @@ final class ErLayoutEngine
             ];
         }
 
-        // Wrap entities into a near-square grid instead of one long row, so a
-        // schema with several entities stays compact and leaves vertical room
-        // for the relationship edges.
-        $count = \count($diagram->entities);
-        $columns = max(1, (int) \ceil(\sqrt($count)));
-        $rows = (int) \ceil($count / $columns);
-        $cellWidth = 0.0;
-        $cellHeight = 0.0;
-        foreach ($sizes as $size) {
-            $cellWidth = max($cellWidth, $size['w']);
-            $cellHeight = max($cellHeight, $size['h']);
-        }
-        $gridWidth = $columns * $cellWidth + max(0, $columns - 1) * $gap;
-        $gridHeight = $rows * $cellHeight + max(0, $rows - 1) * $gap;
-        $width = max(420.0, $gridWidth + 2.0 * $margin);
-        $titleHeight = $this->titles->blockHeight($diagram->title, $theme);
-        $height = max(240.0, $gridHeight + 2.0 * $margin + 3.0 * $su) + $titleHeight;
-
-        $grid = Grid::columns('entities', $columns)
-            ->gap($gap)
-            ->align(Alignment::Center, Alignment::Center);
-        foreach ($diagram->entities as $entity) {
-            $grid = $grid->add(Frame::preferred('entity.'.$entity->id, $sizes[$entity->id]['w'], $sizes[$entity->id]['h']));
-        }
-
-        $result = (new LayoutSolver(new LayoutContext(snapStep: 0.5)))->solve($grid, new Rect($margin, $margin + $titleHeight, $width - 2.0 * $margin, $height - 2.0 * $margin - $titleHeight));
-
-        $frames = [];
-        foreach ($diagram->entities as $entity) {
-            $frame = $result->frameOf('entity.'.$entity->id);
-            if (null !== $frame) {
-                $frames[$entity->id] = $frame;
+        // Ranked from each relationship's first entity to its second, as in
+        // Mermaid; the cardinalities take room at each end.
+        $edges = [];
+        $labelRoom = [];
+        $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
+        foreach ($diagram->relationships as $position => $relationship) {
+            $edges[] = [$relationship->from, $relationship->to];
+            if (null !== $relationship->label) {
+                $labelRoom[$position] = $this->connectionLabels->room($relationship->label->text, $theme, $labelStyle);
             }
         }
+        $titleHeight = $this->titles->blockHeight($diagram->title, $theme);
+        $placed = $this->graphs->arrange(
+            new Graph(array_map(static fn (array $size): Size => new Size($size['w'], $size['h']), $sizes), $edges, labels: $labelRoom, nodeGap: ($hasRelationshipLabels ? 6.0 : 5.0) * $su, rankGap: 8.0 * $su, portPitch: 3.5),
+            $su,
+            $margin,
+            $margin + $titleHeight,
+            420.0,
+            240.0,
+        );
+        $frames = $placed->frames;
+        $width = $placed->width;
+        $height = $placed->height;
+        $connections = $placed->connections;
 
         /** @var list<NodeInterface> $nodes */
         $nodes = [];
-        $labelSpace = LabelSpace::of($frames, 8.0 * $su);
+        $labelSpace = LabelSpace::of($frames, 8.0 * $su)->within(new Rect(0.0, 0.0, $placed->width, $placed->height));
+        foreach ($connections as $position => $connection) {
+            $labelSpace->addPath($connection->points, $position);
+        }
         /** @var list<NodeInterface> $relationshipLabelNodes */
         $relationshipLabelNodes = [];
         $relationshipIndex = 0;
-        // Relationships that meet one side of an entity each get their own
-        // port, so their cardinalities stay apart.
-        $connections = [];
-        $edges = [];
-        foreach ($diagram->relationships as $relationship) {
-            $connections[] = $this->connector->connect($frames[$relationship->from], $frames[$relationship->to]);
-            $edges[] = [$relationship->from, $relationship->to];
-        }
-        $connections = (new RankRouter($this->connector))->spread($connections, $edges, $frames);
 
         foreach ($diagram->relationships as $position => $relationship) {
             $connection = $connections[$position];
@@ -221,14 +200,7 @@ final class ErLayoutEngine
                 $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
                 $nodes = [
                     ...$nodes,
-                    ...$this->connectionLabels->place(
-                        $relationship->label->text,
-                        $connection,
-                        $labelSpace,
-                        $theme,
-                        $labelStyle,
-                        0 === $relationshipIndex % 2 ? ConnectionLabelPlacement::Above : ConnectionLabelPlacement::Below,
-                    )['nodes'],
+                    ...$this->connectionLabels->place($relationship->label->text, $connection, $labelSpace, $theme, $labelStyle, $relationship->from === $relationship->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered, $relationshipIndex)['nodes'],
                 ];
             }
 

@@ -186,12 +186,13 @@ final readonly class GraphClusters
      * @param array<string, float>                     $centres node centres across the flow
      * @param array<string, float>                     $sizes   node sizes across the flow
      * @param array<string, array{0: float, 1: float}> $room    room each cluster keeps before and after its contents
+     * @param array<string, float>                     $trail   room a node keeps after it for its self-loops
      *
      * @return array<string, array{0: float, 1: float}>
      */
-    public function spans(array $centres, array $sizes, array $room): array
+    public function spans(array $centres, array $sizes, array $room, array $trail = []): array
     {
-        return $this->spansUnder('', $centres, $sizes, $room);
+        return $this->spansUnder('', $centres, $sizes, $room, $trail);
     }
 
     /**
@@ -204,10 +205,11 @@ final readonly class GraphClusters
      * @param array<string, float>                     $centres
      * @param array<string, float>                     $sizes
      * @param array<string, array{0: float, 1: float}> $room
+     * @param array<string, float>                     $trail
      *
      * @return array<string, float>
      */
-    public function separated(array $ranks, array $centres, array $sizes, array $room, float $gap): array
+    public function separated(array $ranks, array $centres, array $sizes, array $room, float $gap, array $trail = []): array
     {
         $rankOf = [];
         $own = ['' => []];
@@ -220,7 +222,7 @@ final readonly class GraphClusters
         $clusterRanks = $this->ranks($rankOf);
 
         foreach ([...$this->deepestFirst(), ''] as $container) {
-            $spans = $this->spansUnder($container, $centres, $sizes, $room);
+            $spans = $this->spansUnder($container, $centres, $sizes, $room, $trail);
             // Items of each rank in this container, in order: its own nodes
             // and the child clusters crossing the rank.
             $order = [];
@@ -243,7 +245,7 @@ final readonly class GraphClusters
                 foreach ($order as $items) {
                     $edge = -\INF;
                     foreach ($items as [, , $id, $isCluster]) {
-                        [$low, $high] = $isCluster ? $spans[$id] : [$centres[$id] - $sizes[$id] / 2.0, $centres[$id] + $sizes[$id] / 2.0];
+                        [$low, $high] = $isCluster ? $spans[$id] : [$centres[$id] - $sizes[$id] / 2.0, $centres[$id] + $sizes[$id] / 2.0 + ($trail[$id] ?? 0.0)];
                         $shift = $edge + $gap - $low;
                         if ($shift > 1e-6) {
                             foreach ($isCluster ? $this->members[$id] : [$id] as $member) {
@@ -274,20 +276,21 @@ final readonly class GraphClusters
      * @param array<string, float>                     $centres
      * @param array<string, float>                     $sizes
      * @param array<string, array{0: float, 1: float}> $room
+     * @param array<string, float>                     $trail
      *
      * @return array<string, array{0: float, 1: float}>
      */
-    private function spansUnder(string $container, array $centres, array $sizes, array $room): array
+    private function spansUnder(string $container, array $centres, array $sizes, array $room, array $trail): array
     {
         $spans = [];
         foreach ($this->children[$container] as $cluster) {
-            $spans += $this->spansUnder($cluster, $centres, $sizes, $room);
+            $spans += $this->spansUnder($cluster, $centres, $sizes, $room, $trail);
             $low = \INF;
             $high = -\INF;
             foreach ($this->members[$cluster] as $id) {
                 if ($cluster === $this->paths[$id][\count($this->paths[$id]) - 1]) {
                     $low = min($low, $centres[$id] - $sizes[$id] / 2.0);
-                    $high = max($high, $centres[$id] + $sizes[$id] / 2.0);
+                    $high = max($high, $centres[$id] + $sizes[$id] / 2.0 + ($trail[$id] ?? 0.0));
                 }
             }
             foreach ($this->children[$cluster] as $child) {

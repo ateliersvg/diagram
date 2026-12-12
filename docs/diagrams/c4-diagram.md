@@ -173,10 +173,10 @@ Diagram::of($diagram)->saveSvg('out.svg');
 | `title(string)` | none | heading above the view |
 | `boundary()` / `endBoundary()` | none | groups elements into one dashed cluster; no nesting |
 
-- **Text lanes**: relationship label width widens the route lanes so labeled edges do not overlap boxes.
+- **Text lanes**: the room a relationship label needs is kept between ranks and beside the channel its edge takes, and labels keep off elements, boundary titles and other relationships.
 - **Determinism**: layout is source-order based; the same model always yields the same SVG.
 
-`Layout\C4\C4LayoutEngine` places elements on a deterministic grid in declaration order, draws boundaries as dashed cluster boxes with a header band, folds technology into a bracketed stereotype line (for example `[Container: Symfony]`), keeps the description as secondary text inside the box, and routes relationships as orthogonal arrows with label backgrounds via the shared route-label helper.
+`Layout\C4\C4LayoutEngine` ranks elements along their relationships, persons first, and places them with `Layout\Graph\GraphLayout`, which routes every relationship around the elements; it draws boundaries as dashed cluster boxes around their elements with a header band, folds technology into a bracketed stereotype line (for example `[Container: Symfony]`), keeps the description as secondary text inside the box, and draws relationships as orthogonal arrows with label backgrounds via the shared route-label helper.
 
 ## Themes
 

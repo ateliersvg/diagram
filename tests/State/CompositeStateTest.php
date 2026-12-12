@@ -23,6 +23,7 @@ use Atelier\Diagram\State\StateDiagram;
 use Atelier\Diagram\State\StateDiagramBuilder;
 use Atelier\Diagram\State\StateKind;
 use Atelier\Diagram\State\StateNote;
+use Atelier\Diagram\Tests\Layout\Support\SceneGeometry;
 use Atelier\Diagram\Theme\Theme;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -38,6 +39,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(StateLayoutEngine::class)]
 final class CompositeStateTest extends TestCase
 {
+    use SceneGeometry;
+
     private const string SOURCE = <<<'MERMAID'
         ---
         title: Checkout session
@@ -280,19 +283,15 @@ final class CompositeStateTest extends TestCase
         $this->assertGreaterThan($bx, $ax);
     }
 
-    public function testABackEdgeThatWouldCutThroughACompositeTakesALane(): void
+    public function testABackEdgeGoesAroundTheCompositeItPasses(): void
     {
-        $engine = new StateLayoutEngine();
-        $lanes = static fn (StateDiagram $diagram): int => \count(array_filter(
-            $engine->layout($diagram, Theme::default())->nodes,
-            static fn ($node): bool => $node instanceof PathNode && str_contains($node->data, ' Q '),
-        ));
+        $theme = Theme::default();
+        $scene = (new StateLayoutEngine())->layout((new StateDiagramParser())->parse(self::SOURCE), $theme);
 
-        // Around plain states a back edge keeps its arch.
-        $this->assertSame(0, $lanes((new StateDiagramBuilder())->transition('A', 'B')->transition('B', 'C')->transition('C', 'A')->build()));
-
-        // `ready --> Idle` would arch through the tall Checkout composite.
-        $this->assertSame(1, $lanes((new StateDiagramParser())->parse(self::SOURCE)));
+        // `ready --> Idle` runs back past the tall Checkout composite.
+        $edges = self::paths($scene->nodes, $theme->edgeColor);
+        $this->assertNotEmpty($edges);
+        self::assertPathsClearOf($edges, [self::boxOf($scene, 'Checking out'), self::boxOf($scene, 'Idle'), self::boxOf($scene, 'Paid')]);
     }
 
     public function testAPlainStateDeclarationNamesAState(): void
@@ -302,16 +301,19 @@ final class CompositeStateTest extends TestCase
         $this->assertSame(['Idle', 'Done'], array_map(static fn (State $state): string => $state->id, $diagram->states));
     }
 
-    public function testALabelOnARightToLeftEdgeStaysUpright(): void
+    public function testALabelOnARightToLeftEdgeReadsAcrossBetweenItsStates(): void
     {
         $scene = (new StateLayoutEngine())->layout(
             (new StateDiagramParser())->parse("stateDiagram-v2\n    direction RL\n    Draft --> Review : submit\n"),
             Theme::default(),
         );
 
-        $labels = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof OrientedTextNode && 'submit' === $node->text));
-        $this->assertCount(1, $labels);
-        $this->assertLessThanOrEqual(90.0, abs($labels[0]->rotationDegrees));
+        $this->assertSame([], array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof OrientedTextNode)));
+        $label = self::boxOf($scene, 'submit');
+        $draft = self::boxOf($scene, 'Draft');
+        $review = self::boxOf($scene, 'Review');
+        $this->assertGreaterThanOrEqual($review->x + $review->width, $label->x);
+        $this->assertLessThanOrEqual($draft->x, $label->x + $label->width);
     }
 
     public function testANoteOnAStateOutsideTheDiagramIsLeftOut(): void
@@ -427,10 +429,10 @@ final class CompositeStateTest extends TestCase
         $scene = (new StateLayoutEngine())->layout((new StateDiagramParser())->parse("stateDiagram-v2\n    A --> B\n    B --> A\n    note right of A: hi\n"), Theme::default());
 
         $note = self::noteFrame($scene->nodes);
-        foreach ($scene->nodes as $node) {
-            if ($node instanceof PathNode && str_contains($node->data, ' Q ')) {
-                $this->assertFalse(self::pathCrosses($node->data, $note), $node->data);
-            }
+        $edges = self::paths($scene->nodes, Theme::default()->edgeColor);
+        $this->assertCount(2, $edges);
+        foreach ($edges as $edge) {
+            $this->assertFalse(self::pathCrosses($edge->data, $note), $edge->data);
         }
     }
 
@@ -439,7 +441,7 @@ final class CompositeStateTest extends TestCase
         $scene = (new StateLayoutEngine())->layout((new StateDiagramParser())->parse("stateDiagram-v2\n    A --> A : again\n    note right of A: hi\n"), Theme::default());
 
         $note = self::noteFrame($scene->nodes);
-        $loop = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && str_contains($node->data, ' C ')))[0];
+        $loop = self::paths($scene->nodes, Theme::default()->edgeColor)[0];
         $this->assertFalse(self::pathCrosses($loop->data, $note), $loop->data);
         $label = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'again' === $node->text))[0];
         $this->assertLessThan($note[0], $label->x);

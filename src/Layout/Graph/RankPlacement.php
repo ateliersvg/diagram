@@ -24,10 +24,11 @@ final class RankPlacement
      * @param list<list<string>>                $ranks node ids, rank by rank, in order across the flow
      * @param array<string, float>              $sizes size of each node across the flow
      * @param list<array{0: string, 1: string}> $edges [from id, to id]
+     * @param array<string, float>              $trail room a node keeps after it, beyond the gap, for its self-loops
      *
      * @return array<string, float> centre of each node across the flow; the nearest edge of any node is at 0
      */
-    public static function centres(array $ranks, array $sizes, array $edges, float $gap): array
+    public static function centres(array $ranks, array $sizes, array $edges, float $gap, array $trail = []): array
     {
         $rankOf = [];
         foreach ($ranks as $rank => $ids) {
@@ -47,7 +48,7 @@ final class RankPlacement
 
         $centre = [];
         foreach ($ranks as $ids) {
-            $centre = array_replace($centre, self::packed($ids, array_fill_keys($ids, 0.0), $sizes, $gap));
+            $centre = array_replace($centre, self::packed($ids, array_fill_keys($ids, 0.0), $sizes, $gap, $trail));
         }
 
         foreach (self::SWEEPS as $step) {
@@ -62,7 +63,7 @@ final class RankPlacement
                     }
                     $desired[$id] = [] === $around ? $centre[$id] : self::median($around);
                 }
-                $centre = array_replace($centre, self::packed($ids, $desired, $sizes, $gap));
+                $centre = array_replace($centre, self::packed($ids, $desired, $sizes, $gap, $trail));
             }
         }
 
@@ -82,17 +83,18 @@ final class RankPlacement
      * @param list<string>         $ids
      * @param array<string, float> $desired
      * @param array<string, float> $sizes
+     * @param array<string, float> $trail
      *
      * @return array<string, float>
      */
-    private static function packed(array $ids, array $desired, array $sizes, float $gap): array
+    private static function packed(array $ids, array $desired, array $sizes, float $gap, array $trail): array
     {
         $offsets = [];
         $offset = 0.0;
         $previous = null;
         foreach ($ids as $id) {
             if (null !== $previous) {
-                $offset += ($sizes[$previous] + $sizes[$id]) / 2.0 + $gap;
+                $offset += ($sizes[$previous] + $sizes[$id]) / 2.0 + $gap + ($trail[$previous] ?? 0.0);
             }
             $offsets[$id] = $offset;
             $previous = $id;

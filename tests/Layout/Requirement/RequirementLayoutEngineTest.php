@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Tests\Layout\Requirement;
 
 use Atelier\Diagram\Layout\Requirement\RequirementLayoutEngine;
+use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
 use Atelier\Diagram\Requirement\RequirementDiagram;
 use Atelier\Diagram\Requirement\RequirementDiagramBuilder;
@@ -12,9 +13,13 @@ use Atelier\Diagram\Requirement\RequirementNode;
 use Atelier\Diagram\Requirement\RequirementNodeKind;
 use Atelier\Diagram\Requirement\RequirementRelationship;
 use Atelier\Diagram\Requirement\RequirementRelationshipKind;
+use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\LineNode;
+use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\Tests\Layout\Support\SceneGeometry;
 use Atelier\Diagram\Theme\Theme;
+use Atelier\Layout\Geometry\Rect;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -27,6 +32,55 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(RequirementRelationshipKind::class)]
 final class RequirementLayoutEngineTest extends TestCase
 {
+    use SceneGeometry;
+
+    public function testRelationshipsAreDirectedApartAndClearOfTheBoxesAsMermaidDrawsThem(): void
+    {
+        // The review's req1: no arrowheads, verifies and satisfies on one
+        // trunk, contains through test_req2 with its label on the fields.
+        $diagram = (new RequirementDiagramBuilder())
+            ->requirement('test_req', ['id' => '1', 'text' => 'the test text.', 'risk' => 'high'])
+            ->requirement('test_req2', ['id' => '1.1', 'text' => 'the second test text that is considerably longer than the first one and must wrap.'])
+            ->requirement('test_req3', ['id' => '1.2', 'text' => 'the third test text.'])
+            ->element('test_entity', ['type' => 'simulation'])
+            ->element('test_entity2', ['type' => 'word doc'])
+            ->relationship('test_entity', 'satisfies', 'test_req2')
+            ->relationship('test_req', 'traces', 'test_req2')
+            ->relationship('test_req', 'contains', 'test_req3')
+            ->relationship('test_req2', 'derives', 'test_req3')
+            ->relationship('test_entity2', 'verifies', 'test_req')
+            ->build();
+        $theme = Theme::default();
+        $scene = (new RequirementLayoutEngine())->layout($diagram, $theme);
+
+        $boxes = array_map(static fn (string $id): Rect => self::boxOf($scene, $id), ['test_req', 'test_req2', 'test_req3', 'test_entity', 'test_entity2']);
+        // An open arrowhead is a short stroked path of three points.
+        $short = static function (PathNode $path) use ($theme): bool {
+            $points = self::pathPoints($path);
+
+            return 3 === \count($points) && hypot($points[1][0] - $points[0][0], $points[1][1] - $points[0][1]) < 2.0 * $theme->spacingUnit;
+        };
+        $edges = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => !$short($path)));
+        $heads = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), $short));
+        $this->assertCount(5, $edges);
+        self::assertPathsClearOf($edges, $boxes);
+        self::assertNoSharedStretch($edges);
+        foreach (['satisfies', 'traces', 'contains', 'derives', 'verifies'] as $kind) {
+            self::assertClearOf(self::boxOf($scene, '«'.$kind.'»'), $boxes);
+        }
+
+        // Every kind but contains is dashed and ends in an open arrowhead on its target.
+        $dashed = array_filter($edges, static fn (PathNode $edge): bool => LineStyle::Dashed === $edge->style->lineStyle);
+        $this->assertCount(4, $dashed);
+        $this->assertCount(4, $heads);
+
+        // A containment starts from a circled cross on the container.
+        $circles = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof CircleNode));
+        $this->assertCount(1, $circles);
+        $container = $boxes[0];
+        $this->assertEqualsWithDelta($container->y + $container->height + $circles[0]->r, $circles[0]->cy, 0.01);
+    }
+
     public function testHeaderTextOnAccentBandFollowsTheme(): void
     {
         $theme = Theme::dark();
@@ -62,7 +116,7 @@ final class RequirementLayoutEngineTest extends TestCase
         $this->assertStringContainsString('satisfies', $svg);
     }
 
-    public function testRequirementOnlyDiagramHandlesEmptyElementGroupAndStackedNodes(): void
+    public function testRequirementOnlyDiagramDrawsEveryNodeWithoutGroupLabels(): void
     {
         $diagram = (new RequirementDiagramBuilder())
             ->requirement('login', ['id' => 'REQ-1'])
@@ -73,7 +127,8 @@ final class RequirementLayoutEngineTest extends TestCase
 
         $this->assertNotEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'login' === $node->text));
         $this->assertNotEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'logout' === $node->text));
-        $this->assertNotEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'requirements' === $node->text));
+        // Mermaid lays requirements and elements out as one graph, unlabelled.
+        $this->assertEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'requirements' === $node->text));
     }
 
     public function testAlignedSingleNodesProduceStraightRelationshipLine(): void

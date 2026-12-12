@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Layout\C4;
 
+use Atelier\Diagram\C4\C4Boundary;
 use Atelier\Diagram\C4\C4Diagram;
 use Atelier\Diagram\C4\C4Element;
 use Atelier\Diagram\C4\C4ElementKind;
 use Atelier\Diagram\C4\C4Relationship;
+use Atelier\Diagram\Layout\Graph\Graph;
+use Atelier\Diagram\Layout\Graph\GraphClusters;
+use Atelier\Diagram\Layout\Graph\GraphLayout;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
+use Atelier\Diagram\Layout\Support\LabelSpace;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
@@ -20,19 +25,20 @@ use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\Style\ShapeStyle;
+use Atelier\Diagram\Scene\Style\StrokeLineJoin;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
-use Atelier\Layout\Connection\OrthogonalConnector;
+use Atelier\Layout\Connection\OrthogonalConnection;
 use Atelier\Layout\Geometry\Rect;
-use Atelier\Layout\Geometry\RectIndex;
+use Atelier\Layout\Geometry\Size;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
 final class C4LayoutEngine
 {
-    private readonly OrthogonalConnector $connector;
+    private readonly GraphLayout $graphs;
 
     private readonly ArrowHeadFactory $arrowHeads;
 
@@ -43,7 +49,7 @@ final class C4LayoutEngine
     public function __construct(
         private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
-        $this->connector = new OrthogonalConnector();
+        $this->graphs = new GraphLayout();
         $this->arrowHeads = new ArrowHeadFactory();
         $this->titleArtist = new TitleArtist($this->measurer);
         $this->connectionLabels = new ConnectionLabelArtist($this->measurer);
@@ -54,15 +60,8 @@ final class C4LayoutEngine
         $su = $theme->spacingUnit;
         $margin = 4.0 * $su;
         $hasRelationshipLabels = [] !== array_filter($diagram->relationships, static fn (C4Relationship $relationship): bool => '' !== $relationship->label->text);
-        $boundaryGap = ($hasRelationshipLabels ? 24.0 : 4.0) * $su;
-        $nodeGap = ($hasRelationshipLabels ? 20.0 : 2.0) * $su;
-        $boundaryPadding = ($hasRelationshipLabels ? 3.0 : 2.0) * $su;
-        $boundaryHeaderHeight = 3.5 * $su;
         $nodeHeight = ($hasRelationshipLabels ? 8.5 : 8.0) * $su;
         $titleBlockHeight = $this->titleArtist->blockHeight($diagram->title, $theme);
-
-        $elementsByBoundary = $this->elementsByBoundary($diagram);
-        $boundaryIds = $this->layoutBoundaryIds($diagram, $elementsByBoundary);
 
         $nodeWidths = [];
         foreach ($diagram->elements as $element) {
@@ -79,71 +78,46 @@ final class C4LayoutEngine
             );
         }
 
-        /** @var array<string, array{width: float, height: float, cols: int, elements: list<C4Element>, label: string}> $boundaryPlans */
-        $boundaryPlans = [];
-        $contentWidth = 0.0;
-        $contentHeight = 0.0;
-        foreach ($boundaryIds as $boundaryId) {
-            $elements = $elementsByBoundary[$boundaryId] ?? [];
-            // External actors and systems form a single lane. Splitting them
-            // into two columns made long relationships from a boundary cross
-            // unrelated external elements on their way to the far column.
-            $cols = '' === $boundaryId ? 1 : (\count($elements) > 2 ? 2 : 1);
-            $rows = (int) max(1, ceil(\count($elements) / $cols));
-            $maxNodeWidth = 19.0 * $su;
-            foreach ($elements as $element) {
-                $maxNodeWidth = max($maxNodeWidth, $nodeWidths[$element->id]);
+        // Ranked along the relationships like a graph, persons first so
+        // that they head the drawing as in Mermaid; boundaries frame their
+        // elements and keep them together.
+        $sizes = [];
+        foreach ([true, false] as $persons) {
+            foreach ($diagram->elements as $element) {
+                if ($persons === \in_array($element->kind, [C4ElementKind::Person, C4ElementKind::PersonExternal], true)) {
+                    $sizes[$element->id] = new Size($nodeWidths[$element->id], $nodeHeight);
+                }
             }
-
-            $boundaryLabel = $this->boundaryLabel($diagram, $boundaryId);
-            $boundaryLabelWidth = $this->measurer->measureLine($boundaryLabel, $theme->fontSize, FontWeight::Bold)->width;
-            $width = max(
-                $boundaryLabelWidth + 2.0 * $boundaryPadding,
-                2.0 * $boundaryPadding + $cols * $maxNodeWidth + max(0, $cols - 1) * $nodeGap,
-            );
-            $height = $boundaryHeaderHeight + 2.0 * $boundaryPadding + $rows * $nodeHeight + max(0, $rows - 1) * $nodeGap;
-            $boundaryPlans[$boundaryId] = [
-                'width' => $width,
-                'height' => $height,
-                'cols' => $cols,
-                'elements' => $elements,
-                'label' => $boundaryLabel,
-            ];
-            $contentWidth += $width;
-            $contentHeight = max($contentHeight, $height);
         }
-
-        $contentWidth += max(0, \count($boundaryIds) - 1) * $boundaryGap;
-        $width = max(560.0, $contentWidth + 2.0 * $margin);
-        $height = max(340.0, $contentHeight + 2.0 * $margin + $titleBlockHeight);
-
-        /** @var array<string, Rect> $boundaryFrames */
-        $boundaryFrames = [];
-        /** @var array<string, Rect> $elementFrames */
-        $elementFrames = [];
-        $left = ($width - $contentWidth) / 2.0;
-        $boundaryTop = $margin + $titleBlockHeight;
-        foreach ($boundaryIds as $boundaryId) {
-            $plan = $boundaryPlans[$boundaryId];
-            $frame = new Rect($left, $boundaryTop + ($contentHeight - $plan['height']) / 2.0, $plan['width'], $plan['height']);
-            $boundaryFrames[$boundaryId] = $frame;
-
-            $nodeStartX = $frame->x + $boundaryPadding;
-            $nodeStartY = $frame->y + $boundaryHeaderHeight + $boundaryPadding;
-            $nodeWidth = ($frame->width - 2.0 * $boundaryPadding - max(0, $plan['cols'] - 1) * $nodeGap) / $plan['cols'];
-            foreach ($plan['elements'] as $index => $element) {
-                $col = $index % $plan['cols'];
-                $row = intdiv($index, $plan['cols']);
-                $elementFrames[$element->id] = new Rect(
-                    $nodeStartX + $col * ($nodeWidth + $nodeGap),
-                    $nodeStartY + $row * ($nodeHeight + $nodeGap),
-                    $nodeWidth,
-                    $nodeHeight,
-                );
+        $edges = [];
+        $labelRoom = [];
+        $labelStyle = new TextStyle($theme->fontFamily, 0.8 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
+        foreach ($diagram->relationships as $position => $relationship) {
+            $edges[] = [$relationship->from, $relationship->to];
+            if ('' !== self::label($relationship)) {
+                $labelRoom[$position] = $this->connectionLabels->room(self::label($relationship), $theme, $labelStyle);
             }
-
-            $left += $plan['width'] + $boundaryGap;
         }
+        $boundaryStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->textColor);
+        $clusters = [];
+        $titles = [];
+        foreach ($diagram->boundaries as $boundary) {
+            $members = array_values(array_map(static fn (C4Element $element): string => $element->id, array_filter($diagram->elements, static fn (C4Element $element): bool => $element->boundaryId === $boundary->id)));
+            $clusters[] = ['id' => $boundary->id, 'label' => $boundary->label->text, 'parent' => null, 'nodes' => $members];
+            $metrics = $this->measurer->measureLine(self::boundaryLabel($boundary), $theme->fontSize, FontWeight::Bold);
+            $titles[$boundary->id] = new Size($metrics->width, $metrics->height);
+        }
+        $placed = $this->graphs->arrange(
+            new Graph($sizes, $edges, labels: $labelRoom, clusters: GraphClusters::of(array_keys($sizes), $clusters), titles: $titles, nodeGap: 6.0 * $su, rankGap: 8.0 * $su),
+            $su,
+            $margin,
+            $margin + $titleBlockHeight,
+            560.0,
+            340.0,
+        );
+        $elementFrames = $placed->frames;
+        $width = $placed->width;
+        $height = $placed->height;
 
         /** @var list<NodeInterface> $nodes */
         $nodes = [];
@@ -151,23 +125,28 @@ final class C4LayoutEngine
             $nodes[] = $this->titleArtist->node($diagram->title, $theme, $width / 2.0, $margin);
         }
 
-        $labelAvoidRects = $elementFrames;
-        foreach ($boundaryIds as $boundaryId) {
-            if ('' !== $boundaryId) {
-                $nodes = [...$nodes, ...$this->boundaryNodes($boundaryFrames[$boundaryId], $boundaryPlans[$boundaryId]['label'], $theme)];
-                $labelAvoidRects['boundary.'.$boundaryId.'.header'] = new Rect($boundaryFrames[$boundaryId]->x, $boundaryFrames[$boundaryId]->y, $boundaryFrames[$boundaryId]->width, $boundaryHeaderHeight);
+        // Labels keep off the elements, the boundary titles and the other relationships.
+        $space = LabelSpace::of($elementFrames, 8.0 * $su)->within(new Rect(0.0, 0.0, $width, $height));
+        foreach ($diagram->boundaries as $boundary) {
+            if (isset($placed->clusters[$boundary->id])) {
+                $nodes = [...$nodes, ...$this->boundaryNodes($placed->clusters[$boundary->id], $placed->clusterTitles[$boundary->id], self::boundaryLabel($boundary), $theme, $boundaryStyle)];
+                $space->add($placed->clusterTitles[$boundary->id]);
             }
         }
+        foreach ($placed->connections as $position => $connection) {
+            $space->addPath($connection->points, $position);
+        }
 
-        $labelAvoidIndex = RectIndex::from($labelAvoidRects);
         /** @var list<NodeInterface> $relationshipLabelNodes */
         $relationshipLabelNodes = [];
-        foreach ($diagram->relationships as $relationship) {
-            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $elementFrames, $labelAvoidIndex, $theme, false)];
-            $relationshipLabelNodes = [
-                ...$relationshipLabelNodes,
-                ...$this->relationshipNodes($relationship, $elementFrames, $labelAvoidIndex, $theme, true),
-            ];
+        foreach ($diagram->relationships as $position => $relationship) {
+            $connection = $placed->connections[$position];
+            $nodes = [...$nodes, ...$this->relationshipNodes($connection, $theme)];
+            if (isset($labelRoom[$position])) {
+                $label = $this->connectionLabels->place(self::label($relationship), $connection, $space, $theme, $labelStyle, owner: $position);
+                $space->add($label['frame']);
+                $relationshipLabelNodes = [...$relationshipLabelNodes, ...$label['nodes']];
+            }
         }
 
         foreach ($diagram->elements as $element) {
@@ -177,73 +156,42 @@ final class C4LayoutEngine
         return new Scene($width, $height, $theme->backgroundColor, [...$nodes, ...$relationshipLabelNodes], title: $diagram->title?->text);
     }
 
-    /**
-     * @return array<string, list<C4Element>>
-     */
-    private function elementsByBoundary(C4Diagram $diagram): array
+    private static function boundaryLabel(C4Boundary $boundary): string
     {
-        $elementsByBoundary = [];
-        foreach ($diagram->elements as $element) {
-            $elementsByBoundary[$element->boundaryId ?? ''][] = $element;
-        }
-
-        return $elementsByBoundary;
+        return 'System Boundary: '.$boundary->label->text;
     }
 
     /**
-     * @param array<string, list<C4Element>> $elementsByBoundary
+     * Description, then technology, as Mermaid writes them.
+     */
+    private static function label(C4Relationship $relationship): string
+    {
+        $label = $relationship->label->text;
+        if (null !== $relationship->technology) {
+            $label .= ' / '.$relationship->technology->text;
+        }
+
+        return $label;
+    }
+
+    /**
+     * A dashed frame with its title on a band across the top.
      *
-     * @return list<string>
-     */
-    private function layoutBoundaryIds(C4Diagram $diagram, array $elementsByBoundary): array
-    {
-        $boundaryIds = [];
-        foreach ($diagram->boundaries as $boundary) {
-            if (isset($elementsByBoundary[$boundary->id]) && [] !== $elementsByBoundary[$boundary->id]) {
-                $boundaryIds[] = $boundary->id;
-            }
-        }
-        if (isset($elementsByBoundary['']) && [] !== $elementsByBoundary['']) {
-            $boundaryIds[] = '';
-        }
-
-        return $boundaryIds;
-    }
-
-    /**
-     * The layout only schedules ids of $diagram->boundaries, plus '' for the
-     * elements outside any boundary; a boundary id is never empty, so '' is
-     * the only id the loop does not find.
-     */
-    private function boundaryLabel(C4Diagram $diagram, string $boundaryId): string
-    {
-        foreach ($diagram->boundaries as $boundary) {
-            if ($boundary->id === $boundaryId) {
-                return $boundary->label->text;
-            }
-        }
-
-        return 'External';
-    }
-
-    /**
      * @return list<NodeInterface>
      */
-    private function boundaryNodes(Rect $frame, string $label, Theme $theme): array
+    private function boundaryNodes(Rect $frame, Rect $title, string $label, Theme $theme, TextStyle $textStyle): array
     {
-        $displayLabel = 'System Boundary: '.$label;
         $style = new ShapeStyle($theme->nodeFillColor, $this->c4Blue($theme), 1.15 * $theme->strokeWidth, LineStyle::Dashed, opacity: 0.92);
         $headerStyle = new ShapeStyle($this->c4Blue($theme), null, 0.0, opacity: 0.16);
         $separatorStyle = ShapeStyle::stroked($theme->nodeStrokeColor, 0.75 * $theme->strokeWidth);
-        $textStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->textColor);
-        $metrics = $this->measurer->measureLine($displayLabel, $theme->fontSize, FontWeight::Bold);
-        $headerHeight = 3.5 * $theme->spacingUnit;
+        $metrics = $this->measurer->measureLine($label, $theme->fontSize, FontWeight::Bold);
+        $headerHeight = $title->bottom() - $frame->y + 0.25 * $theme->spacingUnit;
 
         return [
             new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $style, 2.0),
             new RectNode($frame->x, $frame->y, $frame->width, $headerHeight, $headerStyle, 2.0),
             new LineNode($frame->x, $frame->y + $headerHeight, $frame->right(), $frame->y + $headerHeight, $separatorStyle),
-            new TextNode($frame->x + 1.5 * $theme->spacingUnit, $frame->y + ($headerHeight - $metrics->height) / 2.0 + $metrics->ascent, $displayLabel, $textStyle),
+            new TextNode($title->x, $title->y + $metrics->ascent, $label, $textStyle),
         ];
     }
 
@@ -289,37 +237,17 @@ final class C4LayoutEngine
     }
 
     /**
-     * @param array<string, Rect> $frames
-     *
      * @return list<NodeInterface>
      */
-    private function relationshipNodes(C4Relationship $relationship, array $frames, RectIndex $labelAvoidIndex, Theme $theme, bool $labelsOnly): array
+    private function relationshipNodes(OrthogonalConnection $connection, Theme $theme): array
     {
-        $connection = $this->connector->connect($frames[$relationship->from], $frames[$relationship->to]);
-        $start = $connection->startPoint();
         $end = $connection->endPoint();
-        $style = ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth);
+        $style = new ShapeStyle(stroke: $theme->edgeColor, strokeWidth: $theme->strokeWidth, strokeLineJoin: StrokeLineJoin::Round);
 
-        if ($labelsOnly) {
-            $label = $relationship->label->text;
-            if (null !== $relationship->technology) {
-                $label .= ' / '.$relationship->technology->text;
-            }
-
-            $labelStyle = new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
-
-            return $this->connectionLabels->nodes($label, $connection, $labelAvoidIndex, $theme, $labelStyle);
-        }
-
-        $nodes = [];
-        if ($connection->isStraight()) {
-            $nodes[] = new LineNode($start->x, $start->y, $end->x, $end->y, $style);
-        } else {
-            $nodes[] = new PathNode(PathData::connection($connection), $style);
-        }
-        $nodes[] = $this->arrowHeads->arrow($end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, 1.15 * $theme->spacingUnit, 0.45 * $theme->spacingUnit, $theme->edgeColor);
-
-        return $nodes;
+        return [
+            new PathNode(PathData::connection($connection), $style),
+            $this->arrowHeads->arrow($end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, 1.15 * $theme->spacingUnit, 0.45 * $theme->spacingUnit, $theme->edgeColor),
+        ];
     }
 
     /**

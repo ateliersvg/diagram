@@ -12,9 +12,12 @@ use Atelier\Diagram\Er\ErEntity;
 use Atelier\Diagram\Er\ErRelationship;
 use Atelier\Diagram\Layout\Er\ErLayoutEngine;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
+use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\Tests\Layout\Support\SceneGeometry;
 use Atelier\Diagram\Theme\Theme;
+use Atelier\Layout\Geometry\Rect;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -27,6 +30,38 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(ErCardinality::class)]
 final class ErLayoutEngineTest extends TestCase
 {
+    use SceneGeometry;
+
+    public function testRelationshipsGoAroundEntitiesAndASelfRelationshipLoopsClearOfTheName(): void
+    {
+        // The review's er3: EMPLOYEE's name was hidden by its own
+        // relationship, and edges ran through DEPARTMENT and DELIVERABLE.
+        $diagram = (new ErDiagramBuilder())
+            ->relationship('EMPLOYEE', '||', 'EMPLOYEE', 'o{', 'manages')
+            ->relationship('EMPLOYEE', '}o', 'DEPARTMENT', '||', 'works in')
+            ->relationship('DEPARTMENT', '||', 'PROJECT', '|{', 'runs')
+            ->relationship('PROJECT', '}o', 'EMPLOYEE', 'o{', 'staffs')
+            ->relationship('PROJECT', '||', 'MILESTONE', 'o{', 'has')
+            ->relationship('MILESTONE', '||', 'DELIVERABLE', 'o{', 'produces')
+            ->relationship('CONTRACT', '}|', 'PROJECT', '||', 'funds')
+            ->build();
+        $theme = Theme::default();
+        $scene = (new ErLayoutEngine())->layout($diagram, $theme);
+
+        $boxes = array_map(static fn (string $entity): Rect => self::boxOf($scene, $entity), ['EMPLOYEE', 'DEPARTMENT', 'PROJECT', 'MILESTONE', 'DELIVERABLE', 'CONTRACT']);
+        $edges = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && $theme->edgeColor === $node->style->stroke && null === $node->style->fill));
+        $this->assertCount(7, $edges);
+        self::assertPathsClearOf($edges, $boxes);
+        self::assertNoSharedStretch($edges);
+        foreach (['manages', 'works in', 'runs', 'staffs', 'has', 'produces', 'funds'] as $label) {
+            self::assertClearOf(self::boxOf($scene, $label), $boxes);
+        }
+        // The loop leaves and enters EMPLOYEE's far side.
+        $loop = self::pathPoints($edges[0]);
+        $this->assertEqualsWithDelta($boxes[0]->x + $boxes[0]->width, $loop[0][0], 0.01);
+        $this->assertEqualsWithDelta($boxes[0]->x + $boxes[0]->width, $loop[3][0], 0.01);
+    }
+
     public function testEntityTitleTextOnAccentHeaderFollowsTheme(): void
     {
         $theme = Theme::dark();

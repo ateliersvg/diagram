@@ -115,16 +115,16 @@ Diagram::of($diagram)->saveSvg('requirements.svg');
 |---|---|---|
 | `Theme::spacingUnit` | per preset | node padding, row height, inter-node gaps, and a field-value cap of `20 * spacingUnit` |
 
-This type has no direction or title knob: the two-column grouping is fixed.
+This type has no direction or title knob: relationships run top to bottom, from source to target.
 
 - **Field-value width**: field values wrap to a measured cap (`20 * Theme::spacingUnit`), so long text stacks into extra rows rather than widening a box.
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Requirement\RequirementLayoutEngine` groups requirement nodes and element nodes into two labelled vertical stacks, sizes each box to its title, kind band, and key/value rows, then routes relationships orthogonally between boxes with the relationship kind as a label over a halo.
+`Layout\Requirement\RequirementLayoutEngine` sizes each box to its title, kind band, and key/value rows, then ranks and routes them as a graph (`Layout\Graph\GraphLayout`), each relationship from its source down to its target, around the boxes, with the kind as a `«label»` over a halo. As in Mermaid, `contains` is a solid line from a circled cross on the container, and every other kind a dashed line ending in an open arrowhead.
 
 ## Themes
 
-Requirement diagrams use `accentColors` for the header band of each box: requirement boxes take `accentColors[4]`, element boxes take `accentColors[2]` (wrapped modulo the palette size), so a palette of at least five colors keeps the two kinds visually distinct. The title and kind text on that band are in `inkOn()` of it. Box bodies use `nodeFillColor` and `nodeStrokeColor` with `strokeWidth`, relationships `edgeColor`, field text uses `textColor`, and the group labels use `mutedTextColor`.
+Requirement diagrams use `accentColors` for the header band of each box: requirement boxes take `accentColors[4]`, element boxes take `accentColors[2]` (wrapped modulo the palette size), so a palette of at least five colors keeps the two kinds visually distinct. The title and kind text on that band are in `inkOn()` of it. Box bodies use `nodeFillColor` and `nodeStrokeColor` with `strokeWidth`, relationships `edgeColor`, and field text uses `textColor`.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`); with `mono()` the two kinds differ in gray only. See [Theming](../theming.md).
 
