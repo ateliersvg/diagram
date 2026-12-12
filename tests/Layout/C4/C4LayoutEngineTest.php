@@ -321,6 +321,20 @@ final class C4LayoutEngineTest extends TestCase
         }
     }
 
+    public function testTwoArrowsCloseTogetherCrossTheHeaderThroughOneGap(): void
+    {
+        $theme = Theme::default();
+        $diagram = (new C4DiagramParser())->parse("C4Context\n  Person(a, \"Alice\", \"First person\")\n  Person(b, \"Bob\", \"Second person\")\n  Person(c, \"Carol\", \"Third\")\n  System_Boundary(sys, \"Our system with a long boundary name\") {\n    System(s1, \"Front\", \"Front door\")\n    System(s2, \"Back\", \"Back office\")\n  }\n  Rel(a, s1, \"Uses daily\")\n  Rel(b, s1, \"Uses weekly\")\n  Rel(c, s2, \"Administers\")\n  Rel(a, s2, \"Reports to\")\n");
+        $scene = (new C4LayoutEngine())->layout($diagram, $theme);
+
+        $band = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && null === $node->style->stroke && 0.16 === $node->style->opacity));
+        // Two gaps, each for a pair of arrows: three pieces, none a sliver.
+        $this->assertCount(3, $band);
+        foreach ($band as $piece) {
+            $this->assertGreaterThanOrEqual(1.5 * $theme->spacingUnit, $piece->width);
+        }
+    }
+
     /**
      * The header band stops beside an arrow that crosses it, and the title
      * keeps clear of the arrow.

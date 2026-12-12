@@ -227,7 +227,8 @@ final class C4LayoutEngine
 
     /**
      * Where relationships cross a boundary's header band, from left to
-     * right, with room on each side.
+     * right, with room on each side; gaps closer than a sliver of band
+     * merge.
      *
      * @param array<int, OrthogonalConnection> $connections
      *
@@ -245,8 +246,24 @@ final class C4LayoutEngine
             }
         }
         sort($gaps);
+        // Gaps that nearly meet make one: no sliver of band between them.
+        $merged = [];
+        $open = null;
+        foreach ($gaps as [$low, $high]) {
+            if (null !== $open && $low - $open[1] < 1.5 * $su) {
+                $open = [$open[0], max($open[1], $high)];
+                continue;
+            }
+            if (null !== $open) {
+                $merged[] = $open;
+            }
+            $open = [$low, $high];
+        }
+        if (null !== $open) {
+            $merged[] = $open;
+        }
 
-        return $gaps;
+        return $merged;
     }
 
     /**
