@@ -28,6 +28,7 @@ final class RequirementDiagramParser implements MermaidDiagramParserInterface
     private const string FIELD = 'requirement.field';
     private const string NODE = 'requirement.node';
     private const string RELATIONSHIP = 'requirement.relationship';
+    private const string REVERSED_RELATIONSHIP = 'requirement.reversed_relationship';
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): RequirementDiagram
     {
@@ -69,8 +70,12 @@ final class RequirementDiagramParser implements MermaidDiagramParserInterface
             }
 
             if (null !== $match = $matcher->matchRule(self::rule(self::FIELD, '/^([A-Za-z][A-Za-z0-9_]*)\s*:\s*(.+)$/'))) {
-                // A value is a bare word or sentence, or a quoted string.
-                $value = 1 === preg_match('/^"([^"]*)"$/', $match->get(2), $quoted) ? $quoted[1] : $match->get(2);
+                // A value is a bare word or sentence, or a quoted string,
+                // which Mermaid reads up to the next double quote.
+                $value = $match->get(2);
+                if (str_starts_with($value, '"')) {
+                    $value = 1 === preg_match('/^"([^"]*)"$/', $value, $quoted) ? $quoted[1] : throw ParseErrors::syntax($line, 'Mermaid ends a quoted value at its next double quote, with no escape: leave a value that holds quotes unquoted, as in text: say "hi"');
+                }
                 $builder->field($currentNode->id, $match->get(1), ParserValues::nonEmptyLabel($line, $value, 'Requirement field'));
 
                 return;
@@ -88,6 +93,13 @@ final class RequirementDiagramParser implements MermaidDiagramParserInterface
 
         if (null !== $match = $matcher->matchRule(self::rule(self::RELATIONSHIP, '/^('.$id.')\s+-\s+('.RequirementRelationshipKind::pattern().')\s+->\s+('.$id.')$/'))) {
             $builder->relationship($match->get(1), RequirementRelationshipKind::fromToken($match->get(2)), $match->get(3));
+
+            return;
+        }
+
+        // Written the other way round, as Mermaid allows: `b <- satisfies - a`.
+        if (null !== $match = $matcher->matchRule(self::rule(self::REVERSED_RELATIONSHIP, '/^('.$id.')\s+<-\s+('.RequirementRelationshipKind::pattern().')\s+-\s+('.$id.')$/'))) {
+            $builder->relationship($match->get(3), RequirementRelationshipKind::fromToken($match->get(2)), $match->get(1));
 
             return;
         }

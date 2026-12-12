@@ -74,6 +74,18 @@ final class RequirementDiagramBuilder
         if ('' === trim($value)) {
             throw new InvalidArgumentException(\sprintf('Requirement diagram field "%s" must be non-empty.', $name));
         }
+        // Mermaid reads only its own fields, and a risk or a verify method
+        // only among its values.
+        $kind = $this->nodes[$nodeId]['kind'];
+        $fields = $kind->fields();
+        $known = array_change_key_case($fields);
+        if (!\array_key_exists(strtolower($name), $known)) {
+            throw new InvalidArgumentException(\sprintf('Mermaid reads no field "%s" in a requirement diagram node of kind %s, only %s.', $name, $kind->value, self::either(array_keys($fields))));
+        }
+        $values = $known[strtolower($name)];
+        if (null !== $values && !\in_array(strtolower(trim($value)), $values, true)) {
+            throw new InvalidArgumentException(\sprintf('Mermaid reads no %s "%s" in a requirement diagram, only %s.', $name, trim($value), self::either($values)));
+        }
 
         $this->nodes[$nodeId]['fields'][$name] = trim($value);
 
@@ -112,6 +124,16 @@ final class RequirementDiagramBuilder
         if (1 !== preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $id)) {
             throw new InvalidArgumentException(\sprintf('%s "%s" must be a Mermaid-style identifier.', $what, $id));
         }
+    }
+
+    /**
+     * @param list<string> $words
+     */
+    private static function either(array $words): string
+    {
+        $last = array_pop($words);
+
+        return [] === $words ? (string) $last : implode(', ', $words).' or '.$last;
     }
 
     private function assertFieldName(string $name): void
