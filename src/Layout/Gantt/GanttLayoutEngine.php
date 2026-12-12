@@ -49,7 +49,10 @@ final class GanttLayoutEngine
      * when the tick labels need it, up to the maximum.
      */
     private const float PLOT_UNITS = 64.0;
-    private const float MAX_PLOT_UNITS = 140.0;
+    private const float MAX_PLOT_UNITS = 96.0;
+
+    /** The plot widens only when thinning would leave fewer labels than this. */
+    private const int FEWEST_LABELS = 5;
 
     /** Least gap between two tick labels, in theme spacing units. */
     private const float TICK_GAP_UNITS = 2.0;
@@ -206,71 +209,170 @@ final class GanttLayoutEngine
     }
 
     /**
-     * The ticks with their text, the metrics of those that carry a label,
-     * and the width of the plot.
+     * The ticks with the text of those that carry a label, the metrics of
+     * those labels, and the width of the plot.
      *
-     * Without an axisFormat, ticks within a day write the time, and the
-     * date at midnight. A tick that would repeat the text of the one before
-     * it keeps its grid line only. The plot widens, up to a limit, until
-     * neighbouring labels clear each other; past it, only every k-th one is
-     * written.
+     * Every k-th tick is labelled, k the smallest that keeps neighbouring
+     * labels apart. Without an axisFormat, the labels say no more and no
+     * less than their spacing needs: a day or more apart, the date, on
+     * midnights when the ticks fall there; closer, the time, with the date
+     * on the first label of each day; under a minute apart, the seconds
+     * too. With one, a tick that would repeat the text of the label before
+     * it keeps its grid line only. The plot widens, up to a limit, only
+     * when fewer than five labels would be left.
      *
      * @return array{list<array{int, string}>, array<int, TextMetrics>, float}
      */
     private function axis(GanttChart $chart, int $first, int $span, float $fontSize, float $su): array
     {
         $times = GanttTicks::between($first, $first + $span, $chart->tickInterval);
-        $date = new GanttAxisFormat();
-        $clock = new GanttAxisFormat('%H:%M');
-        $withinADay = [] !== array_filter($times, static fn (int $time): bool => 0 !== $time % self::DAY);
-
-        $ticks = [];
-        /** @var array<int, TextMetrics> $candidates */
-        $candidates = [];
-        $previous = null;
-        foreach ($times as $index => $time) {
-            $format = $chart->axisFormat ?? ($withinADay && 0 !== $time % self::DAY ? $clock : $date);
-            $text = $format->format($time);
-            $ticks[] = [$time, $text];
-            if ($text !== $previous) {
-                $candidates[$index] = $this->textMeasurer->measureLine($text, $fontSize);
-            }
-            $previous = $text;
-        }
-
-        // Two labels clear each other when their centres are half of both widths and a gap apart.
-        $clearance = static fn (int $one, int $other): float => ($candidates[$one]->width + $candidates[$other]->width) / 2.0 + self::TICK_GAP_UNITS * $su;
-        $indexes = array_keys($candidates);
-        $needed = self::PLOT_UNITS * $su;
-        foreach (array_slice($indexes, 1, preserve_keys: true) as $position => $index) {
-            $before = $indexes[$position - 1];
-            $needed = max($needed, $clearance($before, $index) * $span / max(1, $times[$index] - $times[$before]));
-        }
-        $plotWidth = min($needed, self::MAX_PLOT_UNITS * $su);
-
-        $every = 1;
-        $clear = static function (int $every) use ($indexes, $times, $span, $plotWidth, $clearance): bool {
-            for ($position = $every; $position < \count($indexes); $position += $every) {
-                [$before, $index] = [$indexes[$position - $every], $indexes[$position]];
-                if (($times[$index] - $times[$before]) / $span * $plotWidth < $clearance($before, $index)) {
-                    return false;
+        $format = $chart->axisFormat;
+        if (null !== $format) {
+            // The ticks a label may go on: those whose text differs from the tick before.
+            $texts = [];
+            $previous = null;
+            foreach ($times as $index => $time) {
+                $text = $format->format($time);
+                if ($text !== $previous) {
+                    $texts[$index] = $text;
                 }
+                $previous = $text;
+            }
+            $labelled = static fn (int $every): array => self::everyKth($texts, $every);
+        } else {
+            $labelled = fn (int $every): array => $this->defaultLabels($times, $this->dayAligned($times, $every));
+        }
+
+        /** @var array<int, array<int, TextMetrics>> $measured */
+        $measured = [];
+        $metrics = function (int $every) use (&$measured, $labelled, $fontSize): array {
+            if (!isset($measured[$every])) {
+                $measured[$every] = array_map(fn (string $text): TextMetrics => $this->textMeasurer->measureLine($text, $fontSize), $labelled($every));
             }
 
-            return true;
+            return $measured[$every];
         };
-        while (!$clear($every)) {
-            ++$every;
+        // The width the labels of every k-th tick need: neighbours half of both widths and a gap apart.
+        $needed = function (int $every) use ($metrics, $times, $span, $su): float {
+            $needed = 0.0;
+            $before = null;
+            foreach ($metrics($every) as $index => $label) {
+                if (null !== $before) {
+                    $clearance = ($metrics($every)[$before]->width + $label->width) / 2.0 + self::TICK_GAP_UNITS * $su;
+                    $needed = max($needed, $clearance * $span / max(1, $times[$index] - $times[$before]));
+                }
+                $before = $index;
+            }
+
+            return $needed;
+        };
+        // No label is narrower than the narrowest of all ticks', so no fewer than this many ticks fit
+        // between two labels: the search starts there.
+        $narrowest = array_reduce($metrics(1), static fn (?float $narrowest, TextMetrics $label): float => min($narrowest ?? $label->width, $label->width)) ?? 0.0;
+        $thinned = static function (float $width) use ($needed, $times, $narrowest, $su): int {
+            $every = max(1, (int) floor(\count($times) / ($width / ($narrowest + self::TICK_GAP_UNITS * $su) + 1.0)) - 1);
+            while ($every < \count($times) && $needed($every) > $width) {
+                ++$every;
+            }
+
+            return $every;
+        };
+
+        $plotWidth = self::PLOT_UNITS * $su;
+        $every = $thinned($plotWidth);
+        $wanted = min(self::FEWEST_LABELS, \count($metrics(1)));
+        if (\count($metrics($every)) < $wanted) {
+            // Widen, up to the limit, for the sparsest labelling that keeps enough labels.
+            $sparsest = $every;
+            while ($sparsest > 1 && \count($metrics($sparsest)) < $wanted) {
+                --$sparsest;
+            }
+            $plotWidth = min(self::MAX_PLOT_UNITS * $su, $needed($sparsest));
+            $every = $thinned($plotWidth);
         }
+
+        $labels = $labelled($every);
+        $ticks = array_map(static fn (int $index, int $time): array => [$time, $labels[$index] ?? ''], array_keys($times), $times);
+
+        return [$ticks, $metrics($every), $plotWidth];
+    }
+
+    /**
+     * Every k-th entry, from the first.
+     *
+     * @param array<int, string> $texts
+     *
+     * @return array<int, string>
+     */
+    private static function everyKth(array $texts, int $every): array
+    {
+        $kept = [];
+        foreach (array_keys($texts) as $position => $index) {
+            if (0 === $position % $every) {
+                $kept[$index] = $texts[$index];
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * Every k-th tick, k rounded up so the labels fall on the same hours
+     * of every day, or on midnights once they are a day or more apart,
+     * when the ticks divide a day.
+     *
+     * @param list<int> $times
+     *
+     * @return list<int>
+     */
+    private function dayAligned(array $times, int $every): array
+    {
+        $step = \count($times) > 1 ? $times[1] - $times[0] : self::DAY;
+        if ($step > 0 && $step < self::DAY && 0 === self::DAY % $step) {
+            $perDay = intdiv(self::DAY, $step);
+            while (0 !== $perDay % $every && 0 !== $every % $perDay) {
+                ++$every;
+            }
+        }
+
+        return range(0, \count($times) - 1, max(1, $every));
+    }
+
+    /**
+     * The labels of the given ticks, as unambiguous as their spacing needs.
+     *
+     * @param list<int> $times
+     * @param list<int> $indexes
+     *
+     * @return array<int, string>
+     */
+    private function defaultLabels(array $times, array $indexes): array
+    {
+        $spacing = \PHP_INT_MAX;
+        foreach (\array_slice($indexes, 1) as $position => $index) {
+            $spacing = min($spacing, $times[$index] - $times[$indexes[$position]]);
+        }
+        $date = new GanttAxisFormat();
+        $clock = new GanttAxisFormat(match (true) {
+            $spacing < 1_000 => '%H:%M:%S.%L',
+            $spacing < 60_000 => '%H:%M:%S',
+            default => '%H:%M',
+        });
 
         $labels = [];
-        foreach ($indexes as $position => $index) {
-            if (0 === $position % $every) {
-                $labels[$index] = $candidates[$index];
-            }
+        $day = null;
+        foreach ($indexes as $index) {
+            $time = $times[$index];
+            $today = (int) floor($time / self::DAY);
+            $labels[$index] = match (true) {
+                $spacing >= self::DAY, $today * self::DAY === $time => $date->format($time),
+                $today !== $day => $date->format($time).' '.$clock->format($time),
+                default => $clock->format($time),
+            };
+            $day = $today;
         }
 
-        return [$ticks, $labels, $plotWidth];
+        return $labels;
     }
 
     private static function diamond(float $x, float $y, float $radius): string

@@ -129,6 +129,80 @@ final class GanttLayoutEngineTest extends TestCase
         $this->assertSame(['2024-01-01', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00', '2024-01-02'], $labels);
     }
 
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function axesWithoutAFormat(): iterable
+    {
+        yield 'hourly ticks over a week' => ['tickInterval 1hour', '2024-01-01 00:00', '7d'];
+        yield 'six-hour ticks over two months' => ['tickInterval 6hour', '2024-01-01 00:00', '60d'];
+        yield 'hourly ticks over 400 days' => ['tickInterval 1hour', '2024-01-01 00:00', '400d'];
+        yield 'quarter hours over three days' => ['tickInterval 15minute', '2024-01-01 00:00', '3d'];
+        yield 'a morning' => ['', '2024-01-01 09:00', '3h'];
+        yield 'across midnight' => ['', '2024-01-01 14:00', '20h'];
+        yield 'thirty seconds' => ['', '2024-01-01 09:00:00', '30s'];
+    }
+
+    /**
+     * A label names its tick: its date, its time, or both, and a time
+     * alone only after a label of the same day.
+     */
+    #[DataProvider('axesWithoutAFormat')]
+    public function testEveryLabelOfAnAxisWithoutAFormatSaysWhenItsTickIs(string $interval, string $start, string $duration): void
+    {
+        $theme = Theme::default();
+        $seconds = str_contains($start, ':00:00') && 2 === substr_count($start, ':');
+        $source = "gantt\n    dateFormat YYYY-MM-DD HH:mm".($seconds ? ':ss' : '')."\n    {$interval}\n    section S\n    Task :{$start}, {$duration}\n";
+        $scene = $this->scene($source, $theme);
+        [$left, $right, $axisY] = $this->axis($scene);
+        $first = (new \DateTimeImmutable($start.' UTC'))->getTimestamp();
+        $last = (new \DateTimeImmutable($start.' UTC'))->modify('+'.((int) $duration).' '.['d' => 'day', 'h' => 'hour', 's' => 'second'][substr($duration, -1)])->getTimestamp();
+        $labels = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && $node->y > $axisY));
+
+        $this->assertGreaterThanOrEqual(2, \count($labels));
+        $day = null;
+        foreach ($labels as $label) {
+            $tick = (int) round($first + ($label->x - $left) / ($right - $left) * ($last - $first));
+            $parts = explode(' ', $label->text);
+            if (1 === preg_match('/^\d{4}-\d{2}-\d{2}$/', $parts[0])) {
+                $this->assertSame(gmdate('Y-m-d', $tick), array_shift($parts), $label->text);
+            } else {
+                $this->assertSame(gmdate('Y-m-d', $tick), $day, $label->text.' writes no date, yet its day has none before it.');
+            }
+            if ([] !== $parts) {
+                $this->assertSame(substr(gmdate('H:i:s', $tick), 0, \strlen($parts[0])), $parts[0], $label->text);
+            }
+            $day = gmdate('Y-m-d', $tick);
+        }
+    }
+
+    public function testAMonthOfDailyTicksKeepsThePlotWidthAndThinsItsLabels(): void
+    {
+        $theme = Theme::default();
+        $source = "gantt\n    dateFormat YYYY-MM-DD\n    tickInterval 1day\n";
+        foreach (range(1, 12) as $index) {
+            $source .= "    section Section {$index}\n    Task {$index} :2024-01-".\sprintf('%02d', 2 * $index).", 2d\n";
+        }
+
+        [$left, $right] = $this->axis($this->scene($source, $theme));
+
+        $this->assertEqualsWithDelta(64.0 * $theme->spacingUnit, $right - $left, 0.01);
+    }
+
+    public function testThePlotWidensWhenFewerThanFiveLabelsWouldBeLeftButNoFurtherThan96Units(): void
+    {
+        $theme = Theme::default();
+        $wide = "gantt\n    dateFormat YYYY-MM-DD\n    axisFormat %A %d %B %Y\n    tickInterval 1day\n    section S\n    Task :2024-01-01, 7d\n";
+        $some = "gantt\n    dateFormat YYYY-MM-DD\n    axisFormat %d %B %Y\n    tickInterval 1day\n    section S\n    Task :2024-01-01, 5d\n";
+
+        [$left, $right] = $this->axis($this->scene($wide, $theme));
+        $this->assertEqualsWithDelta(96.0 * $theme->spacingUnit, $right - $left, 0.01);
+        [$left, $right] = $this->axis($this->scene($some, $theme));
+        $this->assertGreaterThan(64.0 * $theme->spacingUnit, $right - $left);
+        $this->assertLessThan(96.0 * $theme->spacingUnit, $right - $left);
+        $this->assertCount(6, $this->tickLabels($some, $theme));
+    }
+
     public function testAFormatCoarserThanTheTicksWritesEachLabelOnceAndKeepsEveryGridLine(): void
     {
         $source = "gantt\n    dateFormat YYYY-MM-DD\n    axisFormat %Y-%m\n    section S\n    Long :2024-01-20, 30d\n";
@@ -233,6 +307,19 @@ final class GanttLayoutEngineTest extends TestCase
         \assert($axis instanceof LineNode);
 
         return array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && $node->y > $axis->y1));
+    }
+
+    /**
+     * The left and right ends of the axis line, and its height.
+     *
+     * @return array{float, float, float}
+     */
+    private function axis(Scene $scene): array
+    {
+        $axis = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode && null === $node->style->opacity))[0];
+        \assert($axis instanceof LineNode);
+
+        return [$axis->x1, $axis->x2, $axis->y1];
     }
 
     private function layout(GanttChartBuilder $builder): Scene

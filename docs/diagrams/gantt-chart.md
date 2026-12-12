@@ -86,7 +86,7 @@ Diagram::of($diagram)->saveSvg('out.svg');
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$format` | `string` | Without one, `%Y-%m-%d`, and `%H:%M` for the ticks within a day that do not fall at midnight. |
+  | `$format` | `string` | Without one, each label says as much as its spacing needs: the date when labels are a day or more apart, otherwise the time, with the date on the first label of each day, and the seconds when they are less than a minute apart. |
 
 `tickInterval()`
 : Puts one axis tick every interval instead of about ten.
@@ -124,12 +124,12 @@ Diagram::of($diagram)->saveSvg('out.svg');
 | Setting | Default | Effect |
 |---|---|---|
 | `title(string)` | none | centered heading above the chart |
-| `axisFormat(string)` | `%Y-%m-%d`, `%H:%M` within a day | tick labels |
+| `axisFormat(string)` | the date, the time within a day | tick labels |
 | `tickInterval(string)` | about ten ticks | tick spacing |
-| `Theme::spacingUnit` | per preset | row height, axis width (64 to 140 units), margins |
+| `Theme::spacingUnit` | per preset | row height, axis width (64 units, up to 96), margins |
 
 - **Durations**: `ms`, `s`, `m` and `h` add exact time; `d` and `w` add whole days, rounding as dayjs does; `M` and `y` add whole months or years and keep the day of the month when the target month has it. Dates are in UTC.
-- **Ticks**: without `tickInterval`, the ticks fall where d3 puts about ten of them; weeks start on Sunday. An interval that would draw more than 10,000 ticks gives way to the default ones, as in Mermaid. The axis widens, up to 140 spacing units, until its labels clear each other; past that, only every second (third…) tick is labelled, and every tick keeps its grid line. A label that would repeat the one before it is not written.
+- **Ticks**: without `tickInterval`, the ticks fall where d3 puts about ten of them; weeks start on Sunday. An interval that would draw more than 10,000 ticks gives way to the default ones, as in Mermaid. Only every second (third…) tick is labelled when the labels would not clear each other, and every tick keeps its grid line. The axis is 64 spacing units wide, and widens, up to 96, only when that would leave fewer than five labels. A label that would repeat the one before it is not written.
 - **Labels**: a label sits inside its bar when it fits, to the right of it otherwise; a milestone's label is always to its right.
 
 `Layout\Gantt\GanttLayoutEngine` draws one row per task in source order, each section as a tinted band named in a left column, and the axis below grid lines across the rows. No today line is drawn, so the same chart always gives the same SVG.
