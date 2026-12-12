@@ -32,15 +32,22 @@ Reach for it to sketch software structure: system overviews, service boundaries,
 ```mermaid
 architecture-beta
     title Checkout platform
-    service Customer(user)[Customer]
+    service Stripe(internet)[Payment provider]
+    group Users[Users]
+    service Customer(user)[Customer] in Users
     group Web[Web tier]
-    service App(server)[Frontend app] in Web
-    service Api(server)[Checkout API] in Web
+    service App[Frontend app] in Web
+    service Api[Checkout API] in Web
+    service Events(queue)[Domain events] in Web
     group Data[Data tier]
     service Orders(database)[Orders DB] in Data
-    Customer:R --> L:App
+    service _Ledger(database)[Ledger DB] in Data
+    Customer:R -[uses]-> L:App
     App:R -[calls]-> L:Api
     Api:R -[writes]-> L:Orders
+    Api:B -[publishes]-> T:Events
+    Api:T -[charges]-> B:Stripe
+    Events:R -[feeds]-> L:_Ledger
 ```
 
 A `service` is a node, and its icon carries the node kind:
@@ -76,6 +83,7 @@ Full grammar: [Mermaid support](../mermaid.md#architecture-subset).
 `ArchitectureDiagramBuilder` (or `Diagram::architecture()`, which returns it) is the one way to build the model:
 
 ```php
+use Atelier\Diagram\Architecture\ArchitectureSide;
 use Atelier\Diagram\Diagram;
 
 $diagram = Diagram::architecture()
@@ -83,10 +91,12 @@ $diagram = Diagram::architecture()
     ->group('Web', 'Web tier')
     ->component('App', 'Frontend app', 'Web')
     ->component('Api', 'Checkout API', 'Web')
+    ->queue('Events', 'Domain events', 'Web')
     ->group('Data', 'Data tier')
     ->database('Orders', 'Orders DB', 'Data')
     ->relationship('App', 'Api', 'calls')
     ->relationship('Api', 'Orders', 'writes')
+    ->relationship('Api', 'Events', 'publishes', ArchitectureSide::Bottom, ArchitectureSide::Top)
     ->build();
 
 Diagram::of($diagram)->saveSvg('architecture.svg');
@@ -134,7 +144,7 @@ Diagram::of($diagram)->saveSvg('architecture.svg');
   | `$from` | `string` | Existing source node identifier. |
   | `$to` | `string` | Existing target node identifier. |
   | `$label` | `?string` | Optional relationship label. |
-  | `$fromSide` / `$toSide` | `?ArchitectureSide` | The sides it leaves and enters by (Mermaid's `from:R` and `L:to`); they place the nodes. Null lets the layout choose. |
+  | `$fromSide` / `$toSide` | `?ArchitectureSide` | The sides it leaves and enters by (Mermaid's `from:R` and `L:to`); they place the nodes. Null stands for `R` and `L`, as `toMermaid()` writes it. |
   | `$arrowAtFrom` / `$arrowAtTo` | `bool` | Arrowheads at either end; `false` and `true` by default. |
 
 `diagram()`
@@ -153,7 +163,7 @@ Diagram::of($diagram)->saveSvg('architecture.svg');
 - **Node kinds**: each kind sets the badge text and its fill/stroke colors (see Themes).
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Architecture\ArchitectureLayoutEngine` places the nodes as their edge sides say, as Mermaid does: `a:R -- L:b` puts `b` in the cell right of `a`, `a:B -- T:b` in the cell below, the nearest free cell when that one is taken, and an edge without sides puts its target to the right. Nodes are placed inside their group first, then the groups and the nodes of no group are placed against each other the same way; what no edge reaches starts a new column. Groups are framed boxes with a header rail. An edge leaves and enters by its sides, straight when they line up, otherwise along the shortest path round the other nodes, with the arrowheads it was written with. Relationship labels sit over a halo through the shared route-label helper.
+`Layout\Architecture\ArchitectureLayoutEngine` places the nodes on one grid for the whole diagram, as their edge sides say, as Mermaid does: `a:R -- L:b` puts `b` in the cell right of `a`, `a:B -- T:b` in the cell below, and an edge without sides counts as `R` to `L`. As in Mermaid, a node keeps one neighbour per pair of sides, the last edge written. A node goes to the nearest free cell when its own is taken or would bring a node of another group inside its group's frame; a group hemmed in on all sides opens a column right of its frame. A node no edge reaches goes beside a node of its group, else in the middle of the others, so loose nodes pack into a block rather than a row. Each group is a framed box round its cells, with a header rail; frames never overlap. Columns and rows stand a gap apart, wider where a label stands between two nodes. An edge leaves and enters by its sides, straight when they line up, otherwise along the shortest path round the other nodes, with the arrowheads it was written with. A relationship label sits on the longest stretch of its edge that keeps it clear of the nodes, frames and other labels, over a halo.
 
 ## Themes
 

@@ -195,6 +195,28 @@ final class ArchitectureLayoutEngineTest extends TestCase
             web1:R -- L:cache
         MERMAID;
 
+    private const string ROUND = <<<'MERMAID'
+        architecture-beta
+            service a[A]
+            service b[B]
+            service c[C]
+            a:R -- L:b
+            b:R -- L:c
+            a:B -[under]- B:c
+            a:B -- B:c
+        MERMAID;
+
+    private const string CROWDED = <<<'MERMAID'
+        architecture-beta
+            service s0[S0]
+            service s1[S1]
+            service s2[S2]
+            s0:B -[lbl0]- R:s1
+            s1:R -[lbl1]- L:s2
+            s2:T -[lbl2]- R:s1
+            s1:R -[lbl3]- T:s2
+        MERMAID;
+
     public function testPlacesTheServicesAsTheirEdgeSidesSay(): void
     {
         $boxes = self::boxes(self::scene(self::WEB_TIER));
@@ -235,7 +257,7 @@ final class ArchitectureLayoutEngineTest extends TestCase
 
     public function testAnEdgePassesThroughNoOtherService(): void
     {
-        foreach ([self::CHECKOUT, self::WEB_TIER] as $source) {
+        foreach ([self::CHECKOUT, self::WEB_TIER, self::ROUND, self::CROWDED] as $source) {
             $scene = self::scene($source);
             $boxes = self::boxes($scene);
             foreach ($scene->nodes as $node) {
@@ -254,6 +276,125 @@ final class ArchitectureLayoutEngineTest extends TestCase
                     }
                 }
             }
+        }
+    }
+
+    private const string CHECKOUT_PLATFORM = <<<'MERMAID'
+        architecture-beta
+            group Users[Users]
+            service Customer(user)[Customer] in Users
+            group Web[Web tier]
+            service App[Frontend app] in Web
+            service Api[Checkout API] in Web
+            service Events(queue)[Domain events] in Web
+            group Data[Data tier]
+            service Orders(database)[Orders DB] in Data
+            service _Ledger(database)[Ledger DB] in Data
+            service Stripe(internet)[Payment provider]
+            Customer:R -[uses]-> L:App
+            App:R -[calls]-> L:Api
+            Api:R -[writes]-> L:Orders
+            Api:B -[publishes]-> T:Events
+            Api:T -[charges]-> B:Stripe
+            Events:R -[feeds]-> L:_Ledger
+        MERMAID;
+
+    public function testServicesLineUpAcrossTheirGroupsAsMermaidPlacesThem(): void
+    {
+        $scene = self::scene(self::CHECKOUT_PLATFORM);
+        $boxes = self::boxes($scene);
+        $middle = static fn (array $box): array => [($box[0] + $box[2]) / 2.0, ($box[1] + $box[3]) / 2.0];
+
+        // One grid for all: an edge between groups runs straight, as in Mermaid's spatial map.
+        $this->assertEqualsWithDelta($middle($boxes['Customer'])[1], $middle($boxes['Frontend app'])[1], 0.01);
+        $this->assertEqualsWithDelta($middle($boxes['Checkout API'])[1], $middle($boxes['Orders DB'])[1], 0.01);
+        $this->assertEqualsWithDelta($middle($boxes['Checkout API'])[0], $middle($boxes['Payment provider'])[0], 0.01);
+        $this->assertEqualsWithDelta($middle($boxes['Domain events'])[1], $middle($boxes['Ledger DB'])[1], 0.01);
+        $this->assertEqualsWithDelta($middle($boxes['Orders DB'])[0], $middle($boxes['Ledger DB'])[0], 0.01);
+        // Every edge is one straight line, none a bent path.
+        $this->assertCount(6, array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode && 1.5 === $node->style->strokeWidth));
+        $this->assertCount(0, array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && !str_ends_with($node->data, 'Z')));
+    }
+
+    public function testALabelKeepsOffTheServicesAndTheFrameOutlines(): void
+    {
+        $scene = self::scene(self::CHECKOUT_PLATFORM);
+        $boxes = self::boxes($scene);
+        $frames = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 6.0 === $node->cornerRadius && 0.92 === $node->style->opacity));
+        $halos = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 0.96 === $node->style->opacity));
+        $this->assertCount(3, $frames);
+        $this->assertCount(6, $halos);
+
+        foreach ($halos as $halo) {
+            [$left, $top, $right, $bottom] = [$halo->x, $halo->y, $halo->x + $halo->width, $halo->y + $halo->height];
+            foreach ($boxes as $name => $box) {
+                $this->assertFalse($left < $box[2] && $right > $box[0] && $top < $box[3] && $bottom > $box[1], \sprintf('A label covers "%s".', $name));
+            }
+            foreach ($frames as $frame) {
+                $inside = $left >= $frame->x && $right <= $frame->x + $frame->width && $top >= $frame->y + 26.0 && $bottom <= $frame->y + $frame->height;
+                $outside = $right <= $frame->x || $left >= $frame->x + $frame->width || $bottom <= $frame->y || $top >= $frame->y + $frame->height;
+                $this->assertTrue($inside || $outside, 'A label sits on a frame outline.');
+            }
+        }
+    }
+
+    public function testLabelsCrowdedOffTheirLinesStillKeepOffTheServices(): void
+    {
+        $scene = self::scene(<<<'MERMAID'
+            architecture-beta
+                service s0[S0]
+                service s1[S1]
+                service s2[S2]
+                service s3[S3]
+                s3:L -[lbl1]- R:s0
+                s2:L -[lbl3]- L:s3
+                s0:T -[lbl4]- R:s3
+                s3:B -[lbl5]- B:s0
+            MERMAID);
+        $boxes = self::boxes($scene);
+        $halos = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 0.96 === $node->style->opacity));
+
+        $this->assertCount(4, $halos);
+        foreach ($halos as $halo) {
+            foreach ($boxes as $name => $box) {
+                $this->assertFalse($halo->x < $box[2] && $halo->x + $halo->width > $box[0] && $halo->y < $box[3] && $halo->y + $halo->height > $box[1], \sprintf('A label covers "%s".', $name));
+            }
+            $this->assertGreaterThanOrEqual(0.0, $halo->x);
+            $this->assertLessThanOrEqual($scene->width, $halo->x + $halo->width);
+        }
+    }
+
+    public function testServicesNoEdgePlacesPackIntoANearSquareBlock(): void
+    {
+        $builder = new ArchitectureDiagramBuilder();
+        for ($i = 1; $i <= 9; ++$i) {
+            $builder->component('s'.$i, 'Service '.$i);
+        }
+        $boxes = self::boxes((new ArchitectureLayoutEngine())->layout($builder->build(), Theme::default()));
+        $left = min(array_column($boxes, 0));
+        $right = max(array_column($boxes, 2));
+        $top = min(array_column($boxes, 1));
+        $bottom = max(array_column($boxes, 3));
+
+        $this->assertCount(9, $boxes);
+        $this->assertLessThan(3.0, ($right - $left) / ($bottom - $top));
+    }
+
+    public function testAnEdgeWithoutSidesRunsRightToLeftAsItIsWritten(): void
+    {
+        $diagram = (new ArchitectureDiagramBuilder())->component('a', 'A')->component('b', 'B')->component('c', 'C')->relationship('a', 'b')->relationship('a', 'c')->build();
+        $scene = (new ArchitectureLayoutEngine())->layout($diagram, Theme::default());
+        $boxes = self::boxes($scene);
+        $lines = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode || ($node instanceof PathNode && !str_ends_with($node->data, 'Z'))));
+
+        // As in Mermaid the last edge on a side pair takes the cell right of a, the other the nearest free one; both leave a by its right side.
+        $this->assertGreaterThan($boxes['A'][2], $boxes['B'][0]);
+        $this->assertGreaterThan($boxes['A'][2], $boxes['C'][0]);
+        $this->assertEqualsWithDelta($boxes['A'][1], $boxes['C'][1], 0.01);
+        $this->assertCount(2, $lines);
+        foreach ($lines as $line) {
+            $start = $line instanceof LineNode ? $line->x1 : (float) self::pairs($line->data)[0][1];
+            $this->assertEqualsWithDelta($boxes['A'][2], $start, 0.01);
         }
     }
 

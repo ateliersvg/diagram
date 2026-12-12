@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Atelier\Diagram\Architecture\ArchitectureDiagram;
+use Atelier\Diagram\Architecture\ArchitectureSide;
 use Atelier\Diagram\Diagram;
 
 require_once dirname(__DIR__).'/vendor/autoload.php';
@@ -13,7 +14,6 @@ function buildArchitectureDiagram(): ArchitectureDiagram
         ->title('Checkout platform')
         ->group('Users', 'Users')
         ->person('Customer', 'Customer', 'Users')
-        ->external('Stripe', 'Payment provider', 'Users')
         ->group('Web', 'Web tier')
         ->component('App', 'Frontend app', 'Web')
         ->component('Api', 'Checkout API', 'Web')
@@ -21,12 +21,14 @@ function buildArchitectureDiagram(): ArchitectureDiagram
         ->group('Data', 'Data tier')
         ->database('Orders', 'Orders DB', 'Data')
         ->database('Ledger', 'Ledger DB', 'Data')
-        ->relationship('Customer', 'App', 'uses')
-        ->relationship('App', 'Api', 'calls')
-        ->relationship('Api', 'Orders', 'writes')
-        ->relationship('Api', 'Ledger', 'posts')
-        ->relationship('Api', 'Stripe', 'charges')
-        ->relationship('Api', 'Events', 'publishes')
+        ->external('Stripe', 'Payment provider')
+        // The sides an edge leaves and enters by place the services, as in Mermaid.
+        ->relationship('Customer', 'App', 'uses', ArchitectureSide::Right, ArchitectureSide::Left)
+        ->relationship('App', 'Api', 'calls', ArchitectureSide::Right, ArchitectureSide::Left)
+        ->relationship('Api', 'Orders', 'writes', ArchitectureSide::Right, ArchitectureSide::Left)
+        ->relationship('Api', 'Events', 'publishes', ArchitectureSide::Bottom, ArchitectureSide::Top)
+        ->relationship('Api', 'Stripe', 'charges', ArchitectureSide::Top, ArchitectureSide::Bottom)
+        ->relationship('Events', 'Ledger', 'feeds', ArchitectureSide::Right, ArchitectureSide::Left)
         ->build();
 }
 

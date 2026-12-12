@@ -10,8 +10,10 @@ use Atelier\Diagram\Architecture\ArchitectureNodeKind;
 use Atelier\Diagram\Architecture\ArchitectureRelationship;
 use Atelier\Diagram\Architecture\ArchitectureSide;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
+use Atelier\Diagram\Layout\Support\Channels;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\RectBuckets;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Scene\LineNode;
@@ -24,6 +26,7 @@ use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
+use Atelier\Layout\Connection\ConnectionSegment;
 use Atelier\Layout\Connection\OrthogonalConnection;
 use Atelier\Layout\Connection\Port;
 use Atelier\Layout\Connection\PortSide;
@@ -53,133 +56,139 @@ final class ArchitectureLayoutEngine
     {
         $su = $theme->spacingUnit;
         $margin = 4.0 * $su;
-        $hasRelationshipLabels = [] !== array_filter($diagram->relationships, static fn (ArchitectureRelationship $relationship): bool => null !== $relationship->label);
-        $groupGap = ($hasRelationshipLabels ? 13.0 : 6.0) * $su;
-        $nodeGap = ($hasRelationshipLabels ? 10.0 : 5.0) * $su;
+        $groupGap = 4.0 * $su;
+        $nodeGap = 5.0 * $su;
         $groupPadding = 2.0 * $su;
         $groupHeaderHeight = 3.25 * $su;
         $nodeHeight = 7.25 * $su;
         $titleBlockHeight = $this->titleArtist->blockHeight($diagram->title, $theme);
+        $labelStyle = new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
 
         $nodeWidth = 17.0 * $su;
+        /** @var array<string, string|null> $groupOf */
+        $groupOf = [];
         foreach ($diagram->nodes as $node) {
             $labelWidth = $this->measurer->measureLine($node->label->text, $theme->fontSize, FontWeight::Bold)->width;
             $kindWidth = $this->measurer->measureLine($this->kindLabel($node->kind), 0.78 * $theme->fontSize)->width;
             $nodeWidth = max($nodeWidth, $labelWidth + 4.0 * $su, $kindWidth + 4.0 * $su);
+            $groupOf[$node->id] = $node->groupId;
         }
 
-        // A unit is a group with its services, or a service of no group.
-        /** @var array<string, string> $unitOf */
-        $unitOf = [];
-        /** @var array<string, list<string>> $members */
-        $members = [];
-        foreach ($diagram->groups as $group) {
-            foreach ($diagram->nodes as $node) {
-                if ($node->groupId === $group->id) {
-                    $unitOf[$node->id] = 'group:'.$group->id;
-                    $members['group:'.$group->id][] = $node->id;
-                }
-            }
+        // One grid for every service, from the edge sides; a group frames its cells.
+        $cells = self::cells($diagram, $groupOf);
+        $columns = 1;
+        $rows = 1;
+        foreach ($cells as [$column, $row]) {
+            $columns = max($columns, $column + 1);
+            $rows = max($rows, $row + 1);
         }
-        foreach ($diagram->nodes as $node) {
-            if (!isset($unitOf[$node->id])) {
-                $unitOf[$node->id] = 'node:'.$node->id;
-                $members['node:'.$node->id] = [$node->id];
+        /** @var array<string, array{int, int, int, int}> $boxes left, top, right and bottom cell of each group */
+        $boxes = [];
+        foreach ($cells as $id => [$column, $row]) {
+            $group = $groupOf[$id];
+            if (null !== $group) {
+                $box = $boxes[$group] ?? [$column, $row, $column, $row];
+                $boxes[$group] = [min($box[0], $column), min($box[1], $row), max($box[2], $column), max($box[3], $row)];
             }
         }
 
-        // Cells inside each unit, then units on a grid, both from the edge sides.
-        $inner = [];
-        $inside = [];
-        $between = [];
+        // A gap holds the frames that end or start in it, and the label of an edge across it.
+        $columnGaps = [];
+        for ($column = 0; $column < $columns - 1; ++$column) {
+            $ends = \count(array_filter($boxes, static fn (array $box): bool => $box[2] === $column));
+            $starts = \count(array_filter($boxes, static fn (array $box): bool => $box[0] === $column + 1));
+            $columnGaps[$column] = [($ends + $starts) * $groupPadding, $ends > 0 && $starts > 0 ? $groupGap : $nodeGap];
+        }
+        $rowGaps = [];
+        for ($row = 0; $row < $rows - 1; ++$row) {
+            $ends = \count(array_filter($boxes, static fn (array $box): bool => $box[3] === $row));
+            $starts = \count(array_filter($boxes, static fn (array $box): bool => $box[1] === $row + 1));
+            $rowGaps[$row] = [$ends * $groupPadding + $starts * ($groupPadding + $groupHeaderHeight), $ends > 0 && $starts > 0 ? $groupGap : $nodeGap];
+        }
         foreach ($diagram->relationships as $relationship) {
-            $offset = self::offset($relationship);
-            if ($unitOf[$relationship->from] === $unitOf[$relationship->to]) {
-                $inside[] = [$relationship->from, $relationship->to, $offset];
-            } else {
-                $between[] = [$unitOf[$relationship->from], $unitOf[$relationship->to], $offset];
+            if (null === $relationship->label) {
+                continue;
+            }
+            [$fromColumn, $fromRow] = $cells[$relationship->from];
+            [$toColumn, $toRow] = $cells[$relationship->to];
+            $room = $this->connectionLabels->room($relationship->label->text, $theme, $labelStyle);
+            if ($fromRow === $toRow && 1 === abs($fromColumn - $toColumn)) {
+                $gap = min($fromColumn, $toColumn);
+                $columnGaps[$gap][1] = max($columnGaps[$gap][1], $room->width + 2.5 * $su);
+            } elseif ($fromColumn === $toColumn && 1 === abs($fromRow - $toRow)) {
+                $gap = min($fromRow, $toRow);
+                $rowGaps[$gap][1] = max($rowGaps[$gap][1], $room->height + 2.5 * $su);
             }
         }
-        $unitSizes = [];
-        foreach ($members as $unit => $ids) {
-            $inner[$unit] = self::grid($ids, $inside);
-            $columns = 1;
-            $rows = 1;
-            foreach ($inner[$unit] as [$column, $row]) {
-                $columns = max($columns, $column + 1);
-                $rows = max($rows, $row + 1);
-            }
-            $unitSizes[$unit] = str_starts_with($unit, 'group:')
-                ? [$columns * $nodeWidth + ($columns - 1) * $nodeGap + 2.0 * $groupPadding, $rows * $nodeHeight + ($rows - 1) * $nodeGap + 2.0 * $groupPadding + $groupHeaderHeight]
-                : [$nodeWidth, $nodeHeight];
+        $columnX = [0.0];
+        for ($column = 1; $column < $columns; ++$column) {
+            $columnX[$column] = $columnX[$column - 1] + $nodeWidth + array_sum($columnGaps[$column - 1]);
         }
-        $outer = self::grid(array_keys($members), $between);
-        $columnWidths = [];
-        $rowHeights = [];
-        foreach ($outer as $unit => [$column, $row]) {
-            $columnWidths[$column] = max($columnWidths[$column] ?? 0.0, $unitSizes[$unit][0]);
-            $rowHeights[$row] = max($rowHeights[$row] ?? 0.0, $unitSizes[$unit][1]);
+        $rowY = [0.0];
+        for ($row = 1; $row < $rows; ++$row) {
+            $rowY[$row] = $rowY[$row - 1] + $nodeHeight + array_sum($rowGaps[$row - 1]);
         }
-        $columnX = self::starts($columnWidths, $groupGap);
-        $rowY = self::starts($rowHeights, $groupGap);
 
-        $origin = [$margin, $margin + $titleBlockHeight];
-        /** @var array<string, Rect> $groupFrames */
-        $groupFrames = [];
         /** @var array<string, Rect> $nodeFrames */
         $nodeFrames = [];
-        foreach ($outer as $unit => [$column, $row]) {
-            [$unitWidth, $unitHeight] = $unitSizes[$unit];
-            $x = $origin[0] + $columnX[$column] + ($columnWidths[$column] - $unitWidth) / 2.0;
-            $y = $origin[1] + $rowY[$row] + ($rowHeights[$row] - $unitHeight) / 2.0;
-            $cellsAt = [$x, $y];
-            if (str_starts_with($unit, 'group:')) {
-                $groupFrames[substr($unit, 6)] = new Rect($x, $y, $unitWidth, $unitHeight);
-                $cellsAt = [$x + $groupPadding, $y + $groupHeaderHeight + $groupPadding];
-            }
-            foreach ($inner[$unit] as $id => [$cellColumn, $cellRow]) {
-                $nodeFrames[$id] = new Rect($cellsAt[0] + $cellColumn * ($nodeWidth + $nodeGap), $cellsAt[1] + $cellRow * ($nodeHeight + $nodeGap), $nodeWidth, $nodeHeight);
-            }
+        foreach ($cells as $id => [$column, $row]) {
+            $nodeFrames[$id] = new Rect($columnX[$column], $rowY[$row], $nodeWidth, $nodeHeight);
         }
-
+        /** @var array<string, Rect> $groupFrames */
+        $groupFrames = [];
         $headers = [];
-        foreach ($groupFrames as $groupId => $frame) {
-            $headers[$groupId] = new Rect($frame->x, $frame->y, $frame->width, $groupHeaderHeight);
+        foreach ($diagram->groups as $group) {
+            if (isset($boxes[$group->id])) {
+                [$left, $top, $right, $bottom] = $boxes[$group->id];
+                $x = $columnX[$left] - $groupPadding;
+                $y = $rowY[$top] - $groupPadding - $groupHeaderHeight;
+                $groupFrames[$group->id] = new Rect($x, $y, $columnX[$right] + $nodeWidth + $groupPadding - $x, $rowY[$bottom] + $nodeHeight + $groupPadding - $y);
+                $headers[$group->id] = new Rect($x, $y, $groupFrames[$group->id]->width, $groupHeaderHeight);
+            }
         }
-        $connections = $this->connections($diagram, $nodeFrames, $headers, $groupFrames, $nodeGap, $su);
+        $sides = array_map(self::sidesOf(...), $diagram->relationships);
+        $connections = $this->connections($diagram, $sides, $nodeFrames, $headers, $groupFrames, $nodeGap, $su);
 
-        // Edges bending round the outer services may pass the grid's edge: everything moves over.
-        [$left, $top, $right, $bottom] = self::extent([...$nodeFrames, ...$groupFrames], $connections);
-        $dx = $margin - $left;
-        $dy = $margin + $titleBlockHeight - $top;
-        $width = max($right + $dx + $margin, null === $diagram->title ? 0.0 : $this->titleArtist->measure($diagram->title, $theme)->width + 2.0 * $margin);
-        $height = $bottom + $dy + $margin;
-        $move = static fn (Rect $rect): Rect => new Rect($rect->x + $dx, $rect->y + $dy, $rect->width, $rect->height);
+        // Edges bending round the outer services may pass the grid's edge: everything moves over. Labels
+        // keep off the services, the headers, the frames' outlines and each other; one that lands left of
+        // or above the rest moves everything over again.
+        $extra = [];
+        do {
+            [$left, $top] = self::extent([...$nodeFrames, ...$groupFrames, ...$extra], $connections);
+            $dx = $margin - $left;
+            $dy = $margin + $titleBlockHeight - $top;
+            $move = static fn (Rect $rect): Rect => new Rect($rect->x + $dx, $rect->y + $dy, $rect->width, $rect->height);
+            $movedConnections = array_map(static fn (array $connection): array => [...$connection, 'connection' => self::moved($connection['connection'], $dx, $dy)], $connections);
+            $labels = $this->labels($movedConnections, self::avoided($diagram, array_map($move, $nodeFrames), array_map($move, $groupFrames), array_map($move, $headers)), $theme, $labelStyle);
+            $frames = array_column($labels, 'frame');
+            $back = static fn (Rect $rect): Rect => new Rect($rect->x - $dx, $rect->y - $dy, $rect->width, $rect->height);
+            [$labelLeft, $labelTop] = self::extent([...array_map($back, $frames), new Rect($left, $top, 0.0, 0.0)], []);
+            $again = [] === $extra && ($labelLeft < $left - 0.01 || $labelTop < $top - 0.01);
+            $extra = array_map($back, $frames);
+        } while ($again);
         $nodeFrames = array_map($move, $nodeFrames);
         $groupFrames = array_map($move, $groupFrames);
         $headers = array_map($move, $headers);
-        $connections = array_map(static fn (array $connection): array => [...$connection, 'connection' => self::moved($connection['connection'], $dx, $dy)], $connections);
+        $connections = $movedConnections;
+        [, , $right, $bottom] = self::extent([...$nodeFrames, ...$groupFrames, ...$frames], $connections);
+        $width = max($right + $margin, null === $diagram->title ? 0.0 : $this->titleArtist->measure($diagram->title, $theme)->width + 2.0 * $margin);
+        $height = $bottom + $margin;
 
         /** @var list<NodeInterface> $nodes */
         $nodes = [];
         if (null !== $diagram->title) {
             $nodes[] = $this->titleArtist->node($diagram->title, $theme, $width / 2.0, $margin);
         }
-
-        $labelAvoidRects = $nodeFrames;
         foreach ($diagram->groups as $group) {
             if (isset($groupFrames[$group->id])) {
                 $nodes = [...$nodes, ...$this->groupNodes($groupFrames[$group->id], $group->label->text, $theme)];
-                $labelAvoidRects['group.'.$group->id.'.header'] = $headers[$group->id];
             }
         }
 
-        $labelAvoidIndex = RectIndex::from($labelAvoidRects);
         /** @var list<NodeInterface> $relationshipLabelNodes */
         $relationshipLabelNodes = [];
         $style = ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth);
-        $labelStyle = new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
-        foreach ($connections as ['relationship' => $relationship, 'connection' => $connection]) {
+        foreach ($connections as $index => ['relationship' => $relationship, 'connection' => $connection]) {
             $start = $connection->startPoint();
             $end = $connection->endPoint();
             $nodes[] = $connection->isStraight()
@@ -193,16 +202,135 @@ final class ArchitectureLayoutEngine
             if ($relationship->arrowAtFrom) {
                 $nodes[] = $this->arrowHeads->arrow($start->x, $start->y, ...[...self::unit($points[1], $start), 1.15 * $su, 0.45 * $su, $theme->edgeColor]);
             }
-            if (null !== $relationship->label) {
-                $relationshipLabelNodes = [...$relationshipLabelNodes, ...$this->connectionLabels->nodes($relationship->label->text, $connection, $labelAvoidIndex, $theme, $labelStyle)];
-            }
+            $relationshipLabelNodes = [...$relationshipLabelNodes, ...$labels[$index]['nodes'] ?? []];
         }
-
         foreach ($diagram->nodes as $node) {
             $nodes = [...$nodes, ...$this->nodeNodes($node, $nodeFrames[$node->id], $theme)];
         }
 
         return new Scene($width, $height, $theme->backgroundColor, [...$nodes, ...$relationshipLabelNodes], title: $diagram->title?->text);
+    }
+
+    /**
+     * What a label keeps off: the services, the group headers and a strip
+     * along each frame's sides and bottom.
+     *
+     * @param array<string, Rect> $nodeFrames
+     * @param array<string, Rect> $groupFrames
+     * @param array<string, Rect> $headers
+     *
+     * @return array<string, Rect>
+     */
+    private static function avoided(ArchitectureDiagram $diagram, array $nodeFrames, array $groupFrames, array $headers): array
+    {
+        $avoid = $nodeFrames;
+        foreach ($diagram->groups as $group) {
+            if (isset($groupFrames[$group->id])) {
+                $frame = $groupFrames[$group->id];
+                $avoid['group.'.$group->id.'.header'] = $headers[$group->id];
+                $avoid['group.'.$group->id.'.left'] = new Rect($frame->x - 1.0, $frame->y, 2.0, $frame->height);
+                $avoid['group.'.$group->id.'.right'] = new Rect($frame->right() - 1.0, $frame->y, 2.0, $frame->height);
+                $avoid['group.'.$group->id.'.bottom'] = new Rect($frame->x, $frame->bottom() - 1.0, $frame->width, 2.0);
+            }
+        }
+
+        return $avoid;
+    }
+
+    /**
+     * The label of each labelled edge, by the edge's index, each keeping
+     * off $avoid, the other edges and the labels before it.
+     *
+     * @param list<array{relationship: ArchitectureRelationship, connection: OrthogonalConnection}> $connections
+     * @param array<string, Rect>                                                                   $avoid
+     *
+     * @return array<int, array{frame: Rect, nodes: list<NodeInterface>}>
+     */
+    private function labels(array $connections, array $avoid, Theme $theme, TextStyle $style): array
+    {
+        $lines = [];
+        foreach ($connections as $index => ['connection' => $connection]) {
+            foreach ($connection->segments as $number => $segment) {
+                $lines[$index]['edge.'.$index.'.'.$number] = new Rect(
+                    min($segment->start->x, $segment->end->x) - 1.0,
+                    min($segment->start->y, $segment->end->y) - 1.0,
+                    abs($segment->end->x - $segment->start->x) + 2.0,
+                    abs($segment->end->y - $segment->start->y) + 2.0,
+                );
+            }
+        }
+        // Only what stands within a label's reach of its edge can be in its way.
+        $su = $theme->spacingUnit;
+        $buckets = RectBuckets::of(array_merge($avoid, ...$lines), 20.0 * $su);
+        $labels = [];
+        $placed = [];
+        foreach ($connections as $index => ['relationship' => $relationship, 'connection' => $connection]) {
+            if (null === $relationship->label) {
+                continue;
+            }
+            $room = $this->connectionLabels->room($relationship->label->text, $theme, $style);
+            $xs = array_map(static fn (Point $point): float => $point->x, $connection->points);
+            $ys = array_map(static fn (Point $point): float => $point->y, $connection->points);
+            $reach = max($room->width, $room->height) + 2.0 * $su;
+            $box = new Rect(min($xs) - $reach, min($ys) - $reach, max($xs) - min($xs) + 2.0 * $reach, max($ys) - min($ys) + 2.0 * $reach);
+            $near = array_filter($placed, static fn (Rect $frame): bool => $frame->x < $box->right() && $box->x < $frame->right() && $frame->y < $box->bottom() && $box->y < $frame->bottom());
+            foreach ($buckets->near(new Point(min($xs), min($ys)), new Point(max($xs), max($ys)), $reach) as $key) {
+                if (!isset($lines[$index][$key])) {
+                    $near[(string) $key] = $buckets->rect($key);
+                }
+            }
+            $labels[$index] = $this->label($relationship->label->text, $connection, $near, $theme, $style);
+            $placed['label.'.$index] = $labels[$index]['frame'];
+        }
+
+        return $labels;
+    }
+
+    /**
+     * An edge label over the longest segment of its edge where it is
+     * clear of $avoid there, else over the next longest; else beside the
+     * first segment it is clear beside, else on the longest anyway.
+     *
+     * @param array<string, Rect> $avoid
+     *
+     * @return array{frame: Rect, nodes: list<NodeInterface>}
+     */
+    private function label(string $text, OrthogonalConnection $connection, array $avoid, Theme $theme, TextStyle $style): array
+    {
+        $index = RectIndex::from($avoid);
+        $segments = $connection->segments;
+        $length = static fn (ConnectionSegment $segment): float => abs($segment->end->x - $segment->start->x) + abs($segment->end->y - $segment->start->y);
+        usort($segments, static fn (ConnectionSegment $a, ConnectionSegment $b): int => $length($b) <=> $length($a));
+        $beside = null;
+        $blocked = null;
+        foreach ($segments as $segment) {
+            $alone = new OrthogonalConnection($connection->start, $connection->end, [$segment->start, $segment->end], [$segment], $connection->labelPoint, $connection->tipTangent);
+            $placed = $this->connectionLabels->placed($text, $alone, $index, $theme, $style);
+            $frame = $placed['frame'];
+            if (!$index->isFree($frame)) {
+                $blocked ??= $placed;
+                continue;
+            }
+            $over = $segment->isHorizontal() ? $frame->y < $segment->start->y && $frame->bottom() > $segment->start->y : $frame->x < $segment->start->x && $frame->right() > $segment->start->x;
+            if ($over) {
+                return $placed;
+            }
+            $beside ??= $placed;
+        }
+
+        return $beside ?? $blocked ?? $this->connectionLabels->placed($text, $connection, $index, $theme, $style);
+    }
+
+    /**
+     * The sides an edge leaves and enters by: those written, else the
+     * right side of its source and the left one of its target, as
+     * toMermaid() writes them. Placement and drawing read them alike.
+     *
+     * @return array{ArchitectureSide, ArchitectureSide}
+     */
+    private static function sidesOf(ArchitectureRelationship $relationship): array
+    {
+        return [$relationship->fromSide ?? ArchitectureSide::Right, $relationship->toSide ?? ArchitectureSide::Left];
     }
 
     /**
@@ -214,122 +342,128 @@ final class ArchitectureLayoutEngine
      */
     private static function offset(ArchitectureRelationship $relationship): array
     {
-        if (null === $relationship->fromSide && null === $relationship->toSide) {
-            return [1, 0];
-        }
-        [$fx, $fy] = $relationship->fromSide?->direction() ?? [0, 0];
-        [$tx, $ty] = $relationship->toSide?->direction() ?? [0, 0];
+        [$from, $to] = self::sidesOf($relationship);
+        [$fx, $fy] = $from->direction();
+        [$tx, $ty] = $to->direction();
         $offset = [$fx - $tx <=> 0, $fy - $ty <=> 0];
 
         return [0, 0] === $offset ? [0, 1] : $offset;
     }
 
     /**
-     * Grid cells for $ids, each edge putting one end at its offset from the
-     * other, the nearest free cell when that one is taken; what no edge
-     * reaches starts right of what is placed.
+     * A grid cell for every service, as Mermaid's spatial map has it: from
+     * the first service, each edge puts the service at its other end in
+     * the cell its sides point to, a service keeping one neighbour per
+     * pair of sides, the edge written last. A cell taken, or one that
+     * would put a service inside another group's frame or let two frames
+     * overlap, gives way to the nearest one that does neither. An edge
+     * without sides counts as `R` to `L`, as toMermaid() writes it. A
+     * service no edge reaches goes next to a service of its group, else
+     * into the middle of what is placed, so loose services pack into a
+     * near-square block.
      *
-     * @param list<string>                                 $ids
-     * @param list<array{string, string, array{int, int}}> $edges
+     * @param array<string, string|null> $groupOf
      *
      * @return array<string, array{int, int}>
      */
-    private static function grid(array $ids, array $edges): array
+    private static function cells(ArchitectureDiagram $diagram, array $groupOf): array
     {
-        $cells = [];
-        $taken = [];
-        $take = static function (string $id, int $x, int $y) use (&$cells, &$taken): void {
-            for ($radius = 0;; ++$radius) {
-                $candidates = [];
-                for ($i = -$radius; $i <= $radius; ++$i) {
-                    for ($j = -$radius; $j <= $radius; ++$j) {
-                        if (max(abs($i), abs($j)) === $radius && !isset($taken[($x + $i).','.($y + $j)])) {
-                            $candidates[] = [abs($i) + abs($j), $j, $i];
-                        }
-                    }
+        $neighbours = [];
+        $links = [];
+        $near = [];
+        foreach ($diagram->relationships as $relationship) {
+            [$dx, $dy] = self::offset($relationship);
+            [$fromSide, $toSide] = self::sidesOf($relationship);
+            [$from, $to] = [$fromSide->value, $toSide->value];
+            $neighbours[$relationship->from][$from.$to] = [$relationship->to, $dx, $dy];
+            $neighbours[$relationship->to][$to.$from] = [$relationship->from, -$dx, -$dy];
+            $links[$relationship->to][] = [$relationship->from, $dx, $dy];
+            $links[$relationship->from][] = [$relationship->to, -$dx, -$dy];
+        }
+        foreach ($diagram->nodes as $node) {
+            foreach ($diagram->nodes as $other) {
+                if (null !== $node->groupId && $other->groupId === $node->groupId && $other->id !== $node->id) {
+                    $near[$node->id][] = $other->id;
                 }
-                if ([] !== $candidates) {
-                    sort($candidates);
-                    [, $j, $i] = $candidates[0];
-                    $cells[$id] = [$x + $i, $y + $j];
-                    $taken[($x + $i).','.($y + $j)] = true;
+            }
+        }
 
-                    return;
-                }
-            }
-        };
-        foreach ($ids as $seed) {
-            if (isset($cells[$seed])) {
-                continue;
-            }
-            $right = [] === $cells ? -1 : max(array_map(static fn (array $cell): int => $cell[0], $cells));
-            $take($seed, $right + 1, 0);
-            $queue = [$seed];
-            while ([] !== $queue) {
+        $grid = new ArchitectureGrid($groupOf);
+        $queue = [];
+        while ($grid->count() < \count($diagram->nodes)) {
+            if ([] !== $queue) {
                 $id = array_shift($queue);
-                foreach ($edges as [$from, $to, [$dx, $dy]]) {
-                    [$other, $sign] = $from === $id ? [$to, 1] : ($to === $id ? [$from, -1] : [null, 0]);
-                    if (null !== $other && !isset($cells[$other]) && \in_array($other, $ids, true)) {
-                        $take($other, $cells[$id][0] + $sign * $dx, $cells[$id][1] + $sign * $dy);
+                foreach ($neighbours[$id] ?? [] as [$other, $dx, $dy]) {
+                    if (!$grid->has($other)) {
+                        [$x, $y] = $grid->cell($id);
+                        $grid->take($other, $x + $dx, $y + $dy);
                         $queue[] = $other;
                     }
                 }
+                continue;
+            }
+            // The services an edge another kept from placing still points at go next, all of them.
+            foreach ($diagram->nodes as $node) {
+                foreach ($grid->has($node->id) ? [] : $links[$node->id] ?? [] as [$other, $dx, $dy]) {
+                    if ($grid->has($other)) {
+                        [$x, $y] = $grid->cell($other);
+                        $grid->take($node->id, $x + $dx, $y + $dy);
+                        $queue[] = $node->id;
+                        break;
+                    }
+                }
+            }
+            if ([] !== $queue) {
+                continue;
+            }
+            // Else the first service left, by one of its group, or in the middle.
+            foreach ($diagram->nodes as $node) {
+                if (!$grid->has($node->id)) {
+                    $target = $grid->middle();
+                    foreach ($near[$node->id] ?? [] as $other) {
+                        if ($grid->has($other)) {
+                            $target = $grid->cell($other);
+                            break;
+                        }
+                    }
+                    $grid->take($node->id, ...$target);
+                    $queue[] = $node->id;
+                    break;
+                }
             }
         }
-        $minX = \PHP_INT_MAX;
-        $minY = \PHP_INT_MAX;
-        foreach ($cells as [$x, $y]) {
-            $minX = min($minX, $x);
-            $minY = min($minY, $y);
-        }
 
-        return array_map(static fn (array $cell): array => [$cell[0] - $minX, $cell[1] - $minY], $cells);
+        return $grid->cells();
     }
 
     /**
-     * Where each column or row starts, $gap apart.
+     * Each edge from its side to its side, straight when they line up,
+     * otherwise the shortest path round the services, off the edges drawn
+     * before. Candidates are tried shortest first, none longer than the
+     * best found, and a bucket index says which services are near.
      *
-     * @param array<int, float> $sizes
-     *
-     * @return array<int, float>
-     */
-    private static function starts(array $sizes, float $gap): array
-    {
-        $last = -1;
-        foreach (array_keys($sizes) as $index) {
-            $last = max($last, $index);
-        }
-        $starts = [];
-        $at = 0.0;
-        for ($index = 0; $index <= $last; ++$index) {
-            $starts[$index] = $at;
-            $at += ($sizes[$index] ?? 0.0) + $gap;
-        }
-
-        return $starts;
-    }
-
-    /**
-     * Each edge from its declared side to its declared side, or the sides
-     * facing each other; straight when they line up, otherwise the
-     * shortest path round the services, off the edges drawn before.
-     *
-     * @param array<string, Rect> $frames
-     * @param array<string, Rect> $headers
-     * @param array<string, Rect> $groups
+     * @param list<array{ArchitectureSide, ArchitectureSide}> $sides
+     * @param array<string, Rect>                             $frames
+     * @param array<string, Rect>                             $headers
+     * @param array<string, Rect>                             $groups
      *
      * @return list<array{relationship: ArchitectureRelationship, connection: OrthogonalConnection}>
      */
-    private function connections(ArchitectureDiagram $diagram, array $frames, array $headers, array $groups, float $gap, float $su): array
+    private function connections(ArchitectureDiagram $diagram, array $sides, array $frames, array $headers, array $groups, float $gap, float $su): array
     {
-        // Several edges on one side of a service share it out.
-        $sides = [];
+        // Several edges on one side of a service share it out, in the order their other ends stand.
         $ends = [];
+        $order = [];
         foreach ($diagram->relationships as $index => $relationship) {
-            [$fromSide, $toSide] = self::sides($relationship, $frames[$relationship->from], $frames[$relationship->to]);
-            $sides[$index] = [$fromSide, $toSide];
+            [$fromSide, $toSide] = $sides[$index];
             $ends[$relationship->from.'|'.$fromSide->value][] = $index.'from';
             $ends[$relationship->to.'|'.$toSide->value][] = $index.'to';
+            $order[$index.'from'] = self::along($fromSide, $frames[$relationship->to]);
+            $order[$index.'to'] = self::along($toSide, $frames[$relationship->from]);
+        }
+        foreach ($ends as $key => $shared) {
+            usort($shared, static fn (string $a, string $b): int => $order[$a] <=> $order[$b]);
+            $ends[$key] = $shared;
         }
         $port = static function (string $id, ArchitectureSide $side, string $end) use ($frames, $ends): Point {
             $frame = $frames[$id];
@@ -354,51 +488,49 @@ final class ArchitectureLayoutEngine
         }
         $xs = array_values(array_unique($xs));
         $ys = array_values(array_unique($ys));
+        $index = RectBuckets::of($frames, 10.0 * $su);
+        $bend = $gap;
 
         $connections = [];
-        $used = [];
-        foreach ($diagram->relationships as $index => $relationship) {
-            [$fromSide, $toSide] = $sides[$index];
-            $start = $port($relationship->from, $fromSide, $index.'from');
-            $end = $port($relationship->to, $toSide, $index.'to');
+        $used = ['h' => [], 'v' => []];
+        foreach ($diagram->relationships as $number => $relationship) {
+            [$fromSide, $toSide] = $sides[$number];
+            $start = $port($relationship->from, $fromSide, $number.'from');
+            $end = $port($relationship->to, $toSide, $number.'to');
             [$fx, $fy] = $fromSide->direction();
             [$tx, $ty] = $toSide->direction();
             $out = new Point($start->x + 1.5 * $su * $fx, $start->y + 1.5 * $su * $fy);
             $in = new Point($end->x + 1.5 * $su * $tx, $end->y + 1.5 * $su * $ty);
 
-            $candidates = [
+            $skip = [$relationship->from => true, $relationship->to => true];
+            $source = $frames[$relationship->from];
+            $target = $frames[$relationship->to];
+            $best = [$start, $out, $in, $end];
+            $bestScore = \INF;
+            self::tryPaths([
                 [$start, $end],
                 [$start, $out, new Point($in->x, $out->y), $in, $end],
                 [$start, $out, new Point($out->x, $in->y), $in, $end],
-            ];
-            foreach ($xs as $x) {
-                $candidates[] = [$start, $out, new Point($x, $out->y), new Point($x, $in->y), $in, $end];
-            }
-            foreach ($ys as $y) {
-                $candidates[] = [$start, $out, new Point($out->x, $y), new Point($in->x, $y), $in, $end];
-            }
-            $others = array_values(array_filter($frames, static fn (string $id): bool => $id !== $relationship->from && $id !== $relationship->to, \ARRAY_FILTER_USE_KEY));
-            $source = $frames[$relationship->from];
-            $target = $frames[$relationship->to];
-
-            $best = [$start, $out, $in, $end];
-            $bestScore = \INF;
-            foreach ($candidates as $points) {
-                $points = self::simplified($points);
-                if (!self::axisAligned($points) || !self::clear($points, $others, 0.25 * $su) || !self::keepsOut($points, $source, $target)) {
-                    continue;
+            ], $best, $bestScore, $index, $skip, $source, $target, $used, $headers, $bend, $su);
+            // A path through a gap bends twice more than these: it is worth trying only when they fail or cost more.
+            if ($bestScore > abs($end->x - $start->x) + abs($end->y - $start->y) + 2.0 * $bend) {
+                $candidates = [];
+                foreach (Channels::between($xs, $out->x, $in->x) as $x) {
+                    $candidates[] = [$start, $out, new Point($x, $out->y), new Point($x, $in->y), $in, $end];
                 }
-                $score = self::length($points) + (\count($points) - 2) * $gap
-                    + self::overlaps($points, $used) * 4.0 * $gap
-                    + \count(array_filter($headers, static fn (Rect $header): bool => !self::clear($points, [$header], 0.0))) * 2.0 * $gap;
-                if ($score < $bestScore - 0.01) {
-                    $best = $points;
-                    $bestScore = $score;
+                foreach (Channels::between($ys, $out->y, $in->y) as $y) {
+                    $candidates[] = [$start, $out, new Point($out->x, $y), new Point($in->x, $y), $in, $end];
                 }
+                self::tryPaths($candidates, $best, $bestScore, $index, $skip, $source, $target, $used, $headers, $bend, $su);
             }
             $best = self::simplified($best);
             for ($i = 1; $i < \count($best); ++$i) {
-                $used[] = [$best[$i - 1], $best[$i]];
+                [$a, $b] = [$best[$i - 1], $best[$i]];
+                if (abs($a->y - $b->y) < 0.01) {
+                    $used['h'][(int) round($a->y)][] = [min($a->x, $b->x), max($a->x, $b->x), $a->y];
+                } elseif (abs($a->x - $b->x) < 0.01) {
+                    $used['v'][(int) round($a->x)][] = [min($a->y, $b->y), max($a->y, $b->y), $a->x];
+                }
             }
             $middle = intdiv(\count($best) - 1, 2);
             $label = new Point(($best[$middle]->x + $best[$middle + 1]->x) / 2.0, ($best[$middle]->y + $best[$middle + 1]->y) / 2.0);
@@ -419,19 +551,45 @@ final class ArchitectureLayoutEngine
     }
 
     /**
-     * The sides an edge was written with, or the ones that face each other.
+     * Tries $candidates shortest first, none longer than the best found,
+     * and keeps the cheapest that is square, clear of the other services
+     * and out of its own ends but where it leaves and enters them.
      *
-     * @return array{ArchitectureSide, ArchitectureSide}
+     * @param list<non-empty-list<Point>>                                                                             $candidates
+     * @param non-empty-list<Point>                                                                                   $best
+     * @param array<string, true>                                                                                     $skip
+     * @param array{h: array<int, list<array{float, float, float}>>, v: array<int, list<array{float, float, float}>>} $used
+     * @param array<string, Rect>                                                                                     $headers
      */
-    private static function sides(ArchitectureRelationship $relationship, Rect $from, Rect $to): array
+    private static function tryPaths(array $candidates, array &$best, float &$bestScore, RectBuckets $index, array $skip, Rect $source, Rect $target, array $used, array $headers, float $bend, float $su): void
     {
-        $dx = ($to->x + $to->width / 2.0) - ($from->x + $from->width / 2.0);
-        $dy = ($to->y + $to->height / 2.0) - ($from->y + $from->height / 2.0);
-        [$toward, $back] = abs($dx) >= abs($dy)
-            ? ($dx >= 0.0 ? [ArchitectureSide::Right, ArchitectureSide::Left] : [ArchitectureSide::Left, ArchitectureSide::Right])
-            : ($dy >= 0.0 ? [ArchitectureSide::Bottom, ArchitectureSide::Top] : [ArchitectureSide::Top, ArchitectureSide::Bottom]);
+        $candidates = array_map(self::simplified(...), $candidates);
+        $costs = array_map(static fn (array $points): float => self::length($points) + (\count($points) - 2) * $bend, $candidates);
+        asort($costs);
+        foreach ($costs as $candidate => $score) {
+            if ($score >= $bestScore - 0.01) {
+                break;
+            }
+            $points = $candidates[$candidate];
+            if (!self::axisAligned($points) || !self::clear($points, $index, $skip, 0.25 * $su) || !self::keepsOut($points, $source, $target)) {
+                continue;
+            }
+            $score += self::overlaps($points, $used) * 4.0 * $bend
+                + \count(array_filter($headers, static fn (Rect $header): bool => !self::crossesNone($points, [$header]))) * 2.0 * $bend;
+            if ($score < $bestScore - 0.01) {
+                $best = $points;
+                $bestScore = $score;
+            }
+        }
+    }
 
-        return [$relationship->fromSide ?? $toward, $relationship->toSide ?? $back];
+    /**
+     * Where $other stands along a side: its centre's x for the top and
+     * bottom sides, its y for the left and right ones.
+     */
+    private static function along(ArchitectureSide $side, Rect $other): float
+    {
+        return $side->isHorizontal() ? $other->y + $other->height / 2.0 : $other->x + $other->width / 2.0;
     }
 
     private static function portSide(ArchitectureSide $side): PortSide
@@ -506,7 +664,7 @@ final class ArchitectureLayoutEngine
      */
     private static function keepsOut(array $points, Rect $source, Rect $target): bool
     {
-        return self::clear($points, [self::shrunk($source), self::shrunk($target)], 0.0);
+        return self::crossesNone($points, [self::shrunk($source), self::shrunk($target)]);
     }
 
     private static function shrunk(Rect $rect): Rect
@@ -515,19 +673,16 @@ final class ArchitectureLayoutEngine
     }
 
     /**
-     * @param list<Point> $points
-     * @param list<Rect>  $rects
+     * Whether the path keeps $clearance off every service but those of $skip.
+     *
+     * @param list<Point>         $points
+     * @param array<string, true> $skip
      */
-    private static function clear(array $points, array $rects, float $clearance): bool
+    private static function clear(array $points, RectBuckets $frames, array $skip, float $clearance): bool
     {
         for ($i = 1; $i < \count($points); ++$i) {
-            [$a, $b] = [$points[$i - 1], $points[$i]];
-            foreach ($rects as $rect) {
-                $left = $rect->x - $clearance;
-                $right = $rect->x + $rect->width + $clearance;
-                $top = $rect->y - $clearance;
-                $bottom = $rect->y + $rect->height + $clearance;
-                if (min($a->x, $b->x) < $right && max($a->x, $b->x) > $left && min($a->y, $b->y) < $bottom && max($a->y, $b->y) > $top) {
+            foreach ($frames->near($points[$i - 1], $points[$i], $clearance) as $id) {
+                if (!isset($skip[$id]) && !self::crossesNone([$points[$i - 1], $points[$i]], [$frames->rect($id)], $clearance)) {
                     return false;
                 }
             }
@@ -537,23 +692,45 @@ final class ArchitectureLayoutEngine
     }
 
     /**
-     * How many segments of $points run along a segment of $used.
+     * Whether no segment of the path enters any of $rects grown by $clearance.
      *
-     * @param list<Point>               $points
-     * @param list<array{Point, Point}> $used
+     * @param list<Point> $points
+     * @param list<Rect>  $rects
+     */
+    private static function crossesNone(array $points, array $rects, float $clearance = 0.0): bool
+    {
+        for ($i = 1; $i < \count($points); ++$i) {
+            [$a, $b] = [$points[$i - 1], $points[$i]];
+            foreach ($rects as $rect) {
+                if (min($a->x, $b->x) < $rect->x + $rect->width + $clearance && max($a->x, $b->x) > $rect->x - $clearance
+                    && min($a->y, $b->y) < $rect->y + $rect->height + $clearance && max($a->y, $b->y) > $rect->y - $clearance) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * How many segments of $points run along a segment of $used, which
+     * keeps the horizontal ones by their rounded y, the vertical ones by
+     * their rounded x.
+     *
+     * @param list<Point>                                                                                             $points
+     * @param array{h: array<int, list<array{float, float, float}>>, v: array<int, list<array{float, float, float}>>} $used
      */
     private static function overlaps(array $points, array $used): int
     {
         $count = 0;
         for ($i = 1; $i < \count($points); ++$i) {
             [$a, $b] = [$points[$i - 1], $points[$i]];
-            foreach ($used as [$c, $d]) {
-                $horizontal = abs($a->y - $b->y) < 0.5 && abs($c->y - $d->y) < 0.5 && abs($a->y - $c->y) < 0.5
-                    && min(max($a->x, $b->x), max($c->x, $d->x)) - max(min($a->x, $b->x), min($c->x, $d->x)) > 1.0;
-                $vertical = abs($a->x - $b->x) < 0.5 && abs($c->x - $d->x) < 0.5 && abs($a->x - $c->x) < 0.5
-                    && min(max($a->y, $b->y), max($c->y, $d->y)) - max(min($a->y, $b->y), min($c->y, $d->y)) > 1.0;
-                if ($horizontal || $vertical) {
-                    ++$count;
+            [$kind, $at, $low, $high] = abs($a->y - $b->y) < 0.5 ? ['h', $a->y, min($a->x, $b->x), max($a->x, $b->x)] : ['v', $a->x, min($a->y, $b->y), max($a->y, $b->y)];
+            for ($key = (int) round($at) - 1; $key <= (int) round($at) + 1; ++$key) {
+                foreach ($used[$kind][$key] ?? [] as [$from, $to, $line]) {
+                    if (abs($line - $at) < 0.5 && min($high, $to) - max($low, $from) > 1.0) {
+                        ++$count;
+                    }
                 }
             }
         }
@@ -577,7 +754,7 @@ final class ArchitectureLayoutEngine
     /**
      * Left, top, right and bottom of the frames and every edge point.
      *
-     * @param array<string, Rect>                                                                   $frames
+     * @param array<int|string, Rect>                                                               $frames
      * @param list<array{relationship: ArchitectureRelationship, connection: OrthogonalConnection}> $connections
      *
      * @return array{float, float, float, float}
