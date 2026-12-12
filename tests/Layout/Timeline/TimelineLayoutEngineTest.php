@@ -15,6 +15,7 @@ use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\Tests\Support\SceneText;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Diagram\Timeline\TimelineDiagram;
 use Atelier\Diagram\Timeline\TimelineDiagramBuilder;
@@ -89,7 +90,7 @@ final class TimelineLayoutEngineTest extends TestCase
         foreach ([Theme::default(), Theme::blueprint()] as $theme) {
             $scene = $this->scene("timeline\n    title Quarterly roadmap review for the platform engineering organisation, including infrastructure, developer experience and security\n    2024 : One\n", $theme);
 
-            $this->assertTextInsideTheCanvas($scene, $theme);
+            $this->assertSame([], SceneText::cropped($scene, $theme));
         }
     }
 
@@ -158,23 +159,5 @@ final class TimelineLayoutEngineTest extends TestCase
             }
         }
         $this->fail('No text '.$text);
-    }
-
-    private function assertTextInsideTheCanvas(Scene $scene, Theme $theme): void
-    {
-        $measurer = ThemeTextMeasurer::for($theme);
-        foreach ($scene->nodes as $node) {
-            if (!$node instanceof TextNode) {
-                continue;
-            }
-            $width = $measurer->measureLine($node->text, $node->style->fontSize, $node->style->fontWeight)->width;
-            $left = match ($node->style->anchor) {
-                TextAnchor::Start => $node->x,
-                TextAnchor::Middle => $node->x - $width / 2.0,
-                TextAnchor::End => $node->x - $width,
-            };
-            $this->assertGreaterThanOrEqual(0.0, $left, $node->text);
-            $this->assertLessThanOrEqual($scene->width, $left + $width, $node->text);
-        }
     }
 }

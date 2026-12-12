@@ -4,16 +4,25 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Layout\Journey;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Journey\JourneyActor;
 use Atelier\Diagram\Journey\JourneyDiagram;
 use Atelier\Diagram\Journey\JourneyDiagramBuilder;
 use Atelier\Diagram\Journey\JourneySection;
 use Atelier\Diagram\Journey\JourneyTask;
 use Atelier\Diagram\Layout\Journey\JourneyLayoutEngine;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
+use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
+use Atelier\Diagram\Scene\CircleNode;
+use Atelier\Diagram\Scene\LineNode;
+use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
+use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\Tests\Support\SceneText;
 use Atelier\Diagram\Theme\Theme;
+use Atelier\Layout\Text\FontWeight;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -43,112 +52,89 @@ final class JourneyLayoutEngineTest extends TestCase
         $this->assertStringContainsString('Customer + PSP', $svg);
     }
 
-    public function testScoreBandsCoverEveryColorAndFill(): void
+    public function testEachFaceSitsAsHighAsItsScoreAndSmilesOrFrownsWithIt(): void
     {
         $builder = (new JourneyDiagramBuilder())->section('Spectrum');
-        foreach ([1, 2, 3, 4, 5] as $score) {
+        foreach ([3, 1, 5, 2, 4] as $score) {
             $builder->task('Step '.$score, $score, ['Customer']);
         }
-
-        $scene = (new JourneyLayoutEngine())->layout($builder->build(), Theme::default());
-
-        $scoreTexts = array_values(array_filter(
-            $scene->nodes,
-            static fn ($node): bool => $node instanceof TextNode && \in_array($node->text, ['1', '2', '3', '4', '5'], true),
-        ));
-
-        $this->assertCount(5, $scoreTexts);
-    }
-
-    public function testScoreStylingFollowsTheme(): void
-    {
-        $theme = Theme::mono();
-        $builder = (new JourneyDiagramBuilder())->section('Spectrum');
-        foreach ([1, 2, 3, 4, 5] as $score) {
-            $builder->task('Step '.$score, $score, ['Customer']);
-        }
-
+        $theme = Theme::default();
         $scene = (new JourneyLayoutEngine())->layout($builder->build(), $theme);
 
-        $legacyScale = [
-            '#dc2626', '#ea580c', '#d97706', '#16a34a', '#059669',
-            '#fee2e2', '#ffedd5', '#fef3c7', '#dcfce7', '#d1fae5',
-        ];
-        $rects = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode));
-        $this->assertEmpty(array_filter(
-            $rects,
-            static fn (RectNode $node): bool => \in_array($node->style->fill, $legacyScale, true)
-                || \in_array($node->style->stroke, $legacyScale, true),
-        ));
-
-        $washes = [];
-        foreach ($rects as $rect) {
-            if (\is_string($rect->style->fill) && str_starts_with($rect->style->fill, $theme->accentColors[0]) && $theme->accentColors[0] !== $rect->style->fill) {
-                $washes[$rect->style->fill] = true;
-            }
+        $faces = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof CircleNode && $node->r > $theme->spacingUnit));
+        $this->assertCount(5, $faces);
+        $heights = [];
+        foreach ($faces as $index => $face) {
+            $heights[[3, 1, 5, 2, 4][$index]] = $face->cy;
         }
-        $this->assertCount(5, $washes);
+        ksort($heights);
+        for ($score = 2; $score <= 5; ++$score) {
+            $this->assertLessThan($heights[$score - 1], $heights[$score], 'A better score sits higher.');
+        }
 
-        $scoreTexts = array_values(array_filter(
-            $scene->nodes,
-            static fn ($node): bool => $node instanceof TextNode && \in_array($node->text, ['1', '2', '3', '4', '5'], true),
-        ));
-        $this->assertCount(5, $scoreTexts);
-        foreach ($scoreTexts as $scoreText) {
-            $this->assertSame($theme->backgroundColor, $scoreText->style->fill);
+        // A straight mouth at 3; the others bend down into a smile above 3, up into a frown below.
+        $mouths = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode));
+        $this->assertCount(4, $mouths);
+        $this->assertSame([1, 0, 1, 0], array_map(static fn (PathNode $mouth): int => (int) explode(' ', $mouth->data)[8], $mouths));
+        $this->assertCount(1, array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode && LineStyle::Solid === $node->style->lineStyle));
+        $this->assertCount(5, array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode && LineStyle::Dashed === $node->style->lineStyle));
+    }
+
+    public function testCardsShareOneRowUnderSectionHeadersThatSpanTheirTasks(): void
+    {
+        $scene = $this->scene("journey\n    section Discover\n      See an ad: 3: Customer\n      Click through: 4: Customer\n    section Buy\n      Add to cart: 4: Customer\n      Confirm: 2: Customer\n      Track parcel: 3: Customer\n", Theme::default());
+        $cards = $this->cards($scene);
+        $headers = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && null === $node->style->stroke && $node->height > 3.0 * Theme::default()->spacingUnit));
+
+        $this->assertCount(5, $cards);
+        $this->assertCount(1, array_unique(array_map(static fn (RectNode $card): float => $card->y, $cards)));
+        $this->assertCount(1, array_unique(array_map(static fn (RectNode $card): float => $card->width, $cards)));
+        $this->assertCount(2, $headers);
+        $this->assertSame([$cards[0]->x, $cards[1]->x + $cards[1]->width], [$headers[0]->x, $headers[0]->x + $headers[0]->width]);
+        $this->assertSame([$cards[2]->x, $cards[4]->x + $cards[4]->width], [$headers[1]->x, $headers[1]->x + $headers[1]->width]);
+        $this->assertNotSame($cards[0]->style->stroke, $cards[2]->style->stroke, 'Each section has its color.');
+    }
+
+    public function testTaskAndActorTextStayInsideTheirCardAndApart(): void
+    {
+        $theme = Theme::default();
+        $scene = $this->scene("journey\n    section Buy\n      Add to cart: 4: Customer\n      Enter shipping address and payment details on a small screen: 1: Customer, Support agent, Payment provider, Fraud check service\n      Confirm: 2: Customer\n      Receive confirmation e-mail: 5: Customer, Mailer\n      Track parcel: 3: Customer, Carrier\n", $theme);
+        $card = $this->cards($scene)[1];
+        $task = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && FontWeight::Bold === $node->style->fontWeight && $node->x > $card->x && $node->x < $card->x + $card->width && \strlen($node->text) > 1));
+        $actors = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && $theme->mutedTextColor === $node->style->fill && $node->x > $card->x && $node->x < $card->x + $card->width));
+
+        $this->assertGreaterThan(1, \count($actors));
+        foreach ([...$task, ...$actors] as $line) {
+            [$left, $right] = SceneText::span($line, $theme);
+            $this->assertGreaterThan($card->x, $left, $line->text);
+            $this->assertLessThan($card->x + $card->width, $right, $line->text);
+            $this->assertLessThan($card->y + $card->height, $line->y + 0.3 * $line->style->fontSize, $line->text.' stays above the bottom edge.');
+        }
+        $this->assertLessThan($actors[0]->y - $actors[0]->style->fontSize, $task[\count($task) - 1]->y, 'The task text ends above the actors.');
+    }
+
+    public function testATitleWiderThanTheTasksWidensTheCanvas(): void
+    {
+        foreach ([Theme::default(), Theme::blueprint()] as $theme) {
+            $scene = $this->scene("journey\n    title Quarterly roadmap review for the platform engineering organisation, including infrastructure, developer experience and security\n    section A\n      One: 3: Me\n", $theme);
+
+            $this->assertSame([], SceneText::cropped($scene, $theme));
         }
     }
 
-    public function testScoreWashFallsBackToTheNodeFillWhenTheAccentIsNotSixDigitHex(): void
+    private function scene(string $source, Theme $theme): Scene
     {
-        $diagram = (new JourneyDiagramBuilder())
-            ->section('Browse')
-            ->task('Open product page', 5, ['Customer'])
-            ->build();
+        $diagram = Diagram::fromMermaid($source)->getModel();
+        \assert($diagram instanceof JourneyDiagram);
 
-        $scene = (new JourneyLayoutEngine())->layout($diagram, new Theme(
-            backgroundColor: '#ffffff',
-            nodeFillColor: '#f8fafc',
-            nodeStrokeColor: '#334155',
-            textColor: '#1e293b',
-            mutedTextColor: '#64748b',
-            accentColors: ['rebeccapurple'],
-            fontFamily: 'Helvetica, Arial, sans-serif',
-            fontSize: 14.0,
-            spacingUnit: 8.0,
-        ));
-
-        $cards = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 'rebeccapurple' === $node->style->stroke));
-        $this->assertCount(1, $cards);
-        $this->assertSame('#f8fafc', $cards[0]->style->fill);
+        return (new JourneyLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($diagram, $theme);
     }
 
-    public function testMixFallsBackWhenNodeFillIsNotSixDigitHex(): void
+    /**
+     * @return list<RectNode>
+     */
+    private function cards(Scene $scene): array
     {
-        $diagram = (new JourneyDiagramBuilder())
-            ->section('Browse')
-            ->task('Open product page', 5, ['Customer'])
-            ->build();
-
-        $theme = new Theme(
-            backgroundColor: '#ffffff',
-            nodeFillColor: '#abc',
-            nodeStrokeColor: '#334155',
-            textColor: '#1e293b',
-            mutedTextColor: '#64748b',
-            accentColors: ['#2563eb'],
-            fontFamily: 'Helvetica, Arial, sans-serif',
-            fontSize: 14.0,
-            spacingUnit: 8.0,
-        );
-
-        $scene = (new JourneyLayoutEngine())->layout($diagram, $theme);
-
-        $laneFills = array_values(array_filter(
-            $scene->nodes,
-            static fn ($node): bool => $node instanceof RectNode && '#abc' === $node->style->fill,
-        ));
-
-        $this->assertNotEmpty($laneFills);
+        return array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && null !== $node->style->stroke));
     }
 }

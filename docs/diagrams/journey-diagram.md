@@ -23,7 +23,7 @@ A journey diagram models a user experience as ordered tasks grouped into section
 
 The model lives in `Atelier\Diagram\Journey\`: `JourneyDiagram` (sections plus an optional `Title`), `JourneySection` (a title and a non-empty list of tasks), `JourneyTask` (`text`, integer `score`, non-empty list of actors), and `JourneyActor` (a name). All model classes are immutable.
 
-Reach for it to trace how a user moves through a flow and how each step feels: a checkout, an onboarding, a support case. It is a diagram type, not a chart type. The score renders as a compact badge and card intensity, without axes, scales, or quantitative plotting. Use a [timeline](timeline-diagram.md) instead when you are ordering events over time rather than scoring experience steps.
+Reach for it to trace how a user moves through a flow and how each step feels: a checkout, an onboarding, a support case. It is a diagram type, not a chart type. The score renders as a badge on the card and, as in Mermaid, as a face below it, as high as the score, so the faces trace how the journey feels; there are no axes or scales. Use a [timeline](timeline-diagram.md) instead when you are ordering events over time rather than scoring experience steps.
 
 ## Format
 
@@ -68,7 +68,7 @@ Diagram::of($diagram)->saveSvg('checkout.svg');
   | `$text` | `string` | Non-empty title. |
 
 `section()`
-: Starts a new section lane. An empty title throws.
+: Starts a new section. An empty title throws.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -93,16 +93,16 @@ Diagram::of($diagram)->saveSvg('checkout.svg');
 
 | Setting | Default | Effect |
 |---|---|---|
-| `title(string)` | none | heading above the lanes |
-| `Theme::accentColors` | per preset | the first accent washes task cards, at an intensity following the score |
+| `title(string)` | none | heading above the tasks |
+| `Theme::accentColors` | per preset | one per section: its header, and the edge, wash and badge of its task cards |
 
-- **Determinism**: layout is source-order based; sections become left-to-right lanes and tasks stack top-to-bottom within a lane, so the same model always yields the same SVG.
+- **Determinism**: layout is source-order based; the tasks of every section run left to right on one row, so the same model always yields the same SVG.
 
-`Layout\Journey\JourneyLayoutEngine` renders each section as a vertical lane with a header, then lays its tasks out as source-order cards carrying wrapped task text, a score badge, and compact actor captions.
+`Layout\Journey\JourneyLayoutEngine` lays the tasks out as Mermaid does: one row of equal cards under a header per section that spans its tasks, each card carrying wrapped task text, a score badge and its actors joined with `+`, all as tall as the fullest card. Below each card, a dashed line holds a face as high as the score: smiling above 3, neutral at 3, sad below.
 
 ## Themes
 
-Journey diagrams use `nodeFillColor` (mixed toward `backgroundColor` for the lane body), `nodeStrokeColor` (lane borders and header rule), `textColor` (titles and task text), `mutedTextColor` (actor captions), `backgroundColor` (canvas), and the `fontFamily` / `fontSize` pair. Task cards derive their wash and badge from `accentColors[0]`; the score on the badge is in `inkOn()` of it.
+Each section takes the next of `accentColors`: its header is filled with it, its title in `inkOn()` of it, and its task cards are edged in it, washed with it over `backgroundColor`, and carry a badge in it with the score in `inkOn()`. Task text uses `textColor`, actors `mutedTextColor`; faces are filled with `nodeFillColor`, outlined in `nodeStrokeColor`, their eyes and mouth in `textColor`, on dashed lines in `mutedTextColor`. Text uses the `fontFamily` / `fontSize` pair.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 
