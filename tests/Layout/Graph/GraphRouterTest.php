@@ -139,6 +139,33 @@ final class GraphRouterTest extends TestCase
         $this->assertSame(PortSide::Bottom, $back->end->side);
     }
 
+    public function testNoChannelRunsBetweenTwoAttachedNodesAndLoopsMakeWayForTheLink(): void
+    {
+        // b and its note n sit side by side, the gap between them right
+        // under a and over c.
+        $frames = [
+            'a' => new Rect(100.0, 0.0, 100.0, 40.0),
+            'b' => new Rect(-20.0, 100.0, 100.0, 40.0),
+            'n' => new Rect(220.0, 100.0, 100.0, 40.0),
+            'c' => new Rect(100.0, 200.0, 100.0, 40.0),
+        ];
+        $edges = [['a', 'c'], ['b', 'b']];
+        $rankOf = ['a' => 0, 'b' => 1, 'n' => 1, 'c' => 2];
+        $spans = [[0.0, 40.0], [100.0, 140.0], [200.0, 240.0]];
+        $router = new GraphRouter();
+
+        $free = $router->route($edges, $frames, $rankOf, $spans, Direction::TopToBottom, self::SU)['connections'];
+        $this->assertSame([150.0], array_values(array_unique(array_map(static fn (Point $point): float => $point->x, $free[0]->points))));
+
+        [$skip, $loop] = $router->route($edges, $frames, $rankOf, $spans, Direction::TopToBottom, self::SU, attached: [['n', 'b']])['connections'];
+        $this->assertCount(6, $skip->points);
+        $this->assertTrue($skip->points[2]->x < -20.0 || $skip->points[2]->x > 320.0, 'the skip goes round b and its note');
+        // The loop keeps to the lower half of b's side, clear of a link
+        // from the top of it.
+        $this->assertGreaterThan(117.0, min($loop->startPoint()->y, $loop->endPoint()->y));
+        $this->assertGreaterThan(min($free[1]->startPoint()->y, $free[1]->endPoint()->y), min($loop->startPoint()->y, $loop->endPoint()->y));
+    }
+
     public function testChannelsThroughTheSameRanksStayApart(): void
     {
         $frames = [

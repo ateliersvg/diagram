@@ -64,6 +64,12 @@ final readonly class GraphRouter
     public const float LOOP_SPAN = 0.7;
 
     /**
+     * Share of a side, at its far end, the ends of its self-loops keep to
+     * when a node attached beside the loops' side links to the near end.
+     */
+    public const float LOOP_SPAN_ASIDE = 0.5;
+
+    /**
      * @param list<array{0: string, 1: string}>                                       $edges     [from id, to id]
      * @param array<string, Rect>                                                     $frames    placed nodes by id
      * @param array<string, int>                                                      $rankOf    rank of each node, in the order drawn along the flow
@@ -72,11 +78,12 @@ final readonly class GraphRouter
      * @param list<array{0: float, 1: float, 2: int, 3: int, 4: array<string, true>}> $clusters  where each cluster spans across the flow, its first and last rank, its nodes
      * @param float                                                                   $pitch     largest spacing between two ports on one side, in spacing units
      * @param float                                                                   $stub      how far an edge runs straight out of a rank before it bends
+     * @param list<array{0: string, 1: string}>                                       $attached  pairs of nodes of one rank drawn as one, which no channel runs between
      *
      * @return array{connections: list<OrthogonalConnection>, gaps: array<int, float>} one connection per edge;
      *                                                                                 the room the bends need in each gap
      */
-    public function route(array $edges, array $frames, array $rankOf, array $rankSpans, Direction $direction, float $su, array $labels = [], array $clusters = [], float $pitch = self::PORT_PITCH, float $stub = 0.0): array
+    public function route(array $edges, array $frames, array $rankOf, array $rankSpans, Direction $direction, float $su, array $labels = [], array $clusters = [], float $pitch = self::PORT_PITCH, float $stub = 0.0, array $attached = []): array
     {
         $horizontal = $direction->isHorizontal();
         $rects = $horizontal ? array_map(self::transposed(...), $frames) : $frames;
@@ -126,6 +133,15 @@ final readonly class GraphRouter
         $spanOf = [];
         foreach ($rects as $id => $rect) {
             $nodeSpans[$rankOf[$id]][] = $spanOf[$rankOf[$id]][(string) $id] = [$rect->x, $rect->x + $rect->width + ($trails[$id] ?? 0.0)];
+        }
+        // A node's loops make way, at the far end of their side, for the
+        // link to a node attached after it.
+        $aside = [];
+        foreach ($attached as [$one, $other]) {
+            if ($rankOf[$one] === $rankOf[$other]) {
+                $aside[$position[$one] < $position[$other] ? $one : $other] = true;
+                $nodeSpans[$rankOf[$one]][] = [min($spanOf[$rankOf[$one]][$one][0], $spanOf[$rankOf[$one]][$other][0]), max($spanOf[$rankOf[$one]][$one][1], $spanOf[$rankOf[$one]][$other][1])];
+            }
         }
         $free = new RankChannels(\count($rankSpans), $nodeSpans, $clusters, self::CHANNEL_PITCH * $su);
         $channelOf = [];
@@ -177,7 +193,7 @@ final readonly class GraphRouter
             $source = $rects[$from];
             $target = $rects[$to];
             if (isset($loops[$from]) && $from === $to) {
-                $connections[] = self::loop($source, (int) array_search($index, $loops[$from], true), \count($loops[$from]), $su * $pitch / self::PORT_PITCH, $pitch * $su, $horizontal);
+                $connections[] = self::loop($source, (int) array_search($index, $loops[$from], true), \count($loops[$from]), $su * $pitch / self::PORT_PITCH, $pitch * $su, $horizontal, isset($aside[$from]));
                 continue;
             }
             if (isset($beside[$index])) {
@@ -802,12 +818,15 @@ final readonly class GraphRouter
      * between two neighbouring ends: the loops stack, so that their
      * labels, beside them, do too.
      */
-    private static function loop(Rect $rect, int $k, int $count, float $su, float $pitch, bool $horizontal): OrthogonalConnection
+    private static function loop(Rect $rect, int $k, int $count, float $su, float $pitch, bool $horizontal, bool $aside = false): OrthogonalConnection
     {
         $side = $rect->x + $rect->width;
         $reach = $side + self::LOOP_REACH * $su;
-        $step = min(self::LOOP_SPAN * $rect->height / (2 * $count - 1), 2.0 * $pitch);
-        $out = $rect->y + $rect->height / 2.0 - (2 * $count - 1) * $step / 2.0 + 2 * $k * $step;
+        // Spread over the middle of the side, or over the far half of it,
+        // just short of the end.
+        [$span, $middle] = $aside ? [self::LOOP_SPAN_ASIDE, 1.0 - self::LOOP_SPAN_ASIDE / 2.0 - 0.05] : [self::LOOP_SPAN, 0.5];
+        $step = min($span * $rect->height / (2 * $count - 1), 2.0 * $pitch);
+        $out = $rect->y + $middle * $rect->height - (2 * $count - 1) * $step / 2.0 + 2 * $k * $step;
         $points = [new Point($side, $out), new Point($reach, $out), new Point($reach, $out + $step), new Point($side, $out + $step)];
 
         return self::connection($points, PortSide::Right, PortSide::Right, $horizontal);

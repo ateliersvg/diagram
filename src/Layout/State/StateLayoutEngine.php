@@ -224,7 +224,7 @@ final class StateLayoutEngine
         }
         $top = $margin + $this->titles->blockHeight($diagram->title, $theme);
         $placed = $this->graphs->arrange(
-            new Graph($sizes, $graphEdges, $diagram->direction, $labelRoom, layers: array_map(static fn (array $layer): array => array_map(static fn (int $vertex): string => 'v'.$vertex, $layer), $layers), nodeGap: 4.0 * $su, rankGap: 6.0 * $su),
+            new Graph($sizes, $graphEdges, $diagram->direction, $labelRoom, layers: array_map(static fn (array $layer): array => array_map(static fn (int $vertex): string => 'v'.$vertex, $layer), $layers), nodeGap: 4.0 * $su, rankGap: 6.0 * $su, attached: array_map(static fn (int $vertex, StateNote $note): array => ['v'.$vertex, 'v'.$index[$note->state]], array_keys($notes), $notes)),
             $su,
             $margin,
             $top,
@@ -254,6 +254,19 @@ final class StateLayoutEngine
         /** @var list<NodeInterface> $labelNodes */
         $labelNodes = [];
         $space = LabelSpace::of($frames, 8.0 * $su)->within(new Rect(0.0, 0.0, $placed->width, $placed->height));
+        // A note's link, drawn under the state and the note: labels keep
+        // off it.
+        $looped = [];
+        foreach ($diagram->transitions as $transition) {
+            if ($transition->from === $transition->to) {
+                $looped[$transition->from] = true;
+            }
+        }
+        $links = [];
+        foreach ($notes as $vertex => $note) {
+            $links[$vertex] = self::link($frames['v'.$index[$note->state]], $frames['v'.$vertex], !$note->left && isset($looped[$note->state]), $tb);
+            $space->addPath($links[$vertex], -1);
+        }
         foreach ($connections as $position => $connection) {
             $space->addPath($connection->points, $position);
             $end = $connection->endPoint();
@@ -286,9 +299,8 @@ final class StateLayoutEngine
             $h = $frame->height;
 
             if (isset($notes[$i])) {
-                $owner = $frames['v'.$index[$notes[$i]->state]];
-                [$ox, $oy] = [$owner->x + $owner->width / 2.0, $owner->y + $owner->height / 2.0];
-                $edgeNodes[] = new LineNode($ox, $oy, $cx, $cy, $noteLinkStyle);
+                [$from, $to] = $links[$i];
+                $edgeNodes[] = new LineNode($from->x, $from->y, $to->x, $to->y, $noteLinkStyle);
                 $shapeNodes[] = new RectNode($cx - $w / 2.0, $cy - $h / 2.0, $w, $h, $noteStyle, 2.0);
                 $rowTop = $cy - $h / 2.0 + 0.7 * $su;
                 foreach (explode("\n", $notes[$i]->text) as $row) {
@@ -400,5 +412,24 @@ final class StateLayoutEngine
         }
 
         return $data.\sprintf(' L %s %s', PathData::number($points[$last][0]), PathData::number($points[$last][1]));
+    }
+
+    /**
+     * A note's link: from the middle of its state to the middle of the
+     * note, or, past the state's self-loops, which then keep to the far
+     * half of the side facing the note, from the near end of that side to
+     * the near part of the note.
+     *
+     * @return array{0: Point, 1: Point}
+     */
+    private static function link(Rect $owner, Rect $note, bool $pastLoops, bool $tb): array
+    {
+        if (!$pastLoops) {
+            return [new Point($owner->x + $owner->width / 2.0, $owner->y + $owner->height / 2.0), new Point($note->x + $note->width / 2.0, $note->y + $note->height / 2.0)];
+        }
+
+        return $tb
+            ? [new Point($owner->right(), $owner->y + 0.2 * $owner->height), new Point($note->x, $note->y + 0.3 * $note->height)]
+            : [new Point($owner->x + 0.2 * $owner->width, $owner->bottom()), new Point($note->x + 0.3 * $note->width, $note->y)];
     }
 }

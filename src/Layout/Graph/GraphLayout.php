@@ -71,7 +71,7 @@ final readonly class GraphLayout
 
             return $id;
         };
-        $joins = $graph->edges;
+        $joins = [...$graph->edges, ...$graph->attached];
         foreach ($clusters->members as $members) {
             foreach ($members as $member) {
                 $joins[] = [$members[0], $member];
@@ -115,7 +115,7 @@ final readonly class GraphLayout
             }
             $layers = null === $graph->layers ? null : array_values(array_filter(array_map(static fn (array $layer): array => array_values(array_filter($layer, static fn (string $id): bool => isset($in[$id]))), $graph->layers)));
             $subClusters = $clusters->only($part);
-            $sub = new Graph(array_intersect_key($graph->sizes, $in), $edges, $graph->direction, $labels, $subClusters, array_intersect_key($graph->titles, $subClusters->labels), $layers, $graph->nodeGap, $graph->rankGap, $graph->portPitch, $graph->stub);
+            $sub = new Graph(array_intersect_key($graph->sizes, $in), $edges, $graph->direction, $labels, $subClusters, array_intersect_key($graph->titles, $subClusters->labels), $layers, $graph->nodeGap, $graph->rankGap, $graph->portPitch, $graph->stub, array_values(array_filter($graph->attached, static fn (array $pair): bool => isset($in[$pair[0]]))));
             $arranged[] = $this->single($sub, $subClusters, $su, 0.0, 0.0, 0.0, 0.0);
             $edgesOf[] = $indexes;
         }
@@ -293,7 +293,7 @@ final readonly class GraphLayout
             foreach ($clusters->spans($placed, $across, $roomAcross, $trails) as $id => [$low, $high]) {
                 $obstacles[] = [$crossOrigin + $low, $crossOrigin + $high, $clusterRanks[$id][0], $clusterRanks[$id][1], $members[$id]];
             }
-            $routed = $this->router->route($edgeEnds, $frames, $rankOf, $rankSpans, $graph->direction, $su, $labelReach, $obstacles, $graph->portPitch, $graph->stub);
+            $routed = $this->router->route($edgeEnds, $frames, $rankOf, $rankSpans, $graph->direction, $su, $labelReach, $obstacles, $graph->portPitch, $graph->stub, $graph->attached);
             $connections = $routed['connections'];
 
             $settled = true;

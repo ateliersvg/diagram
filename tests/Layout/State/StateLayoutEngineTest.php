@@ -9,7 +9,9 @@ use Atelier\Diagram\Layout\State\StateLayoutEngine;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
 use Atelier\Diagram\Scene\CircleNode;
+use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\PathNode;
+use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\State\State;
 use Atelier\Diagram\State\StateDiagram;
@@ -177,6 +179,68 @@ final class StateLayoutEngineTest extends TestCase
             }
         }
         $this->assertSame([3, 3, 4], [$onStart, $onEnd, $onDiamond]);
+    }
+
+    public function testNotesStayBesideTheirStatesAndKeepEdgesAndLabelsOff(): void
+    {
+        // The review's notes example: left to right, a note left of a state
+        // is above it, one right of it below.
+        $source = "stateDiagram-v2\n    direction LR\n    State1: The state with a note\n    note right of State1\n        Important information! You can write\n        notes.\n    end note\n    State1 --> State2\n    note left of State2 : This is the note to the left.\n    State2 --> State3 : a long transition label here\n    note right of State3 : right note\n    State3 --> State1 : back\n";
+        $theme = Theme::default();
+        $scene = (new StateLayoutEngine())->layout(Diagram::fromMermaid($source)->getModel(), $theme);
+
+        $pairs = [['The state with a note', 'notes.', false], ['State2', 'This is the note to the left.', true], ['State3', 'right note', false]];
+        $edges = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => !str_ends_with($path->data, 'Z')));
+        $links = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
+        $halos = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 0.96 === $node->style->opacity));
+        $this->assertCount(3, $links);
+        foreach ($pairs as [$state, $text, $above]) {
+            $owner = self::boxOf($scene, $state);
+            $note = self::boxOf($scene, $text);
+            $this->assertTrue($note->x < $owner->right() && $owner->x < $note->right(), "{$text} is beside {$state}");
+            $this->assertSame($above, $note->bottom() <= $owner->y, "{$text} is on its side of {$state}");
+            // Nothing runs between a state and its note.
+            $between = new Rect(max($owner->x, $note->x), min($owner->bottom(), $note->bottom()), min($owner->right(), $note->right()) - max($owner->x, $note->x), max($owner->y, $note->y) - min($owner->bottom(), $note->bottom()));
+            self::assertPathsClearOf($edges, [$between]);
+        }
+        // No label sits on a note's link.
+        foreach ($links as $link) {
+            foreach ($halos as $halo) {
+                $this->assertFalse(self::crosses($halo, $link), \sprintf('A label at %s,%s sits on a note link.', $halo->x, $halo->y));
+            }
+        }
+    }
+
+    public function testANoteLinkClearsTheSelfLoopsOnItsSide(): void
+    {
+        $theme = Theme::default();
+        $scene = (new StateLayoutEngine())->layout(Diagram::fromMermaid("stateDiagram-v2\n    [*] --> A\n    A --> A : again\n    note right of A : a note\n    A --> B\n")->getModel(), $theme);
+
+        $link = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode))[0];
+        $a = self::boxOf($scene, 'A');
+        $loop = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => self::pathPoints($path)[0][0] >= $a->right() - 0.01))[0];
+        $points = self::pathPoints($loop);
+        $reach = new Rect($a->right(), min(array_column($points, 1)), max(array_column($points, 0)) - $a->right(), max(array_column($points, 1)) - min(array_column($points, 1)));
+        $this->assertFalse(self::crosses($reach, $link), 'the link runs clear of the loop');
+        $this->assertFalse(self::crosses(self::boxOf($scene, 'again'), $link), 'the link runs clear of the loop\'s label');
+        $this->assertGreaterThan($a->right() + 0.01, self::boxOf($scene, 'a note')->x);
+    }
+
+    /**
+     * Whether a straight line passes through a rect.
+     */
+    private static function crosses(Rect|RectNode $rect, LineNode $line): bool
+    {
+        [$x, $y, $w, $h] = [$rect->x, $rect->y, $rect->width, $rect->height];
+        for ($t = 0.0; $t <= 1.0; $t += 0.005) {
+            $px = $line->x1 + $t * ($line->x2 - $line->x1);
+            $py = $line->y1 + $t * ($line->y2 - $line->y1);
+            if ($px > $x + 0.5 && $px < $x + $w - 0.5 && $py > $y + 0.5 && $py < $y + $h - 0.5) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function testPureCycleWithoutASourceStateIsLaidOut(): void

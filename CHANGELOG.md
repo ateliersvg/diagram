@@ -96,6 +96,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 ### Fixed
 
+- State notes: a note with no transition of its own could be packed away from its state; an edge could run between a state and its note, its label on the note's link; and a note's link crossed the state's self-loops on the note's side. A note stays beside its state as one obstacle, labels keep off its link, and the loops keep to the far half of the side, the link leaving from the near end
 - A relationship label inside a C4 boundary, or an edge label inside a flowchart subgraph with a `fill` style, sat on a patch of the page colour; its halo takes the fill of the innermost boundary or subgraph holding it
 - State transitions at a choice, or at the start or end, stopped on the square around the diamond or circle, short of the shape when off its middle; they end on the diamond or circle, as flowchart edges end on their shapes
 - A flowchart subgraph whose id is listed inside another subgraph nests in it, as in Mermaid, instead of failing with "references unknown node"; a subgraph that lists only itself, or only subgraphs that end up elsewhere, is drawn as a box with its title
