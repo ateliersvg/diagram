@@ -239,7 +239,8 @@ final class RequirementLayoutEngine
         foreach (array_keys($node->fields) as $name) {
             $width = max(
                 $width,
-                1.5 * $this->measurer->measureLine($name.':', 0.85 * $theme->fontSize, FontWeight::Bold)->width,
+                // Browser fonts run a little wider than the estimate.
+                1.1 * $this->measurer->measureLine($name.':', 0.85 * $theme->fontSize, FontWeight::Bold)->width,
             );
         }
 

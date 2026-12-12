@@ -169,6 +169,11 @@ final class RequirementLayoutEngineTest extends TestCase
         $name = array_values(array_filter($texts, static fn (TextNode $node): bool => 'verifymethod:' === $node->text))[0];
         $value = array_values(array_filter($texts, static fn (TextNode $node): bool => 'inspection' === $node->text))[0];
 
-        $this->assertGreaterThan(115.0, $value->x - $name->x);
+        // The value clears the name by the column gap, and no more than a
+        // tenth of the name besides.
+        $theme = Theme::default();
+        $width = self::textFrame($scene, 'verifymethod:')->width;
+        $this->assertGreaterThanOrEqual($width + 1.5 * $theme->spacingUnit, $value->x - $name->x);
+        $this->assertLessThanOrEqual(1.1 * $width + 1.5 * $theme->spacingUnit + 0.01, $value->x - $name->x);
     }
 }
