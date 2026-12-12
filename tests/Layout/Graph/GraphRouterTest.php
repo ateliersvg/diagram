@@ -434,4 +434,20 @@ final class GraphRouterTest extends TestCase
 
         $this->assertTrue($routed['connections'][0]->isStraight());
     }
+
+    public function testALabelThatFitsBesideItsEdgeLeavesTheEdgeWhereItStands(): void
+    {
+        // a -> b carries a label 240 across; c -> d reaches d 110 to its
+        // right, under the label's middle, but e leaves room on the left.
+        $frames = [
+            'e' => new Rect(-300.0, 0.0, 100.0, 40.0),
+            'a' => new Rect(0.0, 0.0, 100.0, 40.0),
+            'c' => new Rect(300.0, 0.0, 100.0, 40.0),
+            'b' => new Rect(0.0, 100.0, 100.0, 40.0),
+            'd' => new Rect(110.0, 100.0, 100.0, 40.0),
+        ];
+        $routed = (new GraphRouter())->route([['a', 'b'], ['c', 'd']], $frames, ['e' => 0, 'a' => 0, 'c' => 0, 'b' => 1, 'd' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU, [0 => [20.0, 240.0]]);
+
+        $this->assertSame([50.0], array_values(array_unique(array_map(static fn (Point $point): float => $point->x, $routed['connections'][0]->points))));
+    }
 }

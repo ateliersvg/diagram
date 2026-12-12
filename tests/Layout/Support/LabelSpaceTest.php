@@ -79,4 +79,27 @@ final class LabelSpaceTest extends TestCase
         $this->assertSame(2000, $free);
         $this->assertLessThan(20 * 2000, $space->probes);
     }
+
+    public function testALongSegmentIsKeptOnceAndStillSeenAllAlong(): void
+    {
+        memory_reset_peak_usage();
+        $before = memory_get_peak_usage();
+        $space = new LabelSpace();
+        // Two thousand edges each crossing a page 64 000 wide, then going
+        // down 6 400: a grid of 64 px cells would file every one in a
+        // thousand cells.
+        for ($edge = 0; $edge < 2000; ++$edge) {
+            $space->addPath([new Point(0.0, 10.0 * $edge), new Point(64000.0, 10.0 * $edge), new Point(64000.0, 10.0 * $edge + 6400.0)], $edge);
+        }
+        $this->assertLessThan(8_000_000, memory_get_peak_usage() - $before);
+
+        // Across the page, down it, and in a cell of its own.
+        $this->assertFalse($space->isFree(new Rect(40000.0, 5.0, 10.0, 10.0)));
+        $this->assertFalse($space->isFree(new Rect(63995.0, 20000.0, 10.0, 10.0)));
+        $this->assertTrue($space->isFree(new Rect(40000.0, 1.0, 10.0, 8.0)));
+        $this->assertTrue($space->isFree(new Rect(40000.0, 1.0, 10.0, 8.0), 0));
+        $space->addPath([new Point(5.0, 30000.0), new Point(5.0, 30010.0)], 9999);
+        $this->assertFalse($space->isFree(new Rect(0.0, 30000.0, 10.0, 10.0)));
+        $this->assertTrue($space->isFree(new Rect(0.0, 30000.0, 10.0, 10.0), 9999));
+    }
 }

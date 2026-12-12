@@ -10,7 +10,9 @@ use Atelier\Layout\Geometry\Rect;
 /**
  * What a label must keep clear of: boxes, and the segments of edges, kept
  * in a grid of square cells so that a query only looks at what lies in the
- * cells it touches. Built once for a diagram; each label placed joins it.
+ * cells it touches. A segment across or along the page is kept once, in
+ * the row or column of cells it runs through, however long it is. Built
+ * once for a diagram; each label placed joins it.
  *
  * Touching is not overlapping: a rect that only shares an edge with a box,
  * or a segment that runs along a rect's side, is free.
@@ -45,6 +47,20 @@ final class LabelSpace
      */
     private array $cells = [];
 
+    /**
+     * Segments across the page, by the row of cells they run through.
+     *
+     * @var array<int, list<int>>
+     */
+    private array $rows = [];
+
+    /**
+     * Segments down the page, by the column of cells they run through.
+     *
+     * @var array<int, list<int>>
+     */
+    private array $columns = [];
+
     public function __construct(
         private readonly float $cell = 64.0,
     ) {
@@ -69,6 +85,16 @@ final class LabelSpace
         $this->items[] = $rect;
         $this->owners[] = $owner;
         [$left, $top, $right, $bottom] = $this->span($rect);
+        if (0.0 === $rect->height && $right > $left) {
+            $this->rows[$top][] = $item;
+
+            return;
+        }
+        if (0.0 === $rect->width && $bottom > $top) {
+            $this->columns[$left][] = $item;
+
+            return;
+        }
         for ($column = $left; $column <= $right; ++$column) {
             for ($row = $top; $row <= $bottom; ++$row) {
                 $this->cells[$column][$row][] = $item;
@@ -140,21 +166,29 @@ final class LabelSpace
     private function overlapping(Rect $rect, ?int $owner, bool $first): array
     {
         [$left, $top, $right, $bottom] = $this->span($rect);
-        $seen = [];
-        $hits = [];
+        $lists = [];
         for ($column = $left; $column <= $right; ++$column) {
             for ($row = $top; $row <= $bottom; ++$row) {
-                foreach ($this->cells[$column][$row] ?? [] as $item) {
-                    if (isset($seen[$item]) || (null !== $owner && $owner === $this->owners[$item])) {
-                        continue;
-                    }
-                    $seen[$item] = true;
-                    ++$this->probes;
-                    if (self::overlap($this->items[$item], $rect)) {
-                        $hits[] = $item;
-                        if ($first) {
-                            return $hits;
-                        }
+                $lists[] = $this->cells[$column][$row] ?? [];
+            }
+            $lists[] = $this->columns[$column] ?? [];
+        }
+        for ($row = $top; $row <= $bottom; ++$row) {
+            $lists[] = $this->rows[$row] ?? [];
+        }
+        $seen = [];
+        $hits = [];
+        foreach ($lists as $items) {
+            foreach ($items as $item) {
+                if (isset($seen[$item]) || (null !== $owner && $owner === $this->owners[$item])) {
+                    continue;
+                }
+                $seen[$item] = true;
+                ++$this->probes;
+                if (self::overlap($this->items[$item], $rect)) {
+                    $hits[] = $item;
+                    if ($first) {
+                        return $hits;
                     }
                 }
             }

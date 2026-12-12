@@ -278,6 +278,32 @@ final class GraphEdgesTest extends TestCase
         }
     }
 
+    public function testADenseDiagramStaysWithinItsMemory(): void
+    {
+        // A hundred requirements and six hundred labelled relations, every
+        // one but the first reached from six earlier ones.
+        $source = "requirementDiagram\n";
+        for ($node = 0; $node < 100; ++$node) {
+            $source .= "  requirement R{$node} {\n    id: {$node}\n  }\n";
+        }
+        $kinds = ['contains', 'satisfies', 'traces', 'verifies'];
+        $count = 0;
+        for ($node = 1; $node < 100; ++$node) {
+            foreach ([($node * 7) % $node, ($node * 13 + 5) % $node, intdiv($node, 2), ($node * 31 + 3) % $node, $node - 1, ($node * 3) % $node] as $from) {
+                $source .= "  R{$from} - {$kinds[$count++ % 4]} -> R{$node}\n";
+            }
+        }
+        $model = Diagram::fromMermaid($source)->getModel();
+
+        memory_reset_peak_usage();
+        $before = memory_get_peak_usage();
+        LayoutRegistry::default()->layout($model, Theme::default());
+
+        // About 8 MB; filing long segments in every cell they cross, and
+        // every channel's label room through all its ranks, took 37.
+        $this->assertLessThan(20_000_000, memory_get_peak_usage() - $before);
+    }
+
     private static function overlap(Rect $a, Rect $b): bool
     {
         return $a->x < $b->x + $b->width - 0.5 && $b->x < $a->x + $a->width - 0.5 && $a->y < $b->y + $b->height - 0.5 && $b->y < $a->y + $a->height - 0.5;

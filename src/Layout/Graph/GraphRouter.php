@@ -133,14 +133,16 @@ final readonly class GraphRouter
             [$from, $to] = $edges[$index];
             $low = min($rankOf[$from], $rankOf[$to]) + 1;
             $high = max($rankOf[$from], $rankOf[$to]) - 1;
-            // A label sits on the channel, so the channel keeps room for it.
+            // A label sits on the middle of the channel, so the channel
+            // keeps room for it through the middle rank or two.
             $half = ($labels[$index][1] ?? 0.0) / 2.0;
+            $label = [intdiv($low + $high, 2), intdiv($low + $high + 1, 2)];
             // The legs into the gaps at either end run beside the nodes of
             // the ranks there: the channel keeps clear of those it does
             // not join, or it would run on into their edges.
             $nextTo = array_values(array_diff_key(($spanOf[$low - 1] ?? []) + ($spanOf[$high + 1] ?? []), [$from => true, $to => true]));
-            $channel = $free->nearest((self::centre($rects[$from]) + self::centre($rects[$to])) / 2.0, $low, $high, max(self::CHANNEL_MARGIN * $su, $half), $half, $from, $to, $nextTo);
-            $free->claim($channel, $low, $high, $half);
+            $channel = $free->nearest((self::centre($rects[$from]) + self::centre($rects[$to])) / 2.0, $low, $high, self::CHANNEL_MARGIN * $su, $half, $from, $to, $nextTo, $label);
+            $free->claim($channel, $low, $high, $half, $label);
             $channelOf[$index] = $channel;
         }
 
@@ -482,44 +484,48 @@ final readonly class GraphRouter
                 $blocks[] = $block;
             }
             $others = $crossing[$gap] ?? [];
+            sort($others);
             foreach ($blocks as [$first, $offsets, $centre]) {
                 // The block moves the least it takes for its labels to
                 // clear the edges crossing the level.
                 $at = static fn (int $k, float $shift): float => $centre - ($offsets[\count($offsets) - 1] + $offsets[0]) / 2.0 + $offsets[$k] + $shift;
                 $half = static fn (int $k): float => isset($labels[$members[$first + $k][1]]) ? $width($members[$first + $k][1]) / 2.0 + 1.0 : self::PORT_MIN_PITCH * $su / 2.0;
-                $shifts = [0.0];
-                foreach (array_keys($offsets) as $k) {
-                    foreach ($others as $other) {
-                        $shifts[] = $other - $at($k, 0.0) - $half($k);
-                        $shifts[] = $other - $at($k, 0.0) + $half($k);
-                    }
-                }
-                usort($shifts, static fn (float $a, float $b): int => [abs($a), $a] <=> [abs($b), $b]);
                 // A label over its edge, or beside it on the outer side of
-                // the block within the nodes' and clusters' span, is clear when no other
-                // edge runs under it.
+                // the block within the nodes' and clusters' span, is clear
+                // when no other edge runs under it.
                 $clear = static function (float $shift) use ($offsets, $others, $at, $half, $span): bool {
                     foreach (array_keys($offsets) as $k) {
                         $x = $at($k, $shift);
-                        $spots = [[$x - $half($k), $x + $half($k)]];
-                        if (0 === $k && $x - 2.0 * $half($k) >= $span[0]) {
-                            $spots[] = [$x - 2.0 * $half($k), $x];
+                        if (self::emptyBetween($others, $x - $half($k), $x + $half($k))) {
+                            continue;
                         }
-                        if (\count($offsets) - 1 === $k && $x + 2.0 * $half($k) <= $span[1]) {
-                            $spots[] = [$x, $x + 2.0 * $half($k)];
+                        if (0 === $k && $x - 2.0 * $half($k) >= $span[0] && self::emptyBetween($others, $x - 2.0 * $half($k), $x)) {
+                            continue;
                         }
-                        $free = array_filter($spots, static fn (array $spot): bool => [] === array_filter($others, static fn (float $other): bool => $other > $spot[0] + 0.01 && $other < $spot[1] - 0.01));
-                        if ([] === $free) {
-                            return false;
+                        if (\count($offsets) - 1 === $k && $x + 2.0 * $half($k) <= $span[1] && self::emptyBetween($others, $x, $x + 2.0 * $half($k))) {
+                            continue;
                         }
+
+                        return false;
                     }
 
                     return true;
                 };
                 $shift = 0.0;
-                foreach ($shifts as $shift) {
-                    if ($clear($shift)) {
-                        break;
+                if (!$clear(0.0)) {
+                    $shifts = [];
+                    foreach (array_keys($offsets) as $k) {
+                        foreach ($others as $other) {
+                            foreach ([$other - $at($k, 0.0) - $half($k), $other - $at($k, 0.0) + $half($k)] as $candidate) {
+                                $shifts[] = [abs($candidate), $candidate];
+                            }
+                        }
+                    }
+                    sort($shifts);
+                    foreach ($shifts as [, $shift]) {
+                        if ($clear($shift)) {
+                            break;
+                        }
                     }
                 }
                 foreach (array_keys($offsets) as $k) {
@@ -533,6 +539,27 @@ final readonly class GraphRouter
         }
 
         return $lanes;
+    }
+
+    /**
+     * Whether none of the sorted values lies strictly between $low and
+     * $high.
+     *
+     * @param list<float> $sorted
+     */
+    private static function emptyBetween(array $sorted, float $low, float $high): bool
+    {
+        [$first, $last] = [0, \count($sorted)];
+        while ($first < $last) {
+            $middle = intdiv($first + $last, 2);
+            if ($sorted[$middle] <= $low + 0.01) {
+                $first = $middle + 1;
+            } else {
+                $last = $middle;
+            }
+        }
+
+        return !isset($sorted[$first]) || $sorted[$first] >= $high - 0.01;
     }
 
     /**
