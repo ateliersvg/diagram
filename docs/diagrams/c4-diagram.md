@@ -238,9 +238,9 @@ An index past the end of `accentColors` wraps round.
 
 `Theme::neutral()` on the example: warm paper, rust outlines for the buyer and the containers, a plum database, and a grey dashed outline for Stripe. The `orders / HTTPS` arrow enters the boundary through its header, beside the title.
 
-<img src="../images/c4-diagram-theme.svg" alt="The shop platform C4 view in the neutral preset: rust and plum boxes on warm paper, the boundary dashed">
+<img src="../images/gallery/c4-diagram-neutral.svg" alt="The shop platform C4 view in the neutral preset: rust and plum boxes on warm paper, the boundary dashed">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

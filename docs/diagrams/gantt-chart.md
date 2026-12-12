@@ -182,7 +182,7 @@ In lenient mode, `click`, `topAxis` and a `todayMarker` other than `off` are dro
 
 ## Styling
 
-No style statements: a gantt chart rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../theming.md), and the `done`, `active` and `crit` tags.
+No style statements: a gantt chart rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../guides/theming.md), and the `done`, `active` and `crit` tags.
 
 ## Layout and options
 
@@ -214,9 +214,9 @@ A label inside a bar is written in `inkOn()` of the bar. A `done` bar is its sec
 
 `Theme::neutral()` on the example: earth-coloured bands and bars on warm paper.
 
-<img src="../images/gantt-chart-theme.svg" alt="The release plan in the neutral preset: rust, slate and green sections on a beige canvas">
+<img src="../images/gallery/gantt-chart-neutral.svg" alt="The release plan in the neutral preset: rust, slate and green sections on a beige canvas">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

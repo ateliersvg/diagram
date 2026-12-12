@@ -279,9 +279,9 @@ How it is drawn (`Layout\ClassDiagram\ClassDiagramLayoutEngine`):
 
 `Theme::blueprint()` on the example: a navy grid, white outlines and a monospace font. The halo behind `contains` hides the grid lines under it.
 
-<img src="../images/class-diagram-theme.svg" alt="The shapes and orders class diagram in the blueprint preset: white outlines and monospace text on a navy grid">
+<img src="../images/gallery/class-diagram-blueprint.svg" alt="The shapes and orders class diagram in the blueprint preset: white outlines and monospace text on a navy grid">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

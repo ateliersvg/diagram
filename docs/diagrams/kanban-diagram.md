@@ -171,9 +171,9 @@ How it is drawn (`Layout\Kanban\KanbanLayoutEngine`):
 
 `Theme::blueprint()` on the example: a navy grid and a monospace font.
 
-<img src="../images/kanban-diagram-theme.svg" alt="The delivery board in the blueprint preset: three navy columns with tinted headers, white-outlined cards and monospace text on a grid">
+<img src="../images/gallery/kanban-diagram-blueprint.svg" alt="The delivery board in the blueprint preset: three navy columns with tinted headers, white-outlined cards and monospace text on a grid">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

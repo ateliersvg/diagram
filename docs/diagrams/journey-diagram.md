@@ -125,7 +125,7 @@ Style statements are rejected in both modes: lenient mode drops nothing in a jou
 
 ## Styling
 
-No style statements: a journey rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../theming.md).
+No style statements: a journey rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../guides/theming.md).
 
 ## Layout and options
 
@@ -155,9 +155,9 @@ Section titles and scores are written in `inkOn()` of the section colour.
 
 `Theme::neutral()` on the example: a rust and a slate section on warm paper.
 
-<img src="../images/journey-diagram-theme.svg" alt="The checkout journey in the neutral preset: a rust Browse section and a slate Payment section on a beige canvas">
+<img src="../images/gallery/journey-diagram-neutral.svg" alt="The checkout journey in the neutral preset: a rust Browse section and a slate Payment section on a beige canvas">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

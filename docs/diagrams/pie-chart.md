@@ -88,7 +88,7 @@ Style statements are rejected in both modes: lenient mode drops nothing in a pie
 |---|---|---|
 | two slices with the same label | rejected | one slice per label |
 | values that are all zero | rejected | at least one value above zero |
-| `config: pie:` (`textPosition`, `donutHole`, `highlightSlice`) and `themeVariables` in the frontmatter | ignored, with a warning | a [theme](../theming.md) |
+| `config: pie:` (`textPosition`, `donutHole`, `highlightSlice`) and `themeVariables` in the frontmatter | ignored, with a warning | a [theme](../guides/theming.md) |
 
 ## Builder API
 
@@ -124,7 +124,7 @@ Style statements are rejected in both modes: lenient mode drops nothing in a pie
 
 ## Styling
 
-No style statements: a pie chart rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../theming.md).
+No style statements: a pie chart rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../guides/theming.md).
 
 ## Layout and options
 
@@ -154,9 +154,9 @@ Percentages are written in `inkOn()` of their slice. When a chart has more slice
 
 `Theme::mono()` on the example: six grays, so five slices still differ.
 
-<img src="../images/pie-chart-theme.svg" alt="The build time pie chart in the mono preset: five slices in grays from black to light gray">
+<img src="../images/gallery/pie-chart-mono.svg" alt="The build time pie chart in the mono preset: five slices in grays from black to light gray">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

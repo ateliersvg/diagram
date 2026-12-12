@@ -173,13 +173,16 @@ use Atelier\Diagram\Theme\Theme;
 $diagram->toSvg(Theme::dark());
 ```
 
-`default`, `dark`, `blueprint`, `mono`, and `neutral`. See [Theming](docs/theming.md).
+`default`, `dark`, `blueprint`, `mono`, and `neutral`. A Mermaid source's `config: theme:` picks
+`default`, `dark` or `neutral`; a theme passed to `toSvg()` wins. See [Theming](docs/guides/theming.md),
+and the [gallery](docs/gallery.md) for every type in every preset.
 
 ## Documentation
 
 - [Getting started](docs/getting-started.md): install, first diagram, first render.
 - [Every diagram type](docs/diagrams/overview.md): the seventeen side by side.
-- [Theming](docs/theming.md): presets, and the fields each one sets.
+- [Theming](docs/guides/theming.md): presets and their values, your own theme, CSS variables.
+- [Gallery](docs/gallery.md): every diagram type in the five presets.
 - [Renderers](docs/renderers.md): SVG, Markdown, and canonical Mermaid.
 - [Coming from Mermaid](docs/coming-from-mermaid.md): what reads the same, what differs, and how to check your sources.
 - [Mermaid reference](docs/reference/mermaid.md): detection, common syntax, lenient mode, diagnostics, and a compatibility matrix.

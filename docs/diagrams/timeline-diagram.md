@@ -90,7 +90,7 @@ Style statements are rejected in both modes: lenient mode drops nothing in a tim
 | Mermaid feature | Here | Write instead |
 |---|---|---|
 | `timeline TD`, `timeline LR` (a direction after the header) | rejected | `timeline`: lanes always run left to right |
-| `timeline: disableMulticolor`, `themeVariables`, `logLevel` in the frontmatter or an init directive | ignored, with a warning | a [theme](../theming.md) |
+| `timeline: disableMulticolor`, `themeVariables`, `logLevel` in the frontmatter or an init directive | ignored, with a warning | a [theme](../guides/theming.md) |
 | `theme: base` or `forest` | ignored, with a warning | a preset, or a theme of your own |
 
 ## Builder API
@@ -127,7 +127,7 @@ Style statements are rejected in both modes: lenient mode drops nothing in a tim
 
 ## Styling
 
-No style statements: a timeline rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../theming.md).
+No style statements: a timeline rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../guides/theming.md).
 
 ## Layout and options
 
@@ -158,9 +158,9 @@ The period in its chip is written in `inkOn()` of the section colour.
 
 `Theme::blueprint()` on the example: a navy grid, a monospace font, and the preset's cyan and pink accents for the two sections.
 
-<img src="../images/timeline-diagram-theme.svg" alt="The product launch timeline in the blueprint preset: cyan and pink period chips on a navy grid">
+<img src="../images/gallery/timeline-diagram-blueprint.svg" alt="The product launch timeline in the blueprint preset: cyan and pink period chips on a navy grid">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

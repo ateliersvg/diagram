@@ -12,8 +12,10 @@ declare(strict_types=1);
  *
  * A type page's figures are drawn from its example in docs/examples: the
  * Mermaid source (<page>.mmd) when the type has one, the builder (<page>.php)
- * otherwise. The page quotes the same files. Each figure has a Theme::default()
- * version and a Theme::dark() twin, both plain colours on an opaque canvas.
+ * otherwise. The page quotes the same files. Each example is drawn in the five
+ * presets: Theme::default() and its Theme::dark() twin, which open the page,
+ * and blueprint(), mono() and neutral() for the gallery (docs/gallery.md);
+ * the page's Themes section shows one of these three.
  */
 
 use Atelier\Diagram\Diagram;
@@ -45,53 +47,27 @@ $example = static function (string $page) use ($examples, $source): Diagram {
 };
 
 $presets = [
-    'default' => Theme::default(...),
-    'dark' => Theme::dark(...),
     'blueprint' => Theme::blueprint(...),
     'mono' => Theme::mono(...),
     'neutral' => Theme::neutral(...),
 ];
 
-/*
- * Page => the preset its Themes section shows, other than default() and
- * dark(), which every page shows already.
- */
-$pages = [
-    'flowchart' => 'blueprint',
-    'state-diagram' => 'neutral',
-    'sequence-diagram' => 'mono',
-    'class-diagram' => 'blueprint',
-    'er-diagram' => 'neutral',
-    'requirement-diagram' => 'mono',
-    'c4-diagram' => 'neutral',
-    'architecture-diagram' => 'blueprint',
-    'block-diagram' => 'mono',
-    'gantt-chart' => 'neutral',
-    'timeline-diagram' => 'blueprint',
-    'git-graph' => 'mono',
-    'journey-diagram' => 'neutral',
-    'pie-chart' => 'mono',
-    'venn-diagram' => 'blueprint',
-    'mindmap-diagram' => 'neutral',
-    'kanban-diagram' => 'blueprint',
-];
+/** @var array<string, array{title: string, preset: string}> $pages */
+$pages = require __DIR__.'/doc-pages.php';
 
 $figures = [];
-foreach ($pages as $page => $preset) {
+foreach (array_keys($pages) as $page) {
     $figures[$page] = static fn (): string => $example($page)->toSvg(Theme::default());
     $figures[$page.'-dark'] = static fn (): string => $example($page)->toSvg(Theme::dark());
-    $figures[$page.'-theme'] = static fn (): string => $example($page)->toSvg($presets[$preset]());
+    foreach (['blueprint', 'mono', 'neutral'] as $preset) {
+        $figures['gallery/'.$page.'-'.$preset] = static fn (): string => $example($page)->toSvg($presets[$preset]());
+    }
 }
 
 // Variants a page shows in its "Layout and options" section.
 $figures['flowchart-direction'] = static fn (): string => Diagram::fromMermaid(str_replace('flowchart TD', 'flowchart LR', $source('flowchart')))->toSvg(Theme::default());
 $figures['state-diagram-direction'] = static fn (): string => Diagram::fromMermaid(str_replace("    direction LR\n", '', $source('state-diagram')))->toSvg(Theme::default());
 $figures['venn-diagram-two-sets'] = static fn (): string => $example('venn-diagram-two-sets')->toSvg(Theme::default());
-
-// One diagram in every preset, for the theming guide.
-foreach ($presets as $name => $preset) {
-    $figures['theme-'.$name] = static fn (): string => $example('state-diagram')->toSvg($preset());
-}
 
 // The README hero: exactly the Quick start source.
 $quickStart = static function () use ($root): string {

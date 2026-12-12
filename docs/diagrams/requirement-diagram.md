@@ -205,9 +205,9 @@ An index past the end of `accentColors` wraps round.
 
 `Theme::mono()` on the example: the two kinds of box differ by a shade of grey, and the relationships by their line and label.
 
-<img src="../images/requirement-diagram-theme.svg" alt="The checkout requirement diagram in the mono preset: dark grey header bands, black lines">
+<img src="../images/gallery/requirement-diagram-mono.svg" alt="The checkout requirement diagram in the mono preset: dark grey header bands, black lines">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

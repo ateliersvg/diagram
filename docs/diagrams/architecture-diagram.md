@@ -241,9 +241,9 @@ Badge text takes `Theme::inkOn()` of the badge colour. The wash needs a six-digi
 
 `Theme::blueprint()` on the example: a navy grid, a monospace font, and the person, database and queue kinds in cyan, amber and orange.
 
-<img src="../images/architecture-diagram-theme.svg" alt="The checkout platform in the blueprint preset: services with coloured kind badges in framed groups on a navy grid">
+<img src="../images/gallery/architecture-diagram-blueprint.svg" alt="The checkout platform in the blueprint preset: services with coloured kind badges in framed groups on a navy grid">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

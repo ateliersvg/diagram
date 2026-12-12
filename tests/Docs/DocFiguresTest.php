@@ -10,8 +10,9 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The committed figures are exactly what tools/doc-figures.php draws from
- * docs/examples: run `php tools/generate-doc-figures.php` after changing an
- * example, a figure, or the rendering.
+ * docs/examples, and docs/gallery.md what tools/doc-gallery.php writes: run
+ * `php tools/generate-doc-figures.php` after changing an example, a figure,
+ * or the rendering.
  */
 #[CoversNothing]
 final class DocFiguresTest extends TestCase
@@ -44,6 +45,11 @@ final class DocFiguresTest extends TestCase
                 $this->assertArrayHasKey($slug, $figures, "docs/images/{$slug}.svg is drawn by no figure");
             }
         }
+    }
+
+    public function testGalleryIsUpToDate(): void
+    {
+        $this->assertSame(require \dirname(__DIR__, 2).'/tools/doc-gallery.php', file_get_contents(\dirname(__DIR__, 2).'/docs/gallery.md'), 'docs/gallery.md is stale: run php tools/generate-doc-figures.php');
     }
 
     /**

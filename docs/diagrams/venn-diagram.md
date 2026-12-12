@@ -186,9 +186,9 @@ How it is drawn (`Layout\Venn\VennLayoutEngine`):
 
 `Theme::blueprint()` on the example: the circles over a navy grid, the labels in a monospace font.
 
-<img src="../images/venn-diagram-theme.svg" alt="The three skill sets in the blueprint preset: translucent cyan, pink and violet circles over a navy grid, with monospace labels">
+<img src="../images/gallery/venn-diagram-blueprint.svg" alt="The three skill sets in the blueprint preset: translucent cyan, pink and violet circles over a navy grid, with monospace labels">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

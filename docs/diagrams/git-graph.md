@@ -231,9 +231,9 @@ How it is drawn (`Layout\Git\GitLayoutEngine`):
 
 `Theme::mono()` on the example: the lanes in two greys; the name of the light one, too faint to read as text, takes the text colour.
 
-<img src="../images/git-graph-theme.svg" alt="The release history in the mono preset: a dark grey main lane, a light grey feature lane, tags in white badges">
+<img src="../images/gallery/git-graph-mono.svg" alt="The release history in the mono preset: a dark grey main lane, a light grey feature lane, tags in white badges">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

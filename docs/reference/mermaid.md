@@ -117,7 +117,7 @@ The source's theme applies when `toSvg()`, `toSvgDocument()` or `saveSvg()` is g
 
 Mermaid's `neutral` is a grayscale theme for print. `Theme::neutral()` here is warm paper with earth accents; for grayscale, pass `Theme::mono()`.
 
-Other settings (`themeVariables`, `look`, `layout`, `flowchart`, a `%%{wrap}%%` directive…) are not applied. Each one is a warning in `ParseResult::getWarnings()`, such as `Ignored setting look`, in strict and lenient mode alike. A directive that cannot be read is reported and skipped; an init directive that cannot be read drops the other init directives too, as in Mermaid. None of them fails the parse.
+Other settings (`themeVariables`, `look`, `layout`, `flowchart`, a `%%{wrap}%%` directive…) are not applied. Each one is a warning in `ParseResult::getWarnings()`, such as `Ignored setting look`, in strict and lenient mode alike. A directive that cannot be read is reported and skipped; an init directive that cannot be read drops the other init directives too, as in Mermaid. None of them fails the parse. See [Theming](../guides/theming.md#mermaid-themes) for the manual equivalents of `themeVariables`.
 
 ## Line breaks
 

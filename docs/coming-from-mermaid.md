@@ -131,7 +131,7 @@ $theme = Theme::default()
 echo Diagram::fromMermaid($source)->toSvg($theme);
 ```
 
-See [Theming](theming.md).
+See [Theming](guides/theming.md).
 
 ## Unsupported features, by type
 

@@ -17,7 +17,7 @@ $diagram->saveSvg('diagram.svg');      // same, written to a file
 $document = $diagram->toSvgDocument(); // Atelier\Svg\Document
 ```
 
-All three accept an optional `Theme` (see [Theming](theming.md)). `saveSvg()` throws `RuntimeException` when the file cannot be written.
+All three accept an optional `Theme` (see [Theming](guides/theming.md)). `saveSvg()` throws `RuntimeException` when the file cannot be written.
 
 `SvgRenderer` itself maps Scene nodes 1:1 to SVG elements: rects, circles, lines, paths, text, and groups. Coordinates are rounded to 2 decimals. `ShapeStyle` controls stroke width, dash pattern, line caps, and line joins without exposing SVG types to the layout layer. `TextStyle` carries font family, size, anchor, fill, and `Atelier\Layout\Text\FontWeight`, matching the shared text measurement layer used by layout engines. No `<marker>` elements: arrowheads arrive from layout as filled paths, so the output works in any SVG consumer.
 

@@ -10,7 +10,7 @@ A block diagram is a grid of labelled blocks, optionally framed in groups, joine
 <figure class="diagram-intro">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/block-diagram-dark.svg">
-<img src="../images/block-diagram.svg" alt="A block diagram on a three-column grid: LayoutSolver points to Grid and, labelled measures, to TextBlock; Grid points into a Primitives group holding Rect and Insets">
+<img src="../images/block-diagram.svg" alt="A block diagram on a three-column grid: LayoutSolver points to Grid and, labelled measures, to TextBlock; Grid points into a dashed group holding Rect and Insets">
 </picture>
 <figcaption>The example below: a grid of three columns, a group three columns wide, and labelled links.</figcaption>
 </figure>
@@ -274,9 +274,9 @@ How it is drawn (`Layout\Block\BlockLayoutEngine`), as Mermaid lays out its grid
 
 `Theme::mono()` on the example: black and white, and the grid unchanged.
 
-<img src="../images/block-diagram-theme.svg" alt="The layout kernel in the mono preset: white blocks with dark outlines and a dashed group frame">
+<img src="../images/gallery/block-diagram-mono.svg" alt="The layout kernel in the mono preset: white blocks with dark outlines and a dashed group frame">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

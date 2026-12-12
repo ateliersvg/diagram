@@ -293,9 +293,9 @@ How it is drawn (`Layout\State\StateLayoutEngine`):
 
 `Theme::neutral()` on the example: a warm grey canvas, beige states, brown-grey lines and an Optima-style font. The boxes keep their size.
 
-<img src="../images/state-diagram-theme.svg" alt="The order lifecycle in the neutral preset: beige states and grey lines on a warm grey canvas">
+<img src="../images/gallery/state-diagram-neutral.svg" alt="The order lifecycle in the neutral preset: beige states and grey lines on a warm grey canvas">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

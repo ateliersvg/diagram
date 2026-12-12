@@ -289,9 +289,9 @@ How it is drawn (`Layout\Flow\FlowchartLayoutEngine`):
 
 `Theme::blueprint()` on the example: a navy grid, cyan outlines and a monospace font, which makes every box wider.
 
-<img src="../images/flowchart-theme.svg" alt="The order flow in the blueprint preset: white outlines and monospace labels on a navy grid">
+<img src="../images/gallery/flowchart-blueprint.svg" alt="The order flow in the blueprint preset: white outlines and monospace labels on a navy grid">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

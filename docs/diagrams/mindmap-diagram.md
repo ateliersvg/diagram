@@ -178,9 +178,9 @@ How it is drawn (`Layout\Mindmap\MindmapLayoutEngine`):
 
 `Theme::neutral()` on the example: warm paper, a rust root and one muted colour per branch.
 
-<img src="../images/mindmap-diagram-theme.svg" alt="The Atelier mindmap in the neutral preset: a rust root, with slate Layout, sage Diagram and plum SVG branches on warm paper">
+<img src="../images/gallery/mindmap-diagram-neutral.svg" alt="The Atelier mindmap in the neutral preset: a rust root, with slate Layout, sage Diagram and plum SVG branches on warm paper">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

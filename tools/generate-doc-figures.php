@@ -3,8 +3,9 @@
 declare(strict_types=1);
 
 /*
- * Regenerates docs/images/**.svg from tools/doc-figures.php, and deletes the
- * SVG files there that no figure draws any more.
+ * Regenerates docs/images/**.svg from tools/doc-figures.php, deletes the SVG
+ * files there that no figure draws any more, and writes docs/gallery.md from
+ * tools/doc-gallery.php.
  *
  *     php tools/generate-doc-figures.php
  */
@@ -36,4 +37,9 @@ foreach ($files as $file) {
     }
 }
 
-echo 'Wrote '.count($figures)." figures to {$output}".($removed > 0 ? ", removed {$removed}" : '')."\n";
+$gallery = dirname(__DIR__).'/docs/gallery.md';
+if (false === file_put_contents($gallery, require __DIR__.'/doc-gallery.php')) {
+    throw new RuntimeException(sprintf('Could not write %s.', $gallery));
+}
+
+echo 'Wrote '.count($figures)." figures to {$output}".($removed > 0 ? " (removed {$removed})" : '').", and {$gallery}\n";

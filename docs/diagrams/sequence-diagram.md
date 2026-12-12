@@ -282,9 +282,9 @@ How it is drawn (`Layout\Sequence\SequenceLayoutEngine`):
 
 `Theme::mono()` on the example: black ink on white, grey lifelines and frames, and black number discs with white digits.
 
-<img src="../images/sequence-diagram-theme.svg" alt="The checkout sequence in the mono preset: black outlines and text on white, grey dotted lifelines and block frames">
+<img src="../images/gallery/sequence-diagram-mono.svg" alt="The checkout sequence in the mono preset: black outlines and text on white, grey dotted lifelines and block frames">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 

@@ -264,9 +264,9 @@ How it is drawn (`Layout\Er\ErLayoutEngine`):
 
 `Theme::neutral()` on the example: warm paper, rust headers with light names, and brown-grey lines.
 
-<img src="../images/er-diagram-theme.svg" alt="The orders ER diagram in the neutral preset: rust entity headers on warm paper">
+<img src="../images/gallery/er-diagram-neutral.svg" alt="The orders ER diagram in the neutral preset: rust entity headers on warm paper">
 
-See [Theming](../theming.md).
+See [Theming](../guides/theming.md).
 
 ## Round-trip
 
