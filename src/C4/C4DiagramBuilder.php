@@ -72,7 +72,7 @@ final class C4DiagramBuilder
         return $this;
     }
 
-    public function boundary(string $id, ?string $label = null, C4BoundaryKind $kind = C4BoundaryKind::System): self
+    public function boundary(string $id, ?string $label = null, C4BoundaryKind $kind = C4BoundaryKind::System, C4Attributes $attributes = new C4Attributes()): self
     {
         $this->assertIdentifier($id, 'C4 boundary id');
         if (isset($this->boundaries[$id])) {
@@ -82,7 +82,7 @@ final class C4DiagramBuilder
             $this->assertText($label, \sprintf('C4 boundary "%s" label', $id));
         }
 
-        $this->boundaries[$id] = new C4Boundary($id, new Label($label ?? $id), $kind);
+        $this->boundaries[$id] = new C4Boundary($id, new Label($label ?? $id), $kind, $attributes);
         $this->boundaryOrder[] = $id;
         $this->currentBoundary = $id;
 
@@ -100,7 +100,7 @@ final class C4DiagramBuilder
         return $this;
     }
 
-    public function element(C4ElementKind $kind, string $id, ?string $label = null, ?string $technology = null, ?string $description = null, ?string $boundaryId = null): self
+    public function element(C4ElementKind $kind, string $id, ?string $label = null, ?string $technology = null, ?string $description = null, ?string $boundaryId = null, C4Attributes $attributes = new C4Attributes()): self
     {
         $this->assertIdentifier($id, 'C4 element id');
         if (isset($this->elements[$id])) {
@@ -128,6 +128,7 @@ final class C4DiagramBuilder
             null !== $technology ? new Label($technology) : null,
             null !== $description ? new Label($description) : null,
             $resolvedBoundary,
+            $attributes,
         );
         $this->elementOrder[] = $id;
 
@@ -184,7 +185,7 @@ final class C4DiagramBuilder
         return $this->element(C4ElementKind::ComponentDatabase, $id, $label, $technology, $description, $boundaryId);
     }
 
-    public function relationship(string $from, string $to, string $label, ?string $technology = null): self
+    public function relationship(string $from, string $to, string $label, ?string $technology = null, C4Attributes $attributes = new C4Attributes()): self
     {
         $this->assertKnownElement($from);
         $this->assertKnownElement($to);
@@ -193,7 +194,7 @@ final class C4DiagramBuilder
             $this->assertText($technology, \sprintf('C4 relationship "%s" to "%s" technology', $from, $to));
         }
 
-        $this->relationships[] = new C4Relationship($from, $to, new Label($label), null !== $technology ? new Label($technology) : null);
+        $this->relationships[] = new C4Relationship($from, $to, new Label($label), null !== $technology ? new Label($technology) : null, $attributes);
 
         return $this;
     }

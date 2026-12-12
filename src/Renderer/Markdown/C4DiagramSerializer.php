@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Renderer\Markdown;
 
+use Atelier\Diagram\C4\C4Attributes;
 use Atelier\Diagram\C4\C4Boundary;
 use Atelier\Diagram\C4\C4Diagram;
 use Atelier\Diagram\C4\C4Element;
@@ -17,7 +18,7 @@ final class C4DiagramSerializer
         $lines = [$diagram->view->value];
 
         if (null !== $diagram->title) {
-            $this->assertSerializableText($diagram->title->text, 'title');
+            MermaidSerializable::text($diagram->title->text, 'C4 diagram', 'title', '/[\r\n]/', 'contains unsupported control characters');
             $lines[] = '    title '.$diagram->title->text;
         }
 
@@ -58,9 +59,7 @@ final class C4DiagramSerializer
     private function boundaryLines(C4Boundary $boundary, array $elements): array
     {
         $this->assertSerializableId($boundary->id, 'boundary id');
-        $this->assertSerializableText($boundary->label->text, \sprintf('label of boundary "%s"', $boundary->id));
-
-        $lines = ['    '.$boundary->kind->macro().'('.$boundary->id.', "'.$boundary->label->text.'") {'];
+        $lines = ['    '.$boundary->kind->macro().'('.$boundary->id.', '.$this->quoted($boundary->label->text, \sprintf('label of boundary "%s"', $boundary->id)).$this->attributes($boundary->attributes).') {'];
         foreach ($elements as $element) {
             $lines[] = '        '.$this->elementLine($element);
         }
@@ -72,46 +71,52 @@ final class C4DiagramSerializer
     private function elementLine(C4Element $element): string
     {
         $this->assertSerializableId($element->id, 'element id');
-        $this->assertSerializableText($element->label->text, \sprintf('label of element "%s"', $element->id));
-
-        $args = [$element->id, '"'.$element->label->text.'"'];
+        $args = [$element->id, $this->quoted($element->label->text, \sprintf('label of element "%s"', $element->id))];
         if ($this->supportsTechnology($element->kind)) {
             if (null !== $element->technology) {
-                $this->assertSerializableText($element->technology->text, \sprintf('technology of element "%s"', $element->id));
-                $args[] = '"'.$element->technology->text.'"';
+                $args[] = $this->quoted($element->technology->text, \sprintf('technology of element "%s"', $element->id));
             }
             if (null !== $element->description) {
                 if (null === $element->technology) {
                     $args[] = '""';
                 }
-                $this->assertSerializableText($element->description->text, \sprintf('description of element "%s"', $element->id));
-                $args[] = '"'.$element->description->text.'"';
+                $args[] = $this->quoted($element->description->text, \sprintf('description of element "%s"', $element->id));
             }
 
-            return $element->kind->macro().'('.implode(', ', $args).')';
+            return $element->kind->macro().'('.implode(', ', $args).$this->attributes($element->attributes).')';
         }
 
         if (null !== $element->description) {
-            $this->assertSerializableText($element->description->text, \sprintf('description of element "%s"', $element->id));
-            $args[] = '"'.$element->description->text.'"';
+            $args[] = $this->quoted($element->description->text, \sprintf('description of element "%s"', $element->id));
         }
 
-        return $element->kind->macro().'('.implode(', ', $args).')';
+        return $element->kind->macro().'('.implode(', ', $args).$this->attributes($element->attributes).')';
     }
 
     private function relationshipLine(C4Relationship $relationship): string
     {
         $this->assertSerializableId($relationship->from, 'relationship source id');
         $this->assertSerializableId($relationship->to, 'relationship target id');
-        $this->assertSerializableText($relationship->label->text, \sprintf('label of relationship "%s" to "%s"', $relationship->from, $relationship->to));
-
-        $args = [$relationship->from, $relationship->to, '"'.$relationship->label->text.'"'];
+        $args = [$relationship->from, $relationship->to, $this->quoted($relationship->label->text, \sprintf('label of relationship "%s" to "%s"', $relationship->from, $relationship->to))];
         if (null !== $relationship->technology) {
-            $this->assertSerializableText($relationship->technology->text, \sprintf('technology of relationship "%s" to "%s"', $relationship->from, $relationship->to));
-            $args[] = '"'.$relationship->technology->text.'"';
+            $args[] = $this->quoted($relationship->technology->text, \sprintf('technology of relationship "%s" to "%s"', $relationship->from, $relationship->to));
         }
 
-        return 'Rel('.implode(', ', $args).')';
+        return 'Rel('.implode(', ', $args).$this->attributes($relationship->attributes).')';
+    }
+
+    /**
+     * Mermaid reads `$name="value"` in any argument after the label; the
+     * model checked the values.
+     */
+    private function attributes(C4Attributes $attributes): string
+    {
+        $written = '';
+        foreach ($attributes->toArray() as $name => $value) {
+            $written .= \sprintf(', $%s="%s"', $name, $value);
+        }
+
+        return $written;
     }
 
     private function supportsTechnology(C4ElementKind $kind): bool
@@ -127,8 +132,14 @@ final class C4DiagramSerializer
         MermaidSerializable::strictId($id, 'C4 diagram', $what);
     }
 
-    private function assertSerializableText(string $text, string $what): void
+    /**
+     * A C4 string, each line break written as `<br/>`, where Mermaid breaks
+     * the line. Mermaid ends the string at a double quote: none can be in it.
+     */
+    private function quoted(string $text, string $what): string
     {
-        MermaidSerializable::text($text, 'C4 diagram', $what, '/[\r\n"]/', 'contains unsupported control characters');
+        MermaidSerializable::text($text, 'C4 diagram', $what, '/"/', 'contains a double quote');
+
+        return '"'.MermaidSerializable::lineBreaks($text).'"';
     }
 }

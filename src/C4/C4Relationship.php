@@ -14,6 +14,7 @@ final readonly class C4Relationship
         public string $to,
         public Label $label,
         public ?Label $technology = null,
+        public C4Attributes $attributes = new C4Attributes(),
     ) {
         if ('' === trim($from)) {
             throw new InvalidArgumentException('C4 relationship source id must be non-empty.');

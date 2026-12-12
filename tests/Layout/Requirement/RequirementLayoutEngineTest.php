@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Layout\Requirement;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Layout\Requirement\RequirementLayoutEngine;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
@@ -54,15 +55,16 @@ final class RequirementLayoutEngineTest extends TestCase
         $scene = (new RequirementLayoutEngine())->layout($diagram, $theme);
 
         $boxes = array_map(static fn (string $id): Rect => self::boxOf($scene, $id), ['test_req', 'test_req2', 'test_req3', 'test_entity', 'test_entity2']);
-        // An open arrowhead is a short stroked path of three points.
+        // An open arrowhead is a short solid path of three points.
         $short = static function (PathNode $path) use ($theme): bool {
             $points = self::pathPoints($path);
 
-            return 3 === \count($points) && hypot($points[1][0] - $points[0][0], $points[1][1] - $points[0][1]) < 2.0 * $theme->spacingUnit;
+            return LineStyle::Solid === $path->style->lineStyle && 3 === \count($points) && hypot($points[1][0] - $points[0][0], $points[1][1] - $points[0][1]) < 2.0 * $theme->spacingUnit;
         };
         $edges = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => !$short($path)));
         $heads = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), $short));
-        $this->assertCount(5, $edges);
+        // Five lines; the three a label sits on stop at it.
+        $this->assertCount(8, $edges);
         self::assertPathsClearOf($edges, $boxes);
         self::assertNoSharedStretch($edges);
         foreach (['satisfies', 'traces', 'contains', 'derives', 'verifies'] as $kind) {
@@ -71,7 +73,7 @@ final class RequirementLayoutEngineTest extends TestCase
 
         // Every kind but contains is dashed and ends in an open arrowhead on its target.
         $dashed = array_filter($edges, static fn (PathNode $edge): bool => LineStyle::Dashed === $edge->style->lineStyle);
-        $this->assertCount(4, $dashed);
+        $this->assertCount(7, $dashed);
         $this->assertCount(4, $heads);
 
         // A containment starts from a circled cross on the container.
@@ -175,5 +177,28 @@ final class RequirementLayoutEngineTest extends TestCase
         $width = self::textFrame($scene, 'verifymethod:')->width;
         $this->assertGreaterThanOrEqual($width + 1.5 * $theme->spacingUnit, $value->x - $name->x);
         $this->assertLessThanOrEqual(1.1 * $width + 1.5 * $theme->spacingUnit + 0.01, $value->x - $name->x);
+    }
+
+    /**
+     * Mermaid draws a requirement diagram's frontmatter title above it: so
+     * does this package, and writes it back.
+     */
+    public function testAFrontmatterTitleIsDrawnAboveTheNodesAndWrittenBack(): void
+    {
+        $source = "---\ntitle: Checkout requirements and their many elements\n---\nrequirementDiagram\n    element cart {\n    }\n";
+        $diagram = Diagram::fromMermaid($source);
+        $model = $diagram->getModel();
+        $this->assertInstanceOf(RequirementDiagram::class, $model);
+        $this->assertSame('Checkout requirements and their many elements', $model->title?->text);
+        $this->assertSame($source, $diagram->toMermaid());
+
+        $scene = (new RequirementLayoutEngine())->layout($model, Theme::default());
+        $title = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'Checkout requirements and their many elements' === $node->text))[0] ?? null;
+        $this->assertInstanceOf(TextNode::class, $title);
+        $this->assertSame($scene->width / 2.0, $title->x);
+        $this->assertSame('Checkout requirements and their many elements', $scene->title);
+        $cart = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'cart' === $node->text))[0];
+        $this->assertGreaterThan($title->y + 20.0, $cart->y);
+        $this->assertEquals((new RequirementDiagramBuilder())->element('cart')->title('Checkout requirements and their many elements')->build(), $model);
     }
 }

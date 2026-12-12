@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Git;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Exception\InvalidDiagramException;
 use Atelier\Diagram\Git\Branch;
@@ -241,12 +242,35 @@ final class GitGraphFidelityTest extends TestCase
         }
     }
 
-    public function testABranchNameWithADoubleQuoteCannotBeWritten(): void
+    public function testABranchNameWithBothQuotesCannotBeWritten(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('branch name "a"b" must be non-empty and contain no whitespace or double quote');
+        $this->expectExceptionMessage('branch name "a"b\'c" must be non-empty, on one line, and hold no double quote and single quote both');
 
-        (new GitGraphSerializer())->serialize(new GitGraph(branches: [new Branch('a"b')], commits: []));
+        (new GitGraphSerializer())->serialize(new GitGraph(branches: [new Branch('a"b\'c')], commits: []));
+    }
+
+    /**
+     * Mermaid's lexer takes a keyword, a name starting with a digit and one
+     * starting with "title" for something else: they are quoted, in single
+     * quotes when they hold a double quote, and read back the same.
+     */
+    public function testABranchNameMermaidWouldMisreadIsQuoted(): void
+    {
+        $builder = (new GitGraphBuilder())->commit();
+        foreach (['commit', 'cherry-pick', 'HIGHLIGHT', 'TB', 'gitGraph', '2024-fix', '1.0', 'titles', 'a"b', 'commitment', 'tb', 'a1'] as $name) {
+            $builder->branch($name)->commit()->checkout('main')->merge($name);
+        }
+        $mermaid = $builder->diagram()->toMermaid();
+
+        foreach (['"commit"', '"cherry-pick"', '"HIGHLIGHT"', '"TB"', '"gitGraph"', '"2024-fix"', '"1.0"', '"titles"', "'a\"b'"] as $quoted) {
+            $this->assertStringContainsString('    branch '.$quoted."\n", $mermaid);
+            $this->assertStringContainsString('    merge '.$quoted."\n", $mermaid);
+        }
+        foreach (['commitment', 'tb', 'a1'] as $bare) {
+            $this->assertStringContainsString('    branch '.$bare."\n", $mermaid);
+        }
+        $this->assertSame($mermaid, Diagram::fromMermaid($mermaid)->toMermaid());
     }
 
     public function testAGitGraphDoesNotRunRightToLeft(): void

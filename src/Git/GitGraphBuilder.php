@@ -103,9 +103,7 @@ final class GitGraphBuilder
         if ([] !== $this->commits || 1 !== \count($this->branches)) {
             throw new InvalidDiagramException('The main branch is named before any commit or branch.');
         }
-        if ('' === $name || 1 === preg_match('/\s/', $name)) {
-            throw new InvalidDiagramException(\sprintf('Branch name "%s" must be non-empty and contain no whitespace.', $name));
-        }
+        self::assertBranchName($name);
 
         $this->branches = [$name => new Branch($name, order: $order)];
         $this->tips = [$name => null];
@@ -166,6 +164,7 @@ final class GitGraphBuilder
      */
     public function commit(?string $id = null, ?string $tag = null, CommitType $type = CommitType::Normal, ?string $message = null): self
     {
+        self::assertId($id);
         $id ??= $this->nextAutoId();
 
         if ($this->hasCommit($id)) {
@@ -227,6 +226,7 @@ final class GitGraphBuilder
      */
     public function branch(string $name, ?int $order = null): self
     {
+        self::assertBranchName($name);
         if (isset($this->branches[$name])) {
             throw new InvalidDiagramException(\sprintf('Branch "%s" already exists.', $name));
         }
@@ -280,7 +280,17 @@ final class GitGraphBuilder
         if (null === $ours) {
             throw new InvalidDiagramException(\sprintf('Cannot merge into branch "%s": it has no commits.', $this->currentBranch));
         }
+        // Mermaid refuses a merge with nothing to merge.
+        if ($ours === $theirs) {
+            throw new InvalidDiagramException(\sprintf('Cannot merge branch "%s" into "%s": both have commit "%s" as head.', $name, $this->currentBranch, $ours));
+        }
+        foreach ($this->commits as $commit) {
+            if ($commit->id === $ours && $commit->branch === $name) {
+                throw new InvalidDiagramException(\sprintf('Cannot merge branch "%s" into "%s": the head of "%s" is still commit "%s" of "%s", so Mermaid reads it as a merge of "%s" into itself; commit on "%s" first.', $name, $this->currentBranch, $this->currentBranch, $ours, $name, $name, $this->currentBranch));
+            }
+        }
 
+        self::assertId($id);
         $id ??= $this->nextAutoId();
         if ($this->hasCommit($id)) {
             throw new InvalidDiagramException(\sprintf('Commit id "%s" is already used by another commit.', $id));
@@ -305,6 +315,24 @@ final class GitGraphBuilder
     public function build(): GitGraph
     {
         return new GitGraph($this->direction, array_values($this->branches), $this->commits, $this->title, $this->showLegend, $this->showBranches, $this->showCommitLabels);
+    }
+
+    /**
+     * Checks that Mermaid can read the branch name: non-empty, on one line,
+     * and quotable, so with no double quote and single quote both.
+     */
+    private static function assertBranchName(string $name): void
+    {
+        if ('' === $name || 1 === preg_match('/[\r\n]/', $name) || (str_contains($name, '"') && str_contains($name, "'"))) {
+            throw new InvalidDiagramException(\sprintf('Branch name "%s" must be non-empty, on one line, and hold no double quote and single quote both.', $name));
+        }
+    }
+
+    private static function assertId(?string $id): void
+    {
+        if ('' === $id) {
+            throw new InvalidDiagramException('A commit id must be non-empty: leave it out for a generated one.');
+        }
     }
 
     /**

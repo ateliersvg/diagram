@@ -14,6 +14,7 @@ use Atelier\Diagram\Layout\Graph\GraphClusters;
 use Atelier\Diagram\Layout\Graph\GraphLayout;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
+use Atelier\Diagram\Layout\Support\LabelLines;
 use Atelier\Diagram\Layout\Support\LabelSpace;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
@@ -31,6 +32,7 @@ use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Connection\OrthogonalConnection;
+use Atelier\Layout\Geometry\Point;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\Size;
 use Atelier\Layout\Text\FontWeight;
@@ -38,6 +40,9 @@ use Atelier\Layout\Text\TextMeasurerInterface;
 
 final class C4LayoutEngine
 {
+    /** Gap between the stereotype, label and description of an element, in spacing units. */
+    private const float ROW_GAP_UNITS = 0.35;
+
     private readonly GraphLayout $graphs;
 
     private readonly ArrowHeadFactory $arrowHeads;
@@ -63,19 +68,15 @@ final class C4LayoutEngine
         $nodeHeight = ($hasRelationshipLabels ? 8.5 : 8.0) * $su;
         $titleBlockHeight = $this->titleArtist->blockHeight($diagram->title, $theme);
 
-        $nodeWidths = [];
+        // A text breaks where it holds a line break, as Mermaid breaks it at <br>: the box fits its widest line, and grows to fit them all.
+        $nodeSizes = [];
         foreach ($diagram->elements as $element) {
-            $labelWidth = $this->measurer->measureLine($element->label->text, $theme->fontSize, FontWeight::Bold)->width;
-            $stereotypeWidth = $this->measurer->measureLine($this->stereotype($element), 0.76 * $theme->fontSize, FontWeight::Bold)->width;
-            $descriptionWidth = null === $element->description
-                ? 0.0
-                : $this->measurer->measureLine($element->description->text, 0.78 * $theme->fontSize)->width;
-            $nodeWidths[$element->id] = max(
-                22.0 * $su,
-                1.12 * $labelWidth + 4.0 * $su,
-                1.12 * $stereotypeWidth + 4.0 * $su,
-                1.12 * $descriptionWidth + 4.0 * $su,
-            );
+            $rows = $this->textRows($element, $theme);
+            $width = 22.0 * $su;
+            foreach ($rows as [$lines]) {
+                $width = max($width, 1.12 * $lines->width + 4.0 * $su);
+            }
+            $nodeSizes[$element->id] = new Size($width, max($nodeHeight, self::rowsHeight($rows, $su) + 1.5 * $su));
         }
 
         // Ranked along the relationships like a graph, persons first so
@@ -85,7 +86,7 @@ final class C4LayoutEngine
         foreach ([true, false] as $persons) {
             foreach ($diagram->elements as $element) {
                 if ($persons === \in_array($element->kind, [C4ElementKind::Person, C4ElementKind::PersonExternal], true)) {
-                    $sizes[$element->id] = new Size($nodeWidths[$element->id], $nodeHeight);
+                    $sizes[$element->id] = $nodeSizes[$element->id];
                 }
             }
         }
@@ -105,9 +106,10 @@ final class C4LayoutEngine
             $members = array_values(array_map(static fn (C4Element $element): string => $element->id, array_filter($diagram->elements, static fn (C4Element $element): bool => $element->boundaryId === $boundary->id)));
             $clusters[] = ['id' => $boundary->id, 'label' => $boundary->label->text, 'parent' => null, 'nodes' => $members];
             // As in Mermaid, the label, then the type under it.
-            $metrics = $this->measurer->measureLine($boundary->label->text, $theme->fontSize, FontWeight::Bold);
+            $label = LabelLines::of($this->measurer, $boundary->label->text, $boundaryStyle);
             $type = $this->measurer->measureLine($boundary->kind->typeLine(), 0.76 * $theme->fontSize);
-            $titles[$boundary->id] = new Size(max($metrics->width, $type->width), $metrics->height + 0.25 * $su + $type->height);
+            // With room to stand clear of an arrow that crosses the band beside it.
+            $titles[$boundary->id] = new Size(max($label->width, $type->width) + $su, $label->height + 0.25 * $su + $type->height);
         }
         $placed = $this->graphs->arrange(
             new Graph($sizes, $edges, labels: $labelRoom, clusters: GraphClusters::of(array_keys($sizes), $clusters), titles: $titles, nodeGap: 6.0 * $su, rankGap: 8.0 * $su),
@@ -127,15 +129,26 @@ final class C4LayoutEngine
             $nodes[] = $this->titleArtist->node($diagram->title, $theme, $width / 2.0, $margin);
         }
 
-        // Labels keep off the elements, the boundary titles and the other relationships.
+        // Labels keep off the elements, the boundary titles and frames, and the other relationships.
         // A label in a boundary takes the boundary's fill.
         $space = LabelSpace::of($elementFrames, 8.0 * $su)->within(new Rect(0.0, 0.0, $width, $height));
         $grounds = [];
-        foreach ($diagram->boundaries as $boundary) {
+        foreach ($diagram->boundaries as $index => $boundary) {
             if (isset($placed->clusters[$boundary->id])) {
-                $grounds[] = [$placed->clusters[$boundary->id], $theme->nodeFillColor];
-                $nodes = [...$nodes, ...$this->boundaryNodes($placed->clusters[$boundary->id], $placed->clusterTitles[$boundary->id], $boundary, $theme, $boundaryStyle)];
-                $space->add($placed->clusterTitles[$boundary->id]);
+                $frame = $placed->clusters[$boundary->id];
+                $grounds[] = [$frame, $theme->nodeFillColor];
+                $title = $placed->clusterTitles[$boundary->id];
+                $gaps = self::headerGaps($frame, $title->bottom() - $frame->y + 0.25 * $su, $placed->connections, $su);
+                // A title next to a gap keeps clear of the arrow in it, in
+                // the room kept for that beside the text.
+                foreach ($gaps as [$low, $high]) {
+                    if ($high + 0.75 * $su > $title->x && $low < $title->right() && $high + 0.75 * $su + $title->width - $su <= $frame->right()) {
+                        $title = new Rect($high + 0.75 * $su, $title->y, $title->width - $su, $title->height);
+                    }
+                }
+                $nodes = [...$nodes, ...$this->boundaryNodes($frame, $title, $boundary, $theme, $boundaryStyle, $gaps)];
+                $space->add($title);
+                $space->addPath([new Point($frame->x, $frame->y), new Point($frame->right(), $frame->y), new Point($frame->right(), $frame->bottom()), new Point($frame->x, $frame->bottom()), new Point($frame->x, $frame->y)], -1 - $index, true);
             }
         }
         foreach ($placed->connections as $position => $connection) {
@@ -175,27 +188,82 @@ final class C4LayoutEngine
     }
 
     /**
-     * A dashed frame with its title on a band across the top.
+     * A dashed frame with its title on a band across the top. The band
+     * and the line under it stop beside each relationship that crosses
+     * them, so that no arrow seems to point at the title.
+     *
+     * @param list<array{float, float}> $gaps
      *
      * @return list<NodeInterface>
      */
-    private function boundaryNodes(Rect $frame, Rect $title, C4Boundary $boundary, Theme $theme, TextStyle $textStyle): array
+    private function boundaryNodes(Rect $frame, Rect $title, C4Boundary $boundary, Theme $theme, TextStyle $textStyle, array $gaps): array
     {
         $style = new ShapeStyle($theme->nodeFillColor, $this->c4Blue($theme), 1.15 * $theme->strokeWidth, LineStyle::Dashed, opacity: 0.92);
         $headerStyle = new ShapeStyle($this->c4Blue($theme), null, 0.0, opacity: 0.16);
         $separatorStyle = ShapeStyle::stroked($theme->nodeStrokeColor, 0.75 * $theme->strokeWidth);
-        $metrics = $this->measurer->measureLine($boundary->label->text, $theme->fontSize, FontWeight::Bold);
+        $label = LabelLines::of($this->measurer, $boundary->label->text, $textStyle);
         $typeStyle = new TextStyle($theme->fontFamily, 0.76 * $theme->fontSize, FontWeight::Normal, TextAnchor::Start, $theme->mutedTextColor);
         $type = $this->measurer->measureLine($boundary->kind->typeLine(), $typeStyle->fontSize);
         $headerHeight = $title->bottom() - $frame->y + 0.25 * $theme->spacingUnit;
 
+        $header = [];
+        $from = $frame->x;
+        foreach ([...$gaps, [$frame->right(), $frame->right()]] as [$low, $high]) {
+            $to = min($low, $frame->right());
+            if ($to - $from > 0.5) {
+                $header[] = new RectNode($from, $frame->y, $to - $from, $headerHeight, $headerStyle, [] === $gaps ? 2.0 : 0.0);
+                $header[] = new LineNode($from, $frame->y + $headerHeight, $to, $frame->y + $headerHeight, $separatorStyle);
+            }
+            $from = max($from, $high);
+        }
+
         return [
             new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $style, 2.0),
-            new RectNode($frame->x, $frame->y, $frame->width, $headerHeight, $headerStyle, 2.0),
-            new LineNode($frame->x, $frame->y + $headerHeight, $frame->right(), $frame->y + $headerHeight, $separatorStyle),
-            new TextNode($title->x, $title->y + $metrics->ascent, $boundary->label->text, $textStyle),
+            ...$header,
+            ...$label->nodes($title->x, $title->y, $textStyle),
             new TextNode($title->x, $title->bottom() - $type->height + $type->ascent, $boundary->kind->typeLine(), $typeStyle),
         ];
+    }
+
+    /**
+     * Where relationships cross a boundary's header band, from left to
+     * right, with room on each side; gaps closer than a sliver of band
+     * merge.
+     *
+     * @param array<int, OrthogonalConnection> $connections
+     *
+     * @return list<array{float, float}>
+     */
+    private static function headerGaps(Rect $frame, float $headerHeight, array $connections, float $su): array
+    {
+        $gaps = [];
+        foreach ($connections as $connection) {
+            foreach ($connection->segments as $segment) {
+                if (min($segment->start->y, $segment->end->y) < $frame->y + $headerHeight && max($segment->start->y, $segment->end->y) > $frame->y
+                    && min($segment->start->x, $segment->end->x) < $frame->right() && max($segment->start->x, $segment->end->x) > $frame->x) {
+                    $gaps[] = [min($segment->start->x, $segment->end->x) - 0.6 * $su, max($segment->start->x, $segment->end->x) + 0.6 * $su];
+                }
+            }
+        }
+        sort($gaps);
+        // Gaps that nearly meet make one: no sliver of band between them.
+        $merged = [];
+        $open = null;
+        foreach ($gaps as [$low, $high]) {
+            if (null !== $open && $low - $open[1] < 1.5 * $su) {
+                $open = [$open[0], max($open[1], $high)];
+                continue;
+            }
+            if (null !== $open) {
+                $merged[] = $open;
+            }
+            $open = [$low, $high];
+        }
+        if (null !== $open) {
+            $merged[] = $open;
+        }
+
+        return $merged;
     }
 
     /**
@@ -205,38 +273,44 @@ final class C4LayoutEngine
     {
         [$fill, $stroke, $opacity, $lineStyle] = $this->colorsFor($element->kind, $theme);
         $boxStyle = new ShapeStyle($fill, $stroke, $theme->strokeWidth, $lineStyle, opacity: $opacity);
-        $kindStyle = new TextStyle($theme->fontFamily, 0.76 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->mutedTextColor);
-        $labelStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
-        $detailStyle = new TextStyle($theme->fontFamily, 0.78 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->mutedTextColor);
         $centerX = $frame->x + $frame->width / 2.0;
-
-        $textRows = [
-            [$this->stereotype($element), $kindStyle, FontWeight::Bold],
-            [$element->label->text, $labelStyle, FontWeight::Bold],
-        ];
-        if (null !== $element->description) {
-            $textRows[] = [$element->description->text, $detailStyle, FontWeight::Normal];
-        }
-
-        $rowMetrics = [];
-        $textHeight = 0.0;
-        foreach ($textRows as [$text, $style, $weight]) {
-            $metrics = $this->measurer->measureLine($text, $style->fontSize, $weight);
-            $rowMetrics[] = $metrics;
-            $textHeight += $metrics->height;
-        }
-        $rowGap = 0.35 * $theme->spacingUnit;
-        $textHeight += max(0, \count($textRows) - 1) * $rowGap;
-        $top = $frame->y + ($frame->height - $textHeight) / 2.0;
+        $rows = $this->textRows($element, $theme);
+        $top = $frame->y + ($frame->height - self::rowsHeight($rows, $theme->spacingUnit)) / 2.0;
 
         $nodes = [new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $boxStyle, $this->cornerRadius($element->kind))];
-        foreach ($textRows as $index => [$text, $style]) {
-            $metrics = $rowMetrics[$index];
-            $nodes[] = new TextNode($centerX, $top + $metrics->ascent, $text, $style);
-            $top += $metrics->height + $rowGap;
+        foreach ($rows as [$lines, $style]) {
+            $nodes = [...$nodes, ...$lines->nodes($centerX, $top, $style)];
+            $top += $lines->height + self::ROW_GAP_UNITS * $theme->spacingUnit;
         }
 
         return $nodes;
+    }
+
+    /**
+     * The stereotype, the label and the description of an element, each
+     * set as lines in its style.
+     *
+     * @return list<array{LabelLines, TextStyle}>
+     */
+    private function textRows(C4Element $element, Theme $theme): array
+    {
+        $styles = [
+            [$this->stereotype($element), new TextStyle($theme->fontFamily, 0.76 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->mutedTextColor)],
+            [$element->label->text, new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor)],
+        ];
+        if (null !== $element->description) {
+            $styles[] = [$element->description->text, new TextStyle($theme->fontFamily, 0.78 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->mutedTextColor)];
+        }
+
+        return array_map(fn (array $row): array => [LabelLines::of($this->measurer, $row[0], $row[1]), $row[1]], $styles);
+    }
+
+    /**
+     * @param list<array{LabelLines, TextStyle}> $rows
+     */
+    private static function rowsHeight(array $rows, float $su): float
+    {
+        return array_sum(array_map(static fn (array $row): float => $row[0]->height, $rows)) + (\count($rows) - 1) * self::ROW_GAP_UNITS * $su;
     }
 
     /**

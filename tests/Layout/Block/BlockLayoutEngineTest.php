@@ -10,6 +10,7 @@ use Atelier\Diagram\Block\BlockGroup;
 use Atelier\Diagram\Block\BlockNode;
 use Atelier\Diagram\Block\BlockRelationship;
 use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Flow\FlowLine;
 use Atelier\Diagram\Layout\Block\BlockLayoutEngine;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
@@ -88,6 +89,71 @@ final class BlockLayoutEngineTest extends TestCase
         // A block shows its label, never its id, as in Mermaid.
         $this->assertSame(['LayoutSolver', 'Grid'], $texts);
         $this->assertNotEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode || $node instanceof PathNode));
+    }
+
+    /**
+     * As in Mermaid, a `==>` link is drawn thick and a `-.->` one dotted.
+     */
+    public function testAThickOrDottedLinkKeepsItsStroke(): void
+    {
+        $diagram = (new BlockDiagramBuilder())
+            ->block('a')->block('b')->block('c')
+            ->relationship('a', 'b', line: FlowLine::Thick)
+            ->relationship('b', 'c', line: FlowLine::Dotted)
+            ->build();
+
+        $scene = (new BlockLayoutEngine())->layout($diagram, Theme::default());
+        $lines = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
+
+        $this->assertCount(2, $lines);
+        $this->assertSame(2.0 * Theme::default()->strokeWidth, $lines[0]->style->strokeWidth);
+        $this->assertSame(LineStyle::Solid, $lines[0]->style->lineStyle);
+        $this->assertSame(Theme::default()->strokeWidth, $lines[1]->style->strokeWidth);
+        $this->assertSame(LineStyle::Dotted, $lines[1]->style->lineStyle);
+    }
+
+    /**
+     * The shaft stops at the base of the head, so a thick one does not blunt
+     * its tip; a dotted line keeps square ends, so its dots stay apart; and
+     * a label goes beside the line, not over it.
+     */
+    public function testALinkStopsAtItsHeadAndItsLabelLeavesItInSight(): void
+    {
+        $theme = Theme::default();
+        $su = $theme->spacingUnit;
+        $scene = (new BlockLayoutEngine())->layout(Diagram::fromMermaid("block-beta\n  columns 2\n  a[\"Alpha\"] b[\"Beta\"]\n  c[\"Gamma\"] d[\"Delta\"]\n  a == \"thick label\" ==> b\n  b -.-> d\n  c --> d\n")->getModel(), $theme);
+        $lines = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
+        $heads = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && str_ends_with($node->data, 'Z')));
+        $this->assertCount(3, $lines);
+        $this->assertCount(3, $heads);
+
+        foreach ($lines as $index => $line) {
+            preg_match_all('/-?\d+(?:\.\d+)?/', $heads[$index]->data, $numbers);
+            [$tipX, $tipY] = [(float) $numbers[0][0], (float) $numbers[0][1]];
+            $this->assertEqualsWithDelta(1.15 * $su, hypot($tipX - $line->x2, $tipY - $line->y2), 0.01, 'The shaft stops at the base of the head.');
+        }
+        $this->assertNull($lines[1]->style->strokeLineCap);
+
+        $halo = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 0.96 === $node->style->opacity))[0];
+        $this->assertLessThanOrEqual($lines[0]->y1 - 0.5 * $lines[0]->style->strokeWidth, $halo->y + $halo->height, 'The label sits above the line.');
+    }
+
+    /**
+     * As in Mermaid, `---` and `===` end with no head, the line reaching the
+     * block, and `--x` with a cross on the line.
+     */
+    public function testALinkEndsWithTheHeadItNames(): void
+    {
+        $scene = (new BlockLayoutEngine())->layout(Diagram::fromMermaid("block-beta\n  a b c d\n  a --- b\n  b === c\n  c --x d\n")->getModel(), Theme::default());
+        $lines = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
+        $heads = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode));
+
+        $this->assertCount(3, $lines);
+        $this->assertCount(1, $heads, 'Only the cross: no arrowhead on an open link.');
+        $this->assertSame(2, substr_count($heads[0]->data, 'M '), 'A cross is two strokes.');
+        foreach ($lines as $line) {
+            $this->assertEqualsWithDelta(2.0 * Theme::default()->spacingUnit, $line->x2 - $line->x1, 0.01, 'Each line runs from border to border.');
+        }
     }
 
     public function testBlocksKeepTheirSourceOrderOnOneRowWithoutColumns(): void
@@ -284,10 +350,10 @@ final class BlockLayoutEngineTest extends TestCase
             }
         }
 
-        // On the straight link, half way between the blocks it joins.
+        // Above the straight link, half way between the blocks it joins.
         $this->assertEqualsWithDelta(($blocks['a'][2] + $blocks['b'][0]) / 2.0, $labels['across']->x, 1.0);
-        $this->assertGreaterThan($blocks['a'][1], $labels['across']->y);
-        $this->assertLessThan($blocks['a'][3], $labels['across']->y);
+        $this->assertGreaterThan($blocks['a'][1] - 32.0, $labels['across']->y);
+        $this->assertLessThan(($blocks['a'][1] + $blocks['a'][3]) / 2.0, $labels['across']->y);
         // On the slanted one, between its blocks too, not at its start.
         $this->assertGreaterThan($blocks['a'][2], $labels['slant']->x);
         $this->assertLessThan($blocks['c'][0] + 0.01, $labels['slant']->x);
@@ -304,7 +370,8 @@ final class BlockLayoutEngineTest extends TestCase
 
         $this->assertSame(['a', 'c'], array_keys($blocks));
         $this->assertEqualsWithDelta($frame->x + $frame->width, $line->x1, 0.01);
-        $this->assertEqualsWithDelta($blocks['c'][0], $line->x2, 0.01);
+        // The shaft stops at the base of the head.
+        $this->assertEqualsWithDelta($blocks['c'][0] - 1.15 * Theme::default()->spacingUnit, $line->x2, 0.01);
     }
 
     public function testALinkOverTheRowKeepsClearOfTheTitle(): void

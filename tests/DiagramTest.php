@@ -85,8 +85,8 @@ final class DiagramTest extends TestCase
 
         $svg = Diagram::of($model)->toSvg(Theme::blueprint());
 
-        $this->assertStringContainsString('id="adi-bg-grid"', $svg);
-        $this->assertStringContainsString('fill="url(#adi-bg-grid)"', $svg);
+        $this->assertSame(1, preg_match('/id="(adi-bg-grid-[0-9a-f]{10})"/', $svg, $id));
+        $this->assertStringContainsString('fill="url(#'.$id[1].')"', $svg);
     }
 
     public function testDefaultThemeLeavesNoBackgroundPatternInRenderedSvg(): void

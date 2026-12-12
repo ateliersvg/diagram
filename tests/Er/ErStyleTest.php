@@ -119,6 +119,22 @@ final class ErStyleTest extends TestCase
         }
     }
 
+    /**
+     * The parser says so at the line that names the class, not at the header.
+     */
+    public function testAKeywordClassIsRejectedAtItsLine(): void
+    {
+        foreach (["erDiagram\n    A ||--o{ B : has\n    classDef one fill:#fee\n" => 3, "erDiagram\n    A\n    B\n    class A,B end\n" => 4, "erDiagram\n    A:::to\n" => 2] as $source => $line) {
+            try {
+                (new ErDiagramParser())->parse($source);
+                $this->fail($source);
+            } catch (ParseException $exception) {
+                $this->assertSame($line, $exception->getLineNumber());
+                $this->assertStringContainsString('reads as a keyword', $exception->getMessage());
+            }
+        }
+    }
+
     public function testLenientModeDrawsTheStylesItCanAndDropsTheRest(): void
     {
         $result = Diagram::tryFromMermaid("erDiagram\n    A:::hot\n    style B fill:#00f\n    B\n    classDef hot fill:#f00\n", strict: false);

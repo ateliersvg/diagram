@@ -38,7 +38,6 @@ if ($result->isFailure()) {
 | `Flow subgraph must contain at least one node` | an empty `subgraph … end` | put a node in it, or remove it |
 | `Unclosed class "Animal"` | a `{` with no `}` | close the block |
 | `Commit id "a" is already used by another commit` | a git commit id used twice | give each commit its own id |
-| `Sequence participant "A" is already declared` | `participant A` after a message that names `A` | declare participants before their first message |
 | `Unsupported flowchart syntax`, on a line that ends in `%% …` | a comment after a statement | put the comment on a line of its own |
 | `Parser source exceeds maximum size of … bytes` | the [input limits](untrusted-input.md#input-limits) | raise the limit, or shorten the source |
 

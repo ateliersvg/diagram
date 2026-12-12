@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\State;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidDiagramException;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\State\State;
@@ -70,6 +71,23 @@ final class StateDiagramBuilderTest extends TestCase
         $this->expectExceptionMessage('reserved pseudo-state id');
 
         (new StateDiagramBuilder())->state(StateDiagram::INITIAL);
+    }
+
+    /**
+     * As in Mermaid and the parser, "[*]" is the start as a source and the
+     * end as a target; it used to become a state the serializer refused.
+     */
+    public function testAStarStartsOrEndsATransition(): void
+    {
+        $diagram = (new StateDiagramBuilder())->transition('[*]', 'A')->transition('A', '[*]', 'done')->build();
+
+        $this->assertSame(['A'], array_map(static fn (State $state): string => $state->id, $diagram->states));
+        $this->assertSame([[StateDiagram::INITIAL, 'A'], ['A', StateDiagram::FINAL]], array_map(static fn (Transition $transition): array => [$transition->from, $transition->to], $diagram->transitions));
+        $this->assertSame("stateDiagram-v2\n    [*] --> A\n    A --> [*] : done\n", Diagram::of($diagram)->toMermaid());
+
+        $this->expectException(InvalidDiagramException::class);
+        $this->expectExceptionMessage('"[*]" is a reserved pseudo-state id and cannot be declared as a state: "[*]" starts or ends a transition');
+        (new StateDiagramBuilder())->state('[*]');
     }
 
     public function testRejectsTransitionStartingFromFinalPseudoState(): void

@@ -55,6 +55,9 @@ final class StateDiagramBuilder
      */
     private array $styles = [];
 
+    /** Mermaid's start or end, by where it stands in a transition. */
+    private const string PSEUDO_STATE = '[*]';
+
     /**
      * Declares a state. Declaring an existing id again only replaces its
      * label, and only when one is given; a choice, fork or join has none.
@@ -145,10 +148,14 @@ final class StateDiagramBuilder
     /**
      * Adds a transition, auto-declaring unknown endpoint states.
      *
-     * $from may be StateDiagram::INITIAL and $to may be StateDiagram::FINAL.
+     * $from may be StateDiagram::INITIAL and $to may be StateDiagram::FINAL;
+     * as in Mermaid, "[*]" stands for the first as a source and for the
+     * second as a target.
      */
     public function transition(string $from, string $to, ?string $label = null): self
     {
+        $from = self::PSEUDO_STATE === $from ? StateDiagram::INITIAL : $from;
+        $to = self::PSEUDO_STATE === $to ? StateDiagram::FINAL : $to;
         if (StateDiagram::FINAL === $from) {
             throw new InvalidDiagramException('A transition cannot start from the final pseudo-state.');
         }
@@ -227,12 +234,13 @@ final class StateDiagramBuilder
 
     /**
      * Styles one state, on top of its classes: `style('A', 'fill:#f96')`.
-     * Styled again, it keeps its properties and takes the new ones on top.
+     * Styled again, it takes the new style in place of the old one, as
+     * Mermaid's `style` statement does.
      */
     public function style(string $id, Style|string $style): self
     {
         $this->declare($id);
-        $this->styles[$id] = self::merge($this->styles[$id] ?? null, $style);
+        $this->styles[$id] = \is_string($style) ? Style::fromMermaid($style) : $style;
 
         return $this;
     }
@@ -301,8 +309,8 @@ final class StateDiagramBuilder
 
     private function assertNotReserved(string $id): void
     {
-        if (StateDiagram::INITIAL === $id || StateDiagram::FINAL === $id) {
-            throw new InvalidDiagramException(\sprintf('"%s" is a reserved pseudo-state id and cannot be declared as a state.', $id));
+        if (StateDiagram::INITIAL === $id || StateDiagram::FINAL === $id || self::PSEUDO_STATE === $id) {
+            throw new InvalidDiagramException(\sprintf('"%s" is a reserved pseudo-state id and cannot be declared as a state: "[*]" starts or ends a transition, as in initial() and final().', $id));
         }
     }
 

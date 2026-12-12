@@ -407,7 +407,7 @@ Unsupported flowchart syntax: a link takes two dashes, as in "A --> B" [parser.u
 
 ## Codes not raised
 
-These codes are part of the enum, so they stay valid values, but no parser of this release raises them through `Diagram::fromMermaid()`:
+These codes are deprecated: they stay valid enum values, but no parser of this release raises them through `Diagram::fromMermaid()`:
 
 - `parser.expected_block_kind` and `parser.expected_open_block`: raised by `Parser\Support\BlockScanner` when a caller closes a block of another kind, or closes one with none open. The grammars check the block first, and raise `parser.unexpected_block_end`, `parser.unexpected_branch` or `parser.branch_context` instead.
 - `parser.indentation_expected`, `parser.indentation_skip`, `parser.indentation_step`: reserved for indentation errors. Mindmaps and kanban boards accept any indentation in spaces and raise only `parser.indentation_tabs`.

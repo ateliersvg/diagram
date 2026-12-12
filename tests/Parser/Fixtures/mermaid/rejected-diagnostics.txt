@@ -88,11 +88,6 @@ Sequence branch must contain at least one message [parser.empty_branch] at line 
 4 | else manual
   | ^^^^^^^^^^^
 
-# sequence-duplicate-participant
-Sequence participant "User" is already declared [parser.semantic_error] at line 3
-3 | participant User as Customer
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
 # sequence-branch-context
 Sequence "else" is only supported inside alt blocks [parser.branch_context] at line 4
 4 | else fallback
@@ -289,9 +284,9 @@ Requirement diagram must contain at least one node [parser.semantic_error] at li
   | ^^^^^^^^^^^^^^^^^^
 
 # requirement-unknown-relationship-node
-Requirement relationship references unknown node "cart" [parser.semantic_error] at line 1
-1 | requirementDiagram
-  | ^^^^^^^^^^^^^^^^^^
+Requirement relationship references unknown node "cart" [parser.semantic_error] at line 5
+5 | cart - satisfies -> checkout
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 # requirement-duplicate-node-kind
 Requirement diagram node "checkout" cannot be both "requirement" and "element" [parser.semantic_error] at line 5

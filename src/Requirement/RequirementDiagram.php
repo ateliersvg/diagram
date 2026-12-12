@@ -6,16 +6,19 @@ namespace Atelier\Diagram\Requirement;
 
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Model\DiagramModel;
+use Atelier\Diagram\Model\Title;
 
 final readonly class RequirementDiagram implements DiagramModel
 {
     /**
      * @param list<RequirementNode>         $nodes
      * @param list<RequirementRelationship> $relationships
+     * @param Title|null                    $title         drawn above the diagram, as Mermaid draws a frontmatter title
      */
     public function __construct(
         public array $nodes,
         public array $relationships = [],
+        public ?Title $title = null,
     ) {
         if ([] === $nodes) {
             throw new InvalidArgumentException('Requirement diagram must contain at least one node.');

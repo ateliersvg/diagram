@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Parser\Support;
 
+use Atelier\Diagram\C4\C4Attributes;
+use Atelier\Diagram\C4\C4ElementKind;
 use Atelier\Diagram\Parser\Line;
 use Atelier\Diagram\Theme\Theme;
 
@@ -33,6 +35,7 @@ final readonly class Preamble
         'flowchart' => '/^(?:click\s|direction\s+(?:TB|TD|BT|LR|RL)$)/',
         'graph' => '/^(?:click\s|direction\s+(?:TB|TD|BT|LR|RL)$)/',
         'classDiagram' => '/^(?:click\s|link\s|callback\s)/',
+        'classDiagram-v2' => '/^(?:click\s|link\s|callback\s)/',
         'sequenceDiagram' => '/^(?:links?\s|properties\s)/',
         'gantt' => '/^(?:(?i:click)\s|(?i:todayMarker)\s(?!off$)|(?i:topAxis)$)/',
         'C4Context' => '/^Update[A-Za-z]+\(.*\)$/',
@@ -56,6 +59,20 @@ final readonly class Preamble
     private const array TERMINATED_GRAMMARS = ['flowchart', 'graph', 'sequenceDiagram', 'erDiagram', 'requirementDiagram'];
 
     /**
+     * Grammars that read no accTitle or accDescr: Mermaid rejects them in
+     * a block diagram, and in a mindmap or a kanban board reads a one-line
+     * one as a node or a card, like any other text, and rejects an
+     * accDescr block.
+     */
+    private const array WITHOUT_ACCESSIBILITY = ['block', 'block-beta', 'mindmap', 'kanban'];
+
+    /**
+     * Of those, the grammars that read a one-line accTitle or accDescr as
+     * a node or a card.
+     */
+    private const array ACCESSIBILITY_AS_TEXT = ['mindmap', 'kanban'];
+
+    /**
      * Grammars that read their style statements, and those statements: in
      * lenient mode, the parser drops the ones it rejects (see withoutStyleAt()).
      */
@@ -65,6 +82,7 @@ final readonly class Preamble
         'stateDiagram' => '/^(?:classDef|class|style)\s/',
         'stateDiagram-v2' => '/^(?:classDef|class|style)\s/',
         'classDiagram' => '/^(?:classDef|cssClass|style)\s/',
+        'classDiagram-v2' => '/^(?:classDef|cssClass|style)\s/',
         'erDiagram' => '/^(?:classDef|class|style)\s/',
         'block' => '/^(?:classDef|class|style)\s/',
         'block-beta' => '/^(?:classDef|class|style)\s/',
@@ -74,7 +92,7 @@ final readonly class Preamble
      * Grammars whose `:::name` a lenient parse strips from a statement the
      * parser rejects, and reads the rest.
      */
-    private const array INLINE_CLASS_GRAMMARS = ['stateDiagram', 'stateDiagram-v2', 'classDiagram', 'erDiagram'];
+    private const array INLINE_CLASS_GRAMMARS = ['stateDiagram', 'stateDiagram-v2', 'classDiagram', 'classDiagram-v2', 'erDiagram'];
 
     /**
      * @param list<ParserDiagnostic>                        $warnings
@@ -131,6 +149,15 @@ final readonly class Preamble
 
         return (isset(self::PRESENTATION[$keyword]) && 1 === preg_match(self::PRESENTATION[$keyword], $statement))
             || (isset(self::STYLED_GRAMMARS[$keyword]) && 1 === preg_match(self::STYLED_GRAMMARS[$keyword], $statement));
+    }
+
+    /**
+     * Whether Mermaid reads accTitle and accDescr in a diagram whose
+     * header keyword is $keyword.
+     */
+    public static function readsAccessibility(string $keyword): bool
+    {
+        return !\in_array($keyword, self::WITHOUT_ACCESSIBILITY, true);
     }
 
     public static function read(string $source, ?ParserInputLimits $limits = null, bool $strict = true): self
@@ -203,14 +230,27 @@ final readonly class Preamble
                 $trimmed = trim($lines[$index]);
             }
 
+            $readsAccessibility = self::readsAccessibility($keyword);
+            if (!$readsAccessibility && \in_array($keyword, self::ACCESSIBILITY_AS_TEXT, true) && 1 === preg_match('/^acc(?:Title|Descr)\s*:/', $trimmed)) {
+                // A node or a card, as Mermaid reads it.
+                continue;
+            }
+            if (!$readsAccessibility && 1 === preg_match('/^acc(?:Title\s*:|Descr\s*[:{])/', $trimmed)) {
+                $start = new Line($index + 1, $trimmed);
+                if ($strict) {
+                    throw ParseErrors::syntax($start, \sprintf('Mermaid reads no %s in a %s diagram; parse with strict: false to drop it', \in_array($keyword, self::ACCESSIBILITY_AS_TEXT, true) ? 'accDescr block' : 'accTitle or accDescr', $keyword), ParserDiagnosticCode::UnsupportedSyntax);
+                }
+                $warnings[] = self::ignored($start, 'accessibility statement, which Mermaid does not read in a '.$keyword.' diagram');
+            }
+
             if (1 === preg_match('/^accTitle\s*:\s*(.+)$/', $trimmed, $match)) {
-                $accessibleTitle = trim($match[1]);
+                $accessibleTitle = $readsAccessibility ? trim($match[1]) : null;
                 $lines[$index] = '';
                 continue;
             }
 
             if (1 === preg_match('/^accDescr\s*:\s*(.+)$/', $trimmed, $match)) {
-                $accessibleDescription = trim($match[1]);
+                $accessibleDescription = $readsAccessibility ? trim($match[1]) : null;
                 $lines[$index] = '';
                 continue;
             }
@@ -237,8 +277,12 @@ final readonly class Preamble
                     $rest = $lines[$index];
                 }
                 $description = trim(implode("\n", array_filter($parts, static fn (string $part): bool => '' !== $part)));
-                $accessibleDescription = '' !== $description ? $description : null;
+                $accessibleDescription = '' !== $description && $readsAccessibility ? $description : null;
                 continue;
+            }
+
+            if (str_starts_with($keyword, 'C4') && null !== $shape = self::c4Shape($trimmed)) {
+                $warnings[] = self::ignored(new Line($index + 1, $trimmed), $shape);
             }
 
             if ($strict) {
@@ -283,6 +327,13 @@ final readonly class Preamble
         $diagramSettings = [];
         $elsewhere = [];
         foreach ($settings as [$name, $value, $line]) {
+            if ('title' === $name) {
+                // Mermaid draws no title in a mindmap.
+                if ('mindmap' === $keyword) {
+                    $warnings[] = self::ignored($line, 'setting title');
+                }
+                continue;
+            }
             [$diagram, $key] = explode('.', $name, 2) + [1 => ''];
             $type = self::DIAGRAM_SETTINGS[$diagram][$key] ?? null;
             if ('theme' === $name && \is_string($value)) {
@@ -450,6 +501,7 @@ final readonly class Preamble
             if (1 !== preg_match('/^title\s*:\s*(.+)$/', rtrim($lines[$close]), $match)) {
                 continue;
             }
+            $settings[] = ['title', true, $line];
             if (1 !== preg_match('/^([|>])[-+]?\s*(?:#.*)?$/', trim($match[1]), $block)) {
                 $title = self::yamlScalar($match[1]);
                 continue;
@@ -569,6 +621,27 @@ final readonly class Preamble
         }
 
         return rtrim(substr($trimmed, 0, -1));
+    }
+
+    /**
+     * What Mermaid draws and this package does not for a C4 element whose
+     * $sprite or $tags names a shape other than the one of its macro; null
+     * for any other statement.
+     */
+    private static function c4Shape(string $statement): ?string
+    {
+        if (1 !== preg_match('/^(Person|Person_Ext|System|System_Ext|Container|Container_Ext|ContainerDb|Component|Component_Ext|ComponentDb)\((.*)\)$/', $statement, $match)
+            || 1 !== preg_match_all('/\$(sprite|tags)\s*=\s*"([^"]*)"/', $match[2], $attributes, \PREG_SET_ORDER)) {
+            return null;
+        }
+        $read = array_column($attributes, 2, 1);
+        $shape = C4Attributes::mermaidShape($read['sprite'] ?? null, $read['tags'] ?? null);
+        $kind = C4ElementKind::fromMacro($match[1]);
+        if (null === $shape || $shape === $kind->mermaidShape()) {
+            return null;
+        }
+
+        return \sprintf('shape of $sprite or $tags: Mermaid draws this %s as a %s, this package by its macro', $match[1], $shape);
     }
 
     private static function ignored(Line $line, string $what): ParserDiagnostic

@@ -50,7 +50,7 @@ final readonly class ErDiagram implements DiagramModel
         }
         // Mermaid's ER lexer reads these as keywords, never as a class name.
         foreach ([...array_keys($styles->classDefs), ...array_merge([], ...array_values($styles->classes))] as $name) {
-            if (1 === preg_match('/^(?:style|classDef|class|subgraph|end|one|many|to)$|^u-/i', (string) $name)) {
+            if (self::readsAsKeyword((string) $name)) {
                 throw new InvalidArgumentException(\sprintf('ER style class "%s" is a word Mermaid\'s ER grammar reads as a keyword.', $name));
             }
         }
@@ -59,5 +59,13 @@ final readonly class ErDiagram implements DiagramModel
                 throw new InvalidArgumentException(\sprintf('ER style "%s" holds a dot, which Mermaid\'s ER grammar cannot read.', $style->toMermaid()));
             }
         }
+    }
+
+    /**
+     * Whether Mermaid's ER lexer reads a class name as one of its keywords.
+     */
+    public static function readsAsKeyword(string $name): bool
+    {
+        return 1 === preg_match('/^(?:style|classDef|class|subgraph|end|one|many|to)$|^u-/i', $name);
     }
 }

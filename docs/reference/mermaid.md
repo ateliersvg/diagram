@@ -28,10 +28,10 @@ The parser tests run every example of Mermaid's syntax pages (Mermaid 12.4.1, 37
 | [Flowchart](../diagrams/flowchart.md#mermaid-syntax) | `flowchart`, `graph` | 44 | 4 | 68 | `@{ shape: … }` (50 of the rejected examples), Markdown strings, slanted, asymmetric and double-circle shapes, circle-ended, two-headed and invisible links, edge ids |
 | [State](../diagrams/state-diagram.md#mermaid-syntax) | `stateDiagram-v2`, `stateDiagram` | 16 | 3 | 3 | concurrency regions (`--`), a state id alone on a line, a `%%` comment after a statement |
 | [Sequence](../diagrams/sequence-diagram.md#mermaid-syntax) | `sequenceDiagram` | 22 | 2 | 14 | participant types (`@{ "type": … }`), `create` / `destroy`, `box`, central connections |
-| [Class](../diagrams/class-diagram.md#mermaid-syntax) | `classDiagram` | 20 | 3 | 15 | namespaces, notes, generics, class labels, lollipop interfaces, `direction` |
+| [Class](../diagrams/class-diagram.md#mermaid-syntax) | `classDiagram`, `classDiagram-v2` | 20 | 3 | 15 | namespaces, notes, generics, class labels, lollipop interfaces, `direction` |
 | [ER](../diagrams/er-diagram.md#mermaid-syntax) | `erDiagram` | 10 | 0 | 15 | word cardinalities (`one to many`), entity aliases, quoted entity names, a relationship without spaces, `direction`, subgraphs |
 | [Requirement](../diagrams/requirement-diagram.md#mermaid-syntax) | `requirementDiagram` | 1 | 0 | 8 | requirement subtypes (`functionalRequirement`…), quoted names, styles, `direction` |
-| [C4](../diagrams/c4-diagram.md#mermaid-syntax) | `C4Context`, `C4Container`, `C4Component` | 0 | 0 | 6 | `Enterprise_Boundary`, `$tags`, `Rel_Back` and the other directed relations, `C4Dynamic`, `C4Deployment` |
+| [C4](../diagrams/c4-diagram.md#mermaid-syntax) | `C4Context`, `C4Container`, `C4Component` | 0 | 0 | 6 | `Enterprise_Boundary`, `ContainerDb_Ext` and the other macros not read, `Rel_Back` and the other directed relations, `C4Dynamic`, `C4Deployment` |
 | [Architecture](../diagrams/architecture-diagram.md#mermaid-syntax) | `architecture-beta`, `architecture` | 2 | 0 | 4 | `junction`, `align` |
 | [Block](../diagrams/block-diagram.md#mermaid-syntax) | `block-beta`, `block` | 9 | 3 | 18 | shapes other than the rectangle, block arrows, anonymous groups |
 | [Gantt](../diagrams/gantt-chart.md#mermaid-syntax) | `gantt` | 4 | 0 | 7 | `excludes`, `includes`, `weekend`, `weekday`, `inclusiveEndDates`, date formats without a full date |
@@ -62,7 +62,7 @@ The first significant line names the grammar: the line after the frontmatter, bl
 | `flowchart`, `graph` | [flowchart](../diagrams/flowchart.md) |
 | `stateDiagram-v2`, `stateDiagram` | [state](../diagrams/state-diagram.md) |
 | `sequenceDiagram` | [sequence](../diagrams/sequence-diagram.md) |
-| `classDiagram` | [class](../diagrams/class-diagram.md) |
+| `classDiagram`, `classDiagram-v2` | [class](../diagrams/class-diagram.md) |
 | `erDiagram` | [ER](../diagrams/er-diagram.md) |
 | `requirementDiagram` | [requirement](../diagrams/requirement-diagram.md) |
 | `C4Context`, `C4Container`, `C4Component` | [C4](../diagrams/c4-diagram.md) |
@@ -92,17 +92,17 @@ What surrounds a diagram body is read the same way for every grammar, whether th
 
 | Syntax | Meaning |
 |---|---|
-| `---` / `title: Text` / `---` | frontmatter before the header; `title` sets the title. Mindmap and requirement diagrams have none: their `title` is dropped, without a warning |
+| `---` / `title: Text` / `---` | frontmatter before the header; `title` sets the title. A mindmap has none, as in Mermaid: its `title` is dropped with an `Ignored setting title` warning |
 | `config:` / `  theme: dark` | in the frontmatter: the [theme](#theme); the git graph reads some `gitGraph` settings and the mindmap `colorBy` (see their pages); every other key, and `displayMode`, is reported as a warning |
 | `%%{init: {"theme": "dark"}}%%` | init directive, in single or double quotes, on one line or several; its `theme` wins over the frontmatter's |
-| `accTitle: Text` | accessible name: the SVG `<title>` |
-| `accDescr: Text` or `accDescr { … }` | accessible description: the SVG `<desc>`; the block form keeps its line breaks |
+| `accTitle: Text` | accessible name: the SVG `<title>`; not in block, mindmap or kanban, whose Mermaid grammars have none: in a block diagram a strict parse rejects it and a lenient one drops it with a warning; in a mindmap or a kanban board it is a node or a card, as Mermaid reads it |
+| `accDescr: Text` or `accDescr { … }` | accessible description: the SVG `<desc>`; the block form keeps its line breaks; the same grammars as `accTitle`, but Mermaid rejects the block form in a mindmap or a kanban board too |
 | `%% note` | a comment, on a line of its own. After a statement, `%%` is rejected, except in text that runs to the end of the line, where it is kept as text: sequence messages and notes, ER relationship labels, timeline events, journey tasks, mindmap and kanban labels |
 | `A --> B;` | the `;` that ends a statement, in flowchart, sequence, ER and requirement diagrams; elsewhere `;` is text |
 
 Line numbers in diagnostics always count from the first line of the source as written.
 
-`Diagram::describedAs(title:, description:)` sets the accessible name and description of a diagram built in PHP. `toMermaid()` writes them back as `accTitle` and `accDescr` after the header; a description on several lines becomes an `accDescr { }` block, so it cannot hold `}`. See [Accessibility](../guides/accessibility.md).
+`Diagram::describedAs(title:, description:)` sets the accessible name and description of a diagram built in PHP. `toMermaid()` writes them back as `accTitle` and `accDescr` after the header, except in a block diagram, mindmap or kanban board, where Mermaid has no place for them: there they are left out, and kept in the SVG only; a description on several lines becomes an `accDescr { }` block, so it cannot hold `}`. See [Accessibility](../guides/accessibility.md).
 
 ## Theme
 
@@ -129,8 +129,9 @@ Other settings (`themeVariables`, `look`, `layout`, `flowchart`, a `%%{wrap}%%` 
 | mindmap | node labels |
 | kanban | card labels |
 | block | block, group and link labels |
+| C4 | element labels, technologies and descriptions, boundary labels, relationship labels and technologies |
 
-Anywhere else, `<br>` is text: titles, journey sections and tasks, class members, and the pie, gantt, git graph, requirement, architecture and C4 grammars.
+Anywhere else, `<br>` is text: titles, journey sections and tasks, class members, and the pie, gantt, git graph, requirement and architecture grammars.
 
 Long labels also wrap: flowchart nodes at `25 * spacingUnit` (200px on the default theme, as Mermaid wraps them) and diamonds at `16 * spacingUnit`, never more than 2.4 times as wide as tall, mindmap nodes at `25 * spacingUnit`, timeline events at `24 * spacingUnit`, and sequence messages at the distance between their lifelines, at most `24 * spacingUnit`.
 
@@ -161,7 +162,8 @@ Ignored presentation statement [parser.ignored_statement] at line 3
 | flowchart | `click`, `direction` inside a subgraph, and a `classDef`, `class`, `style` or `linkStyle` that a strict parse rejects |
 | state, ER | a `classDef`, `class` or `style` that a strict parse rejects, and the `:::name` of such a statement |
 | class | `click`, `link`, `callback`, a `classDef`, `cssClass` or `style` that a strict parse rejects, and the `:::name` of such a statement |
-| block | a `classDef`, `class` or `style` that a strict parse rejects |
+| block | a `classDef`, `class` or `style` that a strict parse rejects, and `accTitle` / `accDescr` |
+| mindmap, kanban | an `accDescr { … }` block |
 | sequence | `link`, `links`, `properties` |
 | gantt | `click`, `topAxis`, and a `todayMarker` other than `off` |
 | C4 | the `Update*()` macros |
@@ -218,9 +220,9 @@ The parser checks the size of the input before reading it, by default at most 1,
 - Writing it again gives the same text: the canonical form is stable.
 - The canonical form is Mermaid that Mermaid reads: `tools/mermaid` parses every canonical fixture with Mermaid, and CI runs it.
 - Equivalent spellings are normalised: `A : d` becomes `state "d" as A`, `switch` becomes `checkout`, `Animal <|-- Dog` becomes `Dog --|> Animal`, `A -- yes --> B` becomes `A -->|yes| B`, `A->>+B` becomes `A->>B` and `activate B`. The original formatting is not kept.
-- Titles are written as a `title` statement where Mermaid has one (sequence, timeline, pie, gantt, journey, C4, architecture), and as frontmatter otherwise (flowchart, state, class, ER, kanban, git graph, block).
+- Titles are written as a `title` statement where Mermaid has one (sequence, timeline, pie, gantt, journey, C4, architecture), and as frontmatter otherwise (flowchart, state, class, ER, requirement, kanban, git graph, block).
 - Auto-generated git commit ids are left out, so they come back the same on every read.
 - Nodes, participants and classes declared only by use are written explicitly.
-- `accTitle` and `accDescr` are written back, and so is a theme that names a preset.
+- `accTitle` and `accDescr` are written back (not in block, mindmap and kanban, which Mermaid does not let have them), and so is a theme that names a preset.
 
 A model built in PHP can hold what Mermaid cannot write, such as an id with a space. `toMermaid()` then throws an `InvalidArgumentException` naming the element. Venn diagrams have no Mermaid form: `toMermaid()` and `toMarkdown()` throw.

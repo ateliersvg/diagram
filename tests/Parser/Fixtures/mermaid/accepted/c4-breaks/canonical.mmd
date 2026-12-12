@@ -1,0 +1,6 @@
+C4Context
+    Boundary(b0, "Bank<br/>boundary") {
+        Person(customer, "Banking Customer", "A customer of the bank,<br/>with personal bank accounts.")
+    }
+    System_Ext(mainframe, "Mainframe<br/>Banking System", "Stores the core banking information")
+    Rel(customer, mainframe, "Uses<br/>daily", "XML<br/>HTTPS")

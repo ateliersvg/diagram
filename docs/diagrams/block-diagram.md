@@ -91,8 +91,9 @@ Header: `block-beta`. The bare `block` header reads the same grammar, unless the
 | `space` / `space:2` | one or two empty cells |
 | `block:Core` ... `end` | group, one level deep, with a grid of its own |
 | `block:Core["Core"]:2` | group with a label, two columns wide; the width comes after the label |
-| `Solver --> Grid` / `Solver --- Grid` | link |
+| `Solver --> Grid` / `Solver --- Grid` / `Solver --x Grid` | link ending in an arrowhead, in nothing, or in a cross, as Mermaid draws it; more dashes (`--->`) draw the same link |
 | `Solver -- "measures" --> Text` | labelled link |
+| `Solver ==> Grid` / `Solver -.-> Grid` / `Solver === Grid` / `Solver -.- Grid` / `Solver == "measures" ==> Text` / `Solver -. "measures" .-> Text` | thick or dotted link, as Mermaid draws it; the link that closes sets the stroke and the head |
 | `g --> c` | a link may end at a group: it meets the group's frame |
 | `classDef`, `class`, `style` | styles, see [Styling](#styling) |
 
@@ -132,13 +133,12 @@ block
 | an anonymous group: `block` ... `end` | rejected | `block:id` ... `end` |
 | a group inside a group | rejected | one level of groups |
 | a block declared inside a link: `a["A"] --> b["B"]` | rejected | declare the blocks, then link them |
+| a circle end, `a --o b` | rejected | `-->`, `---` or `--x` |
+| a head at the start, `a <--> b`, `a x--x b` | rejected | one link each way |
 | `block:id:2["Label"]` | rejected | `block:id["Label"]:2`, the one form Mermaid reads |
-| `a ==> b`, `a -.-> b` | rejected, with a misleading `Duplicate block id` message | `a --> b` |
 | `a:::name` | rejected, in lenient mode too | `class a name` |
 | `classDef default …` | rejected, or dropped when lenient | a class given to each block |
 | a style ending in `;`, or with a property outside the supported set | rejected, or dropped when lenient | `fill:#969,stroke:#333` |
-
-`a --- b` is read, but drawn and written back with an arrowhead, as `a --> b`.
 
 ## Builder API
 
@@ -168,6 +168,8 @@ block
   | `$from` | `string` | Source block or group id. |
   | `$to` | `string` | Target block or group id. |
   | `$label` | `?string` | Link label. |
+  | `$line` | `FlowLine` | Stroke: `Solid` (default), `Dotted` (`-.->`) or `Thick` (`==>`). |
+  | `$head` | `ArrowHead` | Head at the target: `Arrow` (default), `None` (`---`) or `Cross` (`--x`); `Open` cannot be written to Mermaid. |
 
 `columns()`
 : Sets the columns of the diagram, or of the open group. Below 1 throws.
@@ -263,7 +265,7 @@ How it is drawn (`Layout\Block\BlockLayoutEngine`), as Mermaid lays out its grid
 
 - Blocks, spaces and groups fill the cells row by row in source order, each spanning its width. Every block of a grid has the same size, two spacing units apart, more where a link label stands between two blocks.
 - A group is a block with a grid of its own, framed in dashes, its label inside the frame when it differs from its id.
-- A link runs straight between the centres of its blocks, cut at their borders, or through the gaps when a block stands in the way. Its label sits half way, over a halo.
+- A link runs straight between the centres of its blocks, cut at their borders, or through the gaps when a block stands in the way. Its label sits half way, above a line across or left of a line down, on a halo; on a slanted line, over it. The line stops at the base of its arrowhead; with no head, or a cross, it reaches the block.
 
 ## Themes
 
@@ -288,10 +290,10 @@ See [Theming](../guides/theming.md).
 
 - The canonical form is `block-beta`, under either header; the dialect of earlier releases is written in it too.
 - Every block is written `id["Label"]`, one per line; a label equal to the id is written too.
-- A link label is written `a -- "label" --> b`; a line break is written `<br/>`.
+- A link label is written `a -- "label" --> b` (`==` and `==>` for a thick link, `-.` and `.->` for a dotted one); a line break is written `<br/>`.
 - The title is written in the frontmatter, the styles after the structure.
 - `toMermaid()` rejects what Mermaid cannot read: a label that holds a double quote, a block id that is a Mermaid keyword (`end`, `space`, `class`…).
-- Lost: `---` (written `-->`), and what lenient mode drops.
+- Lost: the length of a link (`--->` is written `-->`), and what lenient mode drops.
 
 ## Errors
 

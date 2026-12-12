@@ -111,7 +111,7 @@ Header: `sequenceDiagram`.
 | `autonumber` / `autonumber off` / `autonumber 10 5` | numbers the messages that follow, stops, or restarts at 10 counting by 5 |
 | `title Checkout` | title |
 
-- Participant ids match `[A-Za-z_][A-Za-z0-9_]*`. A message or a note declares the participants it names. A `participant` or `actor` line comes before any other use of its id, and only once.
+- Participant ids match `[A-Za-z_][A-Za-z0-9_]*`. A message or a note declares the participants it names. A `participant` or `actor` line may come after a message names its id, or come twice, as in Mermaid: the participant keeps its place, takes the label and kind of a line that gives a label (`participant A as Alice`), and stays as it was otherwise.
 - Blocks nest to any depth. Every block and every branch holds at least one message.
 - An activation does not stack: `+` or `activate` on a participant already active is an error. A bar left open closes at the last message.
 - A start alone counts by 1. Every message counts, numbered or not. `autonumber 10;` is an error, as in Mermaid; `autonumber 10 ;` is read.
@@ -128,7 +128,6 @@ Header: `sequenceDiagram`.
 | `A->>()B` (central connection) | rejected | `A->>B` |
 | `A->>+B` while `B` is active (stacked activations) | rejected | one activation: close it before opening another |
 | `A<<->>B` (two-headed message) | rejected | one message each way |
-| `participant A` after a message that names `A` | rejected | the `participant` line before the first message |
 | `link`, `links`, `properties` | dropped when lenient | leave it out |
 | `look` in the frontmatter `config:` | ignored, with a warning | nothing: this package lays the diagram out |
 
@@ -137,7 +136,7 @@ Header: `sequenceDiagram`.
 `Diagram::sequence()` returns a `SequenceDiagramBuilder`. Its methods return the builder, except `messageCount()`, `diagram()` and `build()`.
 
 `participant()` / `actor()`
-: Declares a participant drawn as a box, or as a person. Participants are drawn in the order they are declared or first named. Declaring an id again throws.
+: Declares a participant drawn as a box, or as a person. Participants are drawn in the order they are declared or first named. Declaring an id again, or after a message named it, keeps its place: with a label, it takes the new label and kind; without one, nothing changes, as in Mermaid.
 
   | Argument | Type | Description |
   |---|---|---|

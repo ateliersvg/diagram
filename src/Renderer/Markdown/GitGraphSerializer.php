@@ -41,6 +41,12 @@ use Atelier\Diagram\Model\Direction;
 final class GitGraphSerializer
 {
     /**
+     * Words Mermaid's git graph lexer reads as keywords wherever they
+     * stand, so not as a bare branch name.
+     */
+    private const array BRANCH_KEYWORDS = ['branch', 'checkout', 'cherry-pick', 'commit', 'gitGraph', 'merge', 'switch', 'BT', 'HIGHLIGHT', 'LR', 'NORMAL', 'REVERSE', 'TB'];
+
+    /**
      * @var list<string>
      */
     private array $lines = [];
@@ -148,7 +154,7 @@ final class GitGraphSerializer
                 $this->checkout($this->findBranchWithTip($branch->createdAt, $branch->name));
             }
 
-            $this->lines[] = '    branch '.$branch->name.(null === $branch->order ? '' : ' order: '.$branch->order);
+            $this->lines[] = '    branch '.self::name($branch->name).(null === $branch->order ? '' : ' order: '.$branch->order);
             $this->tips[$branch->name] = $branch->createdAt;
             $this->current = $branch->name;
             array_shift($this->pending);
@@ -254,7 +260,7 @@ final class GitGraphSerializer
         if ($this->tips[$commit->branch] !== $commit->parents[0]) {
             throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: the first parent of merge commit "%s" is not the tip of branch "%s" at that point of the history.', $commit->id, $commit->branch));
         }
-        $this->lines[] = '    merge '.$this->findBranchWithTip($commit->parents[1], $commit->branch).$this->id($commit).$this->tagAndType($commit);
+        $this->lines[] = '    merge '.self::name($this->findBranchWithTip($commit->parents[1], $commit->branch)).$this->id($commit).$this->tagAndType($commit);
     }
 
     /**
@@ -282,7 +288,7 @@ final class GitGraphSerializer
     private function checkout(string $branch): void
     {
         if ($branch !== $this->current) {
-            $this->lines[] = '    checkout '.$branch;
+            $this->lines[] = '    checkout '.self::name($branch);
             $this->current = $branch;
         }
     }
@@ -298,9 +304,24 @@ final class GitGraphSerializer
 
     private function assertSerializableBranch(Branch $branch): void
     {
-        if ('' === $branch->name || 1 === preg_match('/[\s"]/', $branch->name)) {
-            throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: branch name "%s" must be non-empty and contain no whitespace or double quote.', $branch->name));
+        if ('' === $branch->name || 1 === preg_match('/[\r\n]/', $branch->name) || (str_contains($branch->name, '"') && str_contains($branch->name, "'"))) {
+            throw new InvalidArgumentException(\sprintf('Cannot render git graph to Mermaid: branch name "%s" must be non-empty, on one line, and hold no double quote and single quote both.', $branch->name));
         }
+    }
+
+    /**
+     * A branch name as Mermaid reads it: bare when it is a plain reference
+     * Mermaid's lexer does not take for something else (a keyword, a
+     * number, a title), quoted otherwise, in single quotes when it holds a
+     * double quote.
+     */
+    private static function name(string $name): string
+    {
+        if (1 === preg_match('/^[a-zA-Z_](?:[-.\/\w]*[-\w])?$/', $name) && !\in_array($name, self::BRANCH_KEYWORDS, true) && !str_starts_with($name, 'title')) {
+            return $name;
+        }
+
+        return str_contains($name, '"') ? "'".$name."'" : '"'.$name.'"';
     }
 
     private function assertSerializableValue(string $value, string $what): void

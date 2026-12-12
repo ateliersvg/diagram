@@ -6,6 +6,8 @@ namespace Atelier\Diagram\Parser;
 
 use Atelier\Diagram\Block\BlockDiagram;
 use Atelier\Diagram\Block\BlockDiagramBuilder;
+use Atelier\Diagram\Flow\FlowLine;
+use Atelier\Diagram\Model\ArrowHead;
 use Atelier\Diagram\Parser\Support\BlockScanner;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
 use Atelier\Diagram\Parser\Support\HeaderParser;
@@ -151,10 +153,28 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
             return;
         }
 
-        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_EDGE, '/^('.$id.')\s*(?:--\s*"([^"]*)"\s*)?--[->]\s*('.$id.')$/'))) {
-            $builder->relationship($match->get(1), $match->get(3), self::firstFilled($match->optional(2)));
+        // As in Mermaid, the link that closes sets the stroke, `==` thick,
+        // `.-` dotted, and its last character the head: `>` an arrow, `x` a
+        // cross, none otherwise.
+        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_EDGE, '/^('.$id.')\s*(?:([xo<]?)(?:--|==|-\.)\s*"([^"]*)"\s*)?([xo<]?)(--+[-xo>]|==+[=xo>]|-?\.+-[xo>]?)\s*('.$id.')$/'))) {
+            $link = $match->get(5);
+            if ('' !== $match->optional(2).$match->get(4)) {
+                throw ParseErrors::syntax($line, 'Unsupported block diagram syntax: links with a head at the start are not supported; write one link each way', ParserDiagnosticCode::UnsupportedSyntax);
+            }
+            if (str_ends_with($link, 'o')) {
+                throw ParseErrors::syntax($line, 'Unsupported block diagram syntax: circle-ended links are not supported; use "-->", "---" or "--x"', ParserDiagnosticCode::UnsupportedSyntax);
+            }
+            $builder->relationship($match->get(1), $match->get(6), self::firstFilled($match->optional(3)), match (true) {
+                str_contains($link, '==') => FlowLine::Thick,
+                str_contains($link, '.-') => FlowLine::Dotted,
+                default => FlowLine::Solid,
+            }, match ($link[-1]) {
+                '>' => ArrowHead::Arrow,
+                'x' => ArrowHead::Cross,
+                default => ArrowHead::None,
+            });
             $known[$match->get(1)] ??= false;
-            $known[$match->get(3)] ??= false;
+            $known[$match->get(6)] ??= false;
 
             return;
         }

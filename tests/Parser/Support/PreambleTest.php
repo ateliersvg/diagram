@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Parser\Support;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Parser\Support\ParserDiagnostic;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
@@ -74,6 +75,72 @@ final class PreambleTest extends TestCase
         $this->assertSame('Deploy pipeline', $preamble->accessibleTitle);
         $this->assertSame('Build, then ship', $preamble->accessibleDescription);
         $this->assertSame(['flowchart LR', '', '', '    A --> B'], explode("\n", $preamble->source));
+    }
+
+    #[DataProvider('grammarsWithoutAccessibility')]
+    public function testAStrictParseRejectsAccessibilityWhereMermaidHasNone(string $header, string $statement): void
+    {
+        try {
+            Preamble::read($header."\n    ".$statement."\n    A\n");
+            $this->fail('Expected a ParseException.');
+        } catch (ParseException $exception) {
+            $this->assertSame(2, $exception->getLineNumber());
+            $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
+            $this->assertStringStartsWith(\sprintf('Mermaid reads no %s in a %s diagram; parse with strict: false', str_starts_with($header, 'block') ? 'accTitle or accDescr' : 'accDescr block', $header), $exception->getMessage());
+        }
+    }
+
+    #[DataProvider('grammarsWithoutAccessibility')]
+    public function testALenientParseDropsAccessibilityWhereMermaidHasNone(string $header, string $statement): void
+    {
+        $preamble = Preamble::read($header."\n    ".$statement."\n    A\n", strict: false);
+
+        $this->assertNull($preamble->accessibleTitle);
+        $this->assertNull($preamble->accessibleDescription);
+        $this->assertStringNotContainsString('acc', $preamble->source);
+        $this->assertStringEndsWith("\n    A", $preamble->source);
+        $this->assertSame(['parser.ignored_statement'], array_map(static fn (ParserDiagnostic $warning): string => $warning->code, $preamble->warnings));
+        $this->assertSame(2, $preamble->warnings[0]->span->startLine);
+        $this->assertSame('Ignored accessibility statement, which Mermaid does not read in a '.$header.' diagram', $preamble->warnings[0]->message);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function grammarsWithoutAccessibility(): iterable
+    {
+        yield 'block title' => ['block-beta', 'accTitle: Blocks'];
+        yield 'block description' => ['block', 'accDescr: Blocks'];
+        yield 'mindmap description block' => ['mindmap', "accDescr {\n        Ideas\n    }"];
+        yield 'kanban description block' => ['kanban', "accDescr {\n        Board\n    }"];
+    }
+
+    /**
+     * Mermaid reads a one-line accTitle or accDescr in a mindmap or a
+     * kanban board as a node or a card, like any other text.
+     */
+    #[DataProvider('grammarsReadingAccessibilityAsText')]
+    public function testAMindmapOrKanbanKeepsAOneLineAccessibilityStatementAsText(string $header, string $statement): void
+    {
+        foreach ([true, false] as $strict) {
+            $preamble = Preamble::read($header."\n    A\n        ".$statement."\n", strict: $strict);
+
+            $this->assertNull($preamble->accessibleTitle);
+            $this->assertNull($preamble->accessibleDescription);
+            $this->assertSame($header."\n    A\n        ".$statement, $preamble->source);
+            $this->assertSame([], $preamble->warnings);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function grammarsReadingAccessibilityAsText(): iterable
+    {
+        yield 'mindmap title' => ['mindmap', 'accTitle: Ideas'];
+        yield 'mindmap description' => ['mindmap', 'accDescr: Ideas'];
+        yield 'kanban title' => ['kanban', 'accTitle: Board'];
+        yield 'kanban description' => ['kanban', 'accDescr : Board'];
     }
 
     public function testCapturesAMultiLineAccessibleDescription(): void
@@ -472,5 +539,17 @@ final class PreambleTest extends TestCase
 
         $this->assertSame([], $preamble->diagramSettings);
         $this->assertSame([[4, 'Ignored setting gitGraph']], self::warnings($preamble));
+    }
+
+    /**
+     * Mermaid draws no title in a mindmap: a frontmatter one is dropped,
+     * with a warning.
+     */
+    public function testAFrontmatterTitleIsDroppedWithAWarning(): void
+    {
+        $result = Diagram::tryFromMermaid("---\ntitle: Plan\n---\nmindmap\n  Root\n");
+
+        $this->assertSame([[2, 'Ignored setting title']], array_map(static fn ($warning): array => [$warning->span->startLine, $warning->message], $result->getWarnings()));
+        $this->assertSame([], Diagram::tryFromMermaid("---\ntitle: Plan\n---\nflowchart LR\n  A\n")->getWarnings());
     }
 }

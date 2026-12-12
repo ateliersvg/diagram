@@ -57,7 +57,7 @@ final class ClassDiagramParser implements MermaidDiagramParserInterface
 
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): ClassDiagram
     {
-        $runner = LineParserRunner::exact(['classDiagram'], '"classDiagram"');
+        $runner = LineParserRunner::exact(['classDiagram', 'classDiagram-v2'], '"classDiagram" or "classDiagram-v2"', '"classDiagram"');
         [$source, $header] = HeaderParser::resolve($source, $limits, $header);
 
         $builder = new ClassDiagramBuilder();

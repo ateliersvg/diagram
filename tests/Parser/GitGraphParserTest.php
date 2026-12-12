@@ -197,6 +197,33 @@ final class GitGraphParserTest extends TestCase
         $this->assertSame(CommitType::Normal, $graph->commits[0]->type);
     }
 
+    /**
+     * Mermaid reads a branch name in double or single quotes, spaces and
+     * all, and generates an id for an empty one; the serializer quotes a
+     * name only when it has to.
+     */
+    public function testReadsQuotedBranchNamesAndEmptyIds(): void
+    {
+        $source = "gitGraph\n    commit id: \"\"\n    branch \"my feature\" order: 2\n    commit\n    checkout main\n    commit\n    merge 'my feature' id: \"\"\n    switch \"my feature\"\n    commit\n";
+        $graph = (new GitGraphParser())->parse($source);
+
+        $this->assertSame(['main', 'my feature'], array_map(static fn ($branch): string => $branch->name, $graph->branches));
+        $this->assertSame(2, $graph->branches[1]->order);
+        $this->assertNotSame('', $graph->commits[0]->id);
+        $this->assertSame("gitGraph\n    commit\n    branch \"my feature\" order: 2\n    commit\n    checkout main\n    commit\n    merge \"my feature\"\n    checkout \"my feature\"\n    commit\n", (new GitGraphSerializer())->serialize($graph));
+    }
+
+    public function testRejectsAMergeWithNothingToMergeAtItsLine(): void
+    {
+        try {
+            (new GitGraphParser())->parse("gitGraph\n    commit\n    branch dev\n    checkout main\n    merge dev\n");
+            $this->fail('Expected a ParseException.');
+        } catch (ParseException $exception) {
+            $this->assertSame(5, $exception->getDiagnostic()->span->startLine);
+            $this->assertStringContainsString('both have commit', $exception->getMessage());
+        }
+    }
+
     public function testRejectsACherryPickWithoutItsSource(): void
     {
         try {

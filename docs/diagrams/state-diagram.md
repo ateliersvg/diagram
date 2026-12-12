@@ -10,7 +10,7 @@ A state diagram is a set of named states and the labelled transitions between th
 <figure class="diagram-intro">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/state-diagram-dark.svg">
-<img src="../images/state-diagram.svg" alt="An order lifecycle from left to right: Idle, a Checking out composite state holding Cart and Paid, a choice, and Shipped, with a note under Idle">
+<img src="../images/state-diagram.svg" alt="An order lifecycle from left to right: Idle, a Checking out composite state holding Cart and Paid, a choice, and Shipped, with a note right of Idle, level with it">
 </picture>
 <figcaption>The example below: a composite state, a choice, a note, and the start and end pseudo-states.</figcaption>
 </figure>
@@ -138,8 +138,8 @@ Header: `stateDiagram-v2` or `stateDiagram`. Without a `direction` line, the dia
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$from` | `string` | Source state id, or `StateDiagram::INITIAL`. |
-  | `$to` | `string` | Target state id, or `StateDiagram::FINAL`. |
+  | `$from` | `string` | Source state id, or `StateDiagram::INITIAL`, or `[*]` as in Mermaid. |
+  | `$to` | `string` | Target state id, or `StateDiagram::FINAL`, or `[*]` as in Mermaid. |
   | `$label` | `?string` | Transition label. |
 
 `initial()`
@@ -204,7 +204,7 @@ Header: `stateDiagram-v2` or `stateDiagram`. Without a `direction` line, the dia
   | `...$ids` | `string` | State ids. |
 
 `style()`
-: Styles one state on top of its classes, as `style`. Styled again, a state keeps its properties and takes the new ones on top. A style of a composite state throws at `build()`.
+: Styles one state on top of its classes, as `style`. Styled again, a state takes the new style in place of the old one, as Mermaid's `style` does. A style of a composite state throws at `build()`.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -259,7 +259,7 @@ $diagram = Diagram::state()
 - A style takes `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `color` (the text) and `font-weight`. A colour is a `#hex` or a name.
 - `:::name` works at the end of a transition, on either state: `A:::hot --> B`.
 - A state takes its classes in the order it was given them, then its own `style`. There is no `default` class.
-- In a source, a second `style` of the same state replaces the first. In the builder, a second `style()` adds to the first.
+- A second `style` of the same state replaces the first, in a source as in the builder, as in Mermaid.
 - A style draws on plain states, choices, forks and joins; a composite state and the pseudo-states take none.
 - A fill with no `color` gets text in `Theme::inkOn()` of the fill: the text or background colour that reads best on it.
 
@@ -281,7 +281,7 @@ How it is drawn (`Layout\State\StateLayoutEngine`):
 
 - States are ranked along the transitions from the initial state, back edges ignored, and each rank is ordered to avoid crossings. A composite state is laid out on its own, then placed as one box with its label in a header band.
 - Transitions are routed as in a flowchart: rounded orthogonal paths that leave and enter along the flow and take free channels past the ranks they skip. Labels sit on a free stretch of their path, over a halo of the background.
-- A note joins the rank of its state, after it for `right of` and before it for `left of`, joined by a dashed line. Top to bottom, that is beside the state; left to right, below or above it, as in the figure at the top.
+- A note sits on its side of its state, joined by a dashed line. Top to bottom, it joins the rank of its state, after it for `right of` and before it for `left of`. Left to right (or right to left), it goes after or before its state, as in Mermaid, which ranks a note after or before its state: the notes on one side of a rank get a rank of their own there, each level with its state and close to it, joined by a short straight line, and the edges between the ranks go round them, as in the figure at the top.
 
 ## Themes
 

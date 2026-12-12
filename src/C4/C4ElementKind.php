@@ -36,6 +36,19 @@ enum C4ElementKind: string
         };
     }
 
+    /**
+     * The shape Mermaid draws an element of this kind in, unless a $sprite
+     * or $tags names another (see C4Attributes::mermaidShape()).
+     */
+    public function mermaidShape(): string
+    {
+        return match ($this) {
+            self::Person, self::PersonExternal => 'person',
+            self::ContainerDatabase, self::ComponentDatabase => 'cylinder',
+            default => 'rounded',
+        };
+    }
+
     public function macro(): string
     {
         return match ($this) {

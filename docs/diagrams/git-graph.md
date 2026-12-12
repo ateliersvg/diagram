@@ -84,7 +84,7 @@ Header: `gitGraph` or `gitGraph:`, optionally followed by `LR:` (the default), `
 |---|---|
 | `commit` | commit on the current branch, with a generated id |
 | `commit id: "x" tag: "v1" type: HIGHLIGHT msg: "Fix login"` | commit with an id, a tag, a type (`NORMAL`, `REVERSE` or `HIGHLIGHT`) and a message; each attribute is optional, at most once, in any order |
-| `branch dev` | branch at the current tip, checked out |
+| `branch dev` / `branch "my feature"` | branch at the current tip, checked out; a name with more than letters, digits, `-`, `.`, `/` and `_`, one starting with a digit or with `title`, and a keyword (`commit`, `branch`, `merge`, `checkout`, `switch`, `cherry-pick`, `gitGraph`, `LR`, `TB`, `BT`, `NORMAL`, `REVERSE`, `HIGHLIGHT`) is quoted, in double or single quotes, here and in `checkout` and `merge`; Mermaid reads it bare otherwise |
 | `branch dev order: 2` | the same, its lane sorted by `order` |
 | `checkout dev` / `switch dev` | switches the current branch |
 | `merge dev` | merge commit of `dev` into the current branch; it takes the `id`, `tag` and `type` of a commit |
@@ -92,7 +92,7 @@ Header: `gitGraph` or `gitGraph:`, optionally followed by `LR:` (the default), `
 | `cherry-pick id: "m" parent: "y"` | copy of a merge commit, against `y`, one of its parents |
 
 - History starts on `main`, or the branch `mainBranchName` names.
-- Branch names hold no whitespace. A commit id is used once: Mermaid replaces a commit whose id comes again, this parser rejects it.
+- Branch names hold no line break, and not both a double and a single quote: a name with a double quote is written in single quotes. An empty id, `id: ""`, is a generated one, as in Mermaid. A commit id is used once: Mermaid replaces a commit whose id comes again, this parser rejects it.
 - The message is kept and written back, not drawn, as in Mermaid.
 - `<br>` is text in this grammar, not a line break.
 - The title comes from the frontmatter.
@@ -126,13 +126,13 @@ Header: `gitGraph` or `gitGraph:`, optionally followed by `LR:` (the default), `
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$id` | `?string` | Commit id; a seven-character hash, the same on every run, when null. |
+  | `$id` | `?string` | Commit id, not empty; a seven-character hash, the same on every run, when null. |
   | `$tag` | `?string` | Tag, drawn in a badge. |
   | `$type` | `CommitType` | `Normal` by default, `Reverse` or `Highlight`. |
   | `$message` | `?string` | Message, kept and written back, not drawn. |
 
 `merge()`
-: Adds a merge commit on the current branch, with the tips of both branches as parents. An unknown branch, the current branch, and a branch, or a current branch, with no commit throw.
+: Adds a merge commit on the current branch, with the tips of both branches as parents. An unknown branch, the current branch, a branch, or a current branch, with no commit, a branch whose head is the current head, and a branch the current head still sits on throw, as in Mermaid.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -166,7 +166,7 @@ Header: `gitGraph` or `gitGraph:`, optionally followed by `LR:` (the default), `
   | `$name` | `string` | Branch name. |
 
 `mainBranch()`
-: Names the first branch, `main` by default. It must come before any commit or branch; a name with whitespace throws.
+: Names the first branch, `main` by default. It must come before any commit or branch; a name with a double quote or a line break throws.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -247,7 +247,7 @@ See [Theming](../guides/theming.md).
 - Attributes are written in the order `id`, `msg`, `tag`, `type`; `type: NORMAL` is left out.
 - A `checkout` right after the `branch` that already checked it out is left out; `switch` is written `checkout`.
 - A generated id is not written: `commit` alone generates the same one again.
-- `toMermaid()` rejects what Mermaid cannot read: a branch name with whitespace or a double quote, an id or a message with a double quote or a newline.
+- `toMermaid()` quotes a branch name as the table above says, and rejects what Mermaid cannot read: a branch name with a line break or both quotes, an id or a message with a double quote or a newline.
 - Lost: `withLegend()`, and the ignored settings.
 
 ## Errors
@@ -257,6 +257,7 @@ See [Theming](../guides/theming.md).
 | `cherry-pick` | `A cherry-pick names the commit it copies with id: "..."` | `cherry-pick id: "fix"` |
 | `commit id: "a"`, `a` used already | `Commit id "a" is already used by another commit` | another id |
 | `merge develop`, never branched | `Cannot merge unknown branch "develop"` | `branch develop` first |
+| `merge dev` with nothing new on either side | `Cannot merge branch "dev" into "main": both have commit "c1" as head` | a `commit` on one of them first |
 | `cherry-pick id: "a"`, `a` on the current branch | `Cannot cherry-pick commit "a": it already sits on branch "main"` | `checkout` another branch first |
 | `cherry-pick id: "m"`, `m` a merge commit | `Cannot cherry-pick merge commit "m" without naming the parent it is copied against, with parent: "..."` | `cherry-pick id: "m" parent: "c"` |
 

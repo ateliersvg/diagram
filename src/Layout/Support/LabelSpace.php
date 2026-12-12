@@ -41,6 +41,13 @@ final class LabelSpace
     private array $owners = [];
 
     /**
+     * Segments of outlines, such as a boundary's frame, by item.
+     *
+     * @var array<int, true>
+     */
+    private array $outlines = [];
+
+    /**
      * Items whose box touches each cell.
      *
      * @var array<int, array<int, list<int>>>
@@ -103,14 +110,19 @@ final class LabelSpace
     }
 
     /**
-     * The segments of an edge's path, which the edge's own label may cover.
+     * The segments of an edge's path, which the edge's own label may cover;
+     * or, as an $outline, of a frame around other things, which a label
+     * with nowhere free to go covers after an edge, not before.
      *
      * @param list<Point> $points
      */
-    public function addPath(array $points, int $owner): void
+    public function addPath(array $points, int $owner, bool $outline = false): void
     {
         for ($index = 1; $index < \count($points); ++$index) {
             [$start, $end] = [$points[$index - 1], $points[$index]];
+            if ($outline) {
+                $this->outlines[\count($this->items)] = true;
+            }
             $this->add(new Rect(min($start->x, $end->x), min($start->y, $end->y), abs($end->x - $start->x), abs($end->y - $start->y)), $owner);
         }
     }
@@ -141,23 +153,25 @@ final class LabelSpace
 
     /**
      * What overlaps the rect, the segments of $owner's edge aside: how many
-     * boxes, and how many segments.
+     * boxes, how many segments of outlines, and how many other segments.
      *
-     * @return array{0: int, 1: int}
+     * @return array{0: int, 1: int, 2: int}
      */
     public function overlaps(Rect $rect, ?int $owner = null): array
     {
         $boxes = $this->inside($rect) ? 0 : 1;
-        $segments = 0;
+        $outlines = $segments = 0;
         foreach ($this->overlapping($rect, $owner, false) as $item) {
             if (null === $this->owners[$item]) {
                 ++$boxes;
+            } elseif (isset($this->outlines[$item])) {
+                ++$outlines;
             } else {
                 ++$segments;
             }
         }
 
-        return [$boxes, $segments];
+        return [$boxes, $outlines, $segments];
     }
 
     /**

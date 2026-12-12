@@ -81,7 +81,7 @@ Render either one with `$diagram->toSvg()`, or `Diagram::fromMermaid($source)->t
 
 ## Mermaid syntax
 
-Header: `classDiagram`.
+Header: `classDiagram` or `classDiagram-v2`; `toMermaid()` writes `classDiagram`.
 
 | Statement | Meaning |
 |---|---|
@@ -119,7 +119,6 @@ Header: `classDiagram`.
 | `bar ()-- foo`, `foo --() bar` (lollipop interface) | rejected | `foo ..\|> bar` |
 | `direction RL` | rejected | nothing: parents sit above their children |
 | `title Shapes` in the body | rejected | a frontmatter `title:` |
-| `classDiagram-v2` | rejected | `classDiagram` |
 | `click`, `link`, `callback` | dropped when lenient | leave it out |
 | a style statement Mermaid would draw otherwise | dropped when lenient | see [Styling](#styling) |
 | `look`, `layout` in the frontmatter | ignored, with a warning | nothing: this package lays the diagram out |

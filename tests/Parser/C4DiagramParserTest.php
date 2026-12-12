@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Parser;
 
+use Atelier\Diagram\C4\C4Attributes;
 use Atelier\Diagram\C4\C4Boundary;
 use Atelier\Diagram\C4\C4Diagram;
 use Atelier\Diagram\C4\C4DiagramBuilder;
@@ -11,9 +12,12 @@ use Atelier\Diagram\C4\C4Element;
 use Atelier\Diagram\C4\C4ElementKind;
 use Atelier\Diagram\C4\C4Relationship;
 use Atelier\Diagram\C4\C4View;
+use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Parser\C4DiagramParser;
 use Atelier\Diagram\Parser\Support\HeaderParser;
+use Atelier\Diagram\Parser\Support\Preamble;
 use Atelier\Diagram\Renderer\Markdown\C4DiagramSerializer;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -27,6 +31,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(C4Relationship::class)]
 #[CoversClass(C4ElementKind::class)]
 #[CoversClass(C4View::class)]
+#[CoversClass(C4Attributes::class)]
+#[CoversClass(Preamble::class)]
 final class C4DiagramParserTest extends TestCase
 {
     public function testParsesC4ContainerSubset(): void
@@ -151,7 +157,7 @@ final class C4DiagramParserTest extends TestCase
             (new C4DiagramParser())->parse("C4Context\nPerson(\"user\" \"User\")\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Invalid C4 element argument list at line 2: "Person("user" "User")"', $exception->getMessage());
+            $this->assertSame('Expected a comma after a C4 element argument; Mermaid ends a quoted text at its next double quote and has no escape for one at line 2: "Person("user" "User")"', $exception->getMessage());
             $this->assertSame('parser.syntax_error', $exception->getDiagnostic()->code);
         }
     }
@@ -187,5 +193,104 @@ final class C4DiagramParserTest extends TestCase
             $this->assertSame('Unclosed C4 boundary at line 2: "System_Boundary(shop, "Shop") {"', $exception->getMessage());
             $this->assertSame('parser.unclosed_block', $exception->getDiagnostic()->code);
         }
+    }
+
+    /**
+     * Mermaid reads `$name="value"` as an attribute: kept and written back,
+     * not drawn as text.
+     */
+    public function testReadsSpriteTagsAndLinkAndWritesThemBack(): void
+    {
+        $source = "C4Context\n    System_Boundary(c, \"C\", \$tags=\"bt\", \$link=\"https://example.com/c\") {\n        System(d, \"D\")\n    }\n    Person(a, \"A\", \"d\", \$sprite=\"user\", \$tags = \"x,y\", \$link=\"https://example.com\")\n    System(b, \"B\", \$tags=\"v1\")\n    Rel(a, b, \"uses\", \$tags=\"t\", \$link=\"l\")\n";
+        $diagram = (new C4DiagramParser())->parse($source);
+
+        $this->assertEquals(new C4Attributes('user', 'x,y', 'https://example.com'), $diagram->elements[1]->attributes);
+        $this->assertSame('d', $diagram->elements[1]->description?->text);
+        $this->assertEquals(new C4Attributes(tags: 'v1'), $diagram->elements[2]->attributes);
+        $this->assertNull($diagram->elements[2]->description);
+        $this->assertEquals(new C4Attributes(tags: 't', link: 'l'), $diagram->relationships[0]->attributes);
+        $this->assertEquals(new C4Attributes(tags: 'bt', link: 'https://example.com/c'), $diagram->boundaries[0]->attributes);
+        $this->assertSame(
+            "C4Context\n    System_Boundary(c, \"C\", \$tags=\"bt\", \$link=\"https://example.com/c\") {\n        System(d, \"D\")\n    }\n    Person(a, \"A\", \"d\", \$sprite=\"user\", \$tags=\"x,y\", \$link=\"https://example.com\")\n    System(b, \"B\", \$tags=\"v1\")\n    Rel(a, b, \"uses\", \$tags=\"t\", \$link=\"l\")\n",
+            (new C4DiagramSerializer())->serialize($diagram),
+        );
+        $svg = Diagram::of($diagram)->toSvg();
+        $this->assertStringNotContainsString('v1', $svg);
+        $this->assertStringNotContainsString('example.com', $svg);
+    }
+
+    /**
+     * Mermaid fills one slot per argument, a named one too, wherever it
+     * stands past the required ones: the text after `$tags` in the
+     * technology slot is the description. The last of two `$tags` counts,
+     * and an empty technology, as toMermaid() writes before a description,
+     * is none.
+     */
+    public function testReadsANamedArgumentInAnySlotAsMermaidDoes(): void
+    {
+        $diagram = (new C4DiagramParser())->parse("C4Container\n    Container(a, \"A\", \$tags=\"x\", \"Checkout UI\")\n    Container(b, \"B\", \"\", \"Stock\", \$tags=\"x\", \$tags=\"y\")\n    Rel(a, b, \"reads\", \$link=\"l\")\n");
+
+        $this->assertNull($diagram->elements[0]->technology);
+        $this->assertSame('Checkout UI', $diagram->elements[0]->description?->text);
+        $this->assertEquals(new C4Attributes(tags: 'x'), $diagram->elements[0]->attributes);
+        $this->assertNull($diagram->elements[1]->technology);
+        $this->assertEquals(new C4Attributes(tags: 'y'), $diagram->elements[1]->attributes);
+        $mermaid = (new C4DiagramSerializer())->serialize($diagram);
+        $this->assertStringContainsString("    Container(a, \"A\", \"\", \"Checkout UI\", \$tags=\"x\")\n", $mermaid);
+        $this->assertEquals($diagram, (new C4DiagramParser())->parse($mermaid));
+    }
+
+    public function testRejectsAttributesItCannotRead(): void
+    {
+        foreach ([
+            'Person(a, "A", $descr="d")' => 'Unsupported C4 attribute "$descr"; this package reads $sprite, $tags and $link',
+            'Person(a, $tags="x", "A")' => 'A C4 element needs its first 2 arguments before "$tags"',
+            'Rel(a, b, $link="l")' => 'A C4 relationship needs its first 3 arguments before "$link"',
+            'Person(a, "A", $tags="x", "d")' => 'Invalid C4 element argument count',
+            'Person(a, "A", $tags="")' => 'C4 $tags must be non-empty and contain no double quote or line break',
+            'Person(a, "A", $tags="x" y)' => 'Invalid C4 element argument list',
+            'Person(a, "say "hi" now")' => 'Expected a comma after a C4 element argument; Mermaid ends a quoted text at its next double quote and has no escape for one',
+            'Person(a, A "x")' => 'Expected a comma after a C4 element argument; Mermaid ends a quoted text at its next double quote and has no escape for one',
+        ] as $statement => $message) {
+            try {
+                (new C4DiagramParser())->parse("C4Context\n".$statement."\n");
+                $this->fail($statement);
+            } catch (ParseException $exception) {
+                $this->assertSame($message.' at line 2: "'.$statement.'"', $exception->getMessage());
+            }
+        }
+    }
+
+    public function testAttributesHoldOneLineWithoutDoubleQuote(): void
+    {
+        foreach (['sprite' => [' ', null, null], 'tags' => [null, 'a"b', null], 'link' => [null, null, "a\nb"]] as $name => $values) {
+            try {
+                new C4Attributes(...$values);
+                $this->fail($name);
+            } catch (InvalidArgumentException $exception) {
+                $this->assertSame(\sprintf('C4 $%s must be non-empty and contain no double quote or line break.', $name), $exception->getMessage());
+            }
+        }
+        $this->assertSame(['tags' => 't'], (new C4Attributes(tags: 't'))->toArray());
+    }
+
+    /**
+     * Mermaid draws an element whose $sprite or $tags names a shape in that
+     * shape; this package does not, and says so.
+     */
+    public function testWarnsWhenASpriteOrTagAsksForAShapeItDoesNotDraw(): void
+    {
+        $result = Diagram::tryFromMermaid("C4Context\n  Container(q, \"Queue\", \"Rabbit\", \$tags=\"v1, queue\")\n  ContainerDb(d, \"DB\", \$sprite=\"db\")\n  Person(p, \"P\", \$tags=\"x\")\n  System(s, \"S\", \$sprite=\"Person\")\n  Rel(p, s, \"r\", \$tags=\"db\")\n");
+
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame(
+            [
+                [2, 'Ignored shape of $sprite or $tags: Mermaid draws this Container as a horizontal cylinder, this package by its macro'],
+                [5, 'Ignored shape of $sprite or $tags: Mermaid draws this System as a person, this package by its macro'],
+            ],
+            array_map(static fn ($warning): array => [$warning->span->startLine, $warning->message], $result->getWarnings()),
+        );
+        $this->assertSame('framed rectangle', C4Attributes::mermaidShape(null, 'component'));
+        $this->assertNull(C4Attributes::mermaidShape('logo', 'v1'));
     }
 }

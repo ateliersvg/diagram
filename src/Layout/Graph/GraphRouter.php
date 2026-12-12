@@ -176,7 +176,15 @@ final readonly class GraphRouter
             array_reduce($rects, static fn (float $low, Rect $rect): float => min($low, $rect->x), min([\INF, ...array_column($clusters, 0)])),
             array_reduce($rects, static fn (float $high, Rect $rect): float => max($high, $rect->x + $rect->width), max([-\INF, ...array_column($clusters, 1)])),
         ]);
-        [$levels, $slots, $gaps, $bands] = self::levels($edges, $routes, $ports, $lanes, $rankOf, $labels, $su, $stub);
+        // Between a node and one attached to it in the next rank, such as a
+        // note beside its state, no label widens the gap.
+        $close = [];
+        foreach ($attached as [$one, $other]) {
+            if (1 === abs($rankOf[$one] - $rankOf[$other])) {
+                $close[min($rankOf[$one], $rankOf[$other])] = true;
+            }
+        }
+        [$levels, $slots, $gaps, $bands] = self::levels($edges, $routes, $ports, $lanes, $rankOf, $labels, $su, $stub, $close);
         // Where a level lies in its gap: levels share what the gap leaves
         // around their slots evenly, past the stubs at either end. Past the
         // last rank, the gap is as deep as its levels need.
@@ -594,12 +602,13 @@ final readonly class GraphRouter
      * @param array<int, float>                                            $lanes
      * @param array<string, int>                                           $rankOf
      * @param array<int, array{0: float, 1: float}>                        $labels room each edge's label takes along the flow, then across it
+     * @param array<int, true>                                             $close  gaps no label on a bend widens
      *
      * @return array{0: array<int, array<int, int>>, 1: array<int, list<float>>, 2: array<int, float>, 3: array<int, int>} level of each bend, [edge][leg];
      *                                                                                                                     room each level of a gap holds; room each gap needs;
      *                                                                                                                     label level of each gap with one
      */
-    private static function levels(array $edges, array $routes, array $ports, array $lanes, array $rankOf, array $labels, float $su, float $stub): array
+    private static function levels(array $edges, array $routes, array $ports, array $lanes, array $rankOf, array $labels, float $su, float $stub, array $close = []): array
     {
         /** @var array<int, array{0: list<array{0: float, 1: float, 2: int, 3: int}>, 1: list<array{0: float, 1: float, 2: int, 3: int}>}> $bends gap => bends before the label level, bends after it: [upper, lower, edge, leg] */
         $bends = [];
@@ -653,7 +662,7 @@ final readonly class GraphRouter
             $slots[$gap] = [...$slots[$gap], ...array_fill(0, self::levelCount($before, $su), 0.0)];
             foreach ($before as [, , $index, $leg]) {
                 // The label of an edge with a single bend sits on that bend.
-                if (1 === $bendCount[$index] && isset($labels[$index])) {
+                if (1 === $bendCount[$index] && isset($labels[$index]) && !isset($close[$gap])) {
                     $slots[$gap][$levels[$index][$leg]] = max($slots[$gap][$levels[$index][$leg]], $labels[$index][0]);
                 }
             }

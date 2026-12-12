@@ -9,6 +9,7 @@ use Atelier\Diagram\Layout\Flow\FlowchartArrangement;
 use Atelier\Diagram\Layout\Flow\FlowchartLayoutEngine;
 use Atelier\Diagram\Layout\Graph\GraphClusters;
 use Atelier\Diagram\Layout\Graph\GraphLayout;
+use Atelier\Diagram\Layout\Graph\RankPlacement;
 use Atelier\Diagram\Parser\FlowchartParser;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\TextNode;
@@ -27,6 +28,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(FlowchartLayoutEngine::class)]
 #[CoversClass(GraphClusters::class)]
 #[CoversClass(GraphLayout::class)]
+#[CoversClass(RankPlacement::class)]
 final class FlowchartClusterGeometryTest extends TestCase
 {
     use ExampleFixtures;
@@ -215,6 +217,80 @@ final class FlowchartClusterGeometryTest extends TestCase
         $this->assertLessThan($gone->right(), $title->x);
         $boxes = array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && abs($node->x - $gone->x) < 0.01 && abs($node->y - $gone->y) < 0.01);
         $this->assertCount(1, $boxes, 'Gone is drawn as a box');
+    }
+
+    /**
+     * Mermaid's subgraph example: "one --> two" crossed "three" when the
+     * clusters kept the order their nodes came in, and each chain of two
+     * nodes in a subgraph bent towards the edges from outside it.
+     */
+    public function testClustersGoWhereTheirEdgesLeadAndChainsInsideThemRunStraight(): void
+    {
+        [$flowchart, $arrangement] = self::arranged("flowchart TB\n    c1-->a2\n    subgraph one\n    a1-->a2\n    end\n    subgraph two\n    b1-->b2\n    end\n    subgraph three\n    c1-->c2\n    end\n    one --> two\n    three --> two\n    two --> c2\n");
+
+        $edges = [];
+        foreach ($flowchart->edges as $index => $edge) {
+            $edges[$edge->from.'-'.$edge->to] = $arrangement->connections[$index];
+        }
+        foreach (['a1-a2', 'b1-b2'] as $chain) {
+            $this->assertCount(2, $edges[$chain]->points, $chain.' runs straight');
+        }
+        // c2 takes "two --> c2" on its top too, so the edge from c1 only lines up.
+        $this->assertEqualsWithDelta($arrangement->frames['c1']->x, $arrangement->frames['c2']->x, 0.01);
+        foreach (self::segments($edges['one-two']) as $segment) {
+            $this->assertFalse(self::overlap($segment, $arrangement->clusters['three']), 'one --> two keeps out of three');
+        }
+        foreach ($arrangement->connections as $a => $one) {
+            foreach ($arrangement->connections as $b => $other) {
+                if ($a < $b) {
+                    $this->assertFalse(self::cross($one, $other), \sprintf('edges %d and %d do not cross', $a, $b));
+                }
+            }
+        }
+    }
+
+    public function testChainsInsideSubgraphsRunStraightBesideAnEdgeFromOutside(): void
+    {
+        [$flowchart, $arrangement] = self::arranged("flowchart TB\n    c1-->a2\n    subgraph ide1 [one]\n    a1-->a2\n    end\n");
+
+        $this->assertSame('a1', $flowchart->edges[1]->from);
+        $this->assertCount(2, $arrangement->connections[1]->points);
+        $this->assertEqualsWithDelta($arrangement->frames['a1']->x, $arrangement->frames['a2']->x, 0.01);
+    }
+
+    /**
+     * An edge to a subgraph pulls its other end, not the member it stands
+     * on; in the second of two parts too, which lays out as it would alone.
+     */
+    public function testAnEdgeToASubgraphPullsItsOtherEndNotTheMemberItStandsOn(): void
+    {
+        $part = "    subgraph s\n      a --> c\n    end\n    b --> s\n    e --> b\n    e --> f\n";
+        [, $alone] = self::arranged("flowchart LR\n".$part);
+        [, $second] = self::arranged("flowchart LR\n    x --> y\n".$part);
+
+        $this->assertGreaterThan(1.0, abs($alone->frames['a']->y - $alone->frames['b']->y), 'a is not pulled level with b');
+        foreach (['b', 'c', 'e', 'f'] as $id) {
+            $this->assertEqualsWithDelta($alone->frames[$id]->y - $alone->frames['a']->y, $second->frames[$id]->y - $second->frames['a']->y, 0.01, $id.' stands where it does alone');
+        }
+    }
+
+    private static function cross(OrthogonalConnection $one, OrthogonalConnection $other): bool
+    {
+        foreach ($one->segments as $first) {
+            foreach ($other->segments as $second) {
+                $firstFlat = abs($first->start->y - $first->end->y) < 0.01;
+                if ($firstFlat === (abs($second->start->y - $second->end->y) < 0.01)) {
+                    continue;
+                }
+                [$flat, $upright] = $firstFlat ? [$first, $second] : [$second, $first];
+                if ($upright->start->x > min($flat->start->x, $flat->end->x) + 0.5 && $upright->start->x < max($flat->start->x, $flat->end->x) - 0.5
+                    && $flat->start->y > min($upright->start->y, $upright->end->y) + 0.5 && $flat->start->y < max($upright->start->y, $upright->end->y) - 0.5) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

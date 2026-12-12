@@ -70,15 +70,15 @@ final class StandaloneParserTest extends TestCase
     public static function grammars(): iterable
     {
         yield 'architecture' => [new ArchitectureDiagramParser(), "architecture\n    accTitle: Services\n    component App [App]\n"];
-        yield 'block' => [new BlockDiagramParser(), "block\n    accTitle: Blocks\n    block A [A]\n"];
+        yield 'block' => [new BlockDiagramParser(), "block\n    block A [A]\n"];
         yield 'c4' => [new C4DiagramParser(), "C4Context\n    accTitle: Context\n    Person(a, \"A\")\n"];
         yield 'class' => [new ClassDiagramParser(), "classDiagram\n    accTitle: Classes\n    class A\n"];
         yield 'er' => [new ErDiagramParser(), "erDiagram\n    accTitle: Schema\n    A ||--o{ B : has\n"];
         yield 'flowchart' => [new FlowchartParser(), "flowchart TD\n    accTitle: Flow\n    A --> B\n"];
         yield 'git' => [new GitGraphParser(), "gitGraph\n    accTitle: History\n    commit\n"];
         yield 'journey' => [new JourneyDiagramParser(), "journey\n    accTitle: Journey\n    section Browse\n        Open page: 5: Me\n"];
-        yield 'kanban' => [new KanbanDiagramParser(), "kanban\n    accTitle: Board\n    todo [Todo]\n        a [Task]\n"];
-        yield 'mindmap' => [new MindmapDiagramParser(), "mindmap\n    accTitle: Ideas\n  root((Root))\n"];
+        yield 'kanban' => [new KanbanDiagramParser(), "kanban\n    todo [Todo]\n        a [Task]\n"];
+        yield 'mindmap' => [new MindmapDiagramParser(), "mindmap\n  root((Root))\n"];
         yield 'requirement' => [new RequirementDiagramParser(), "requirementDiagram\n    accTitle: Needs\n    requirement R {\n        id: 1\n    }\n"];
         yield 'sequence' => [new SequenceDiagramParser(), "sequenceDiagram\n    accTitle: Calls\n    A->>B: hi\n"];
         yield 'state' => [new StateDiagramParser(), "stateDiagram-v2\n    accTitle: States\n    A --> B\n"];

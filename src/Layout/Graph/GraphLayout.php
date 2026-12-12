@@ -115,7 +115,13 @@ final readonly class GraphLayout
             }
             $layers = null === $graph->layers ? null : array_values(array_filter(array_map(static fn (array $layer): array => array_values(array_filter($layer, static fn (string $id): bool => isset($in[$id]))), $graph->layers)));
             $subClusters = $clusters->only($part);
-            $sub = new Graph(array_intersect_key($graph->sizes, $in), $edges, $graph->direction, $labels, $subClusters, array_intersect_key($graph->titles, $subClusters->labels), $layers, $graph->nodeGap, $graph->rankGap, $graph->portPitch, $graph->stub, array_values(array_filter($graph->attached, static fn (array $pair): bool => isset($in[$pair[0]]))));
+            $clusterEnds = [];
+            foreach ($indexes as $local => $index) {
+                if (isset($graph->clusterEnds[$index])) {
+                    $clusterEnds[$local] = $graph->clusterEnds[$index];
+                }
+            }
+            $sub = new Graph(array_intersect_key($graph->sizes, $in), $edges, $graph->direction, $labels, $subClusters, array_intersect_key($graph->titles, $subClusters->labels), $layers, $graph->nodeGap, $graph->rankGap, $graph->portPitch, $graph->stub, array_values(array_filter($graph->attached, static fn (array $pair): bool => isset($in[$pair[0]]))), $clusterEnds);
             $arranged[] = $this->single($sub, $subClusters, $su, 0.0, 0.0, 0.0, 0.0);
             $edgesOf[] = $indexes;
         }
@@ -220,12 +226,27 @@ final readonly class GraphLayout
         $nodeGap = $graph->nodeGap;
         // Self-loops take room beside their node.
         $trails = GraphRouter::trails($edgeEnds, $labelReach, $su, $graph->portPitch);
-        $centres = RankPlacement::centres($ranked, $across, $edgeEnds, $nodeGap, $trails);
+        // A node attached to one of another rank keeps to it.
+        $leaders = [];
+        foreach ($graph->attached as [$one, $other]) {
+            if ($rankOf[$one] !== $rankOf[$other]) {
+                $leaders[$one] = $other;
+            }
+        }
+        $groups = array_filter(array_map(static fn (array $path): ?string => [] === $path ? null : $path[\count($path) - 1], $clusters->paths), static fn (?string $group): bool => null !== $group);
+        $centres = RankPlacement::centres($ranked, $across, $edgeEnds, $nodeGap, $trails, $leaders, $graph->clusterEnds, $groups);
         $thickness = [];
         foreach ($ranked as $rank => $ids) {
             $thickness[$rank] = max([0.0, ...array_map(static fn (string $id): float => $along[$id], $ids)]);
         }
         $gaps = array_fill(0, \count($ranked) - 1, $graph->rankGap);
+        // A node attached to one of the next rank stays near it: their gap
+        // starts at half the others.
+        foreach ($leaders as $one => $other) {
+            if (1 === abs($rankOf[$one] - $rankOf[$other])) {
+                $gaps[min($rankOf[$one], $rankOf[$other])] = $graph->rankGap / 2.0;
+            }
+        }
 
         // Each cluster keeps its title above its contents and a padding on
         // the other sides, [left, top, right, bottom], and is at least wide
@@ -381,7 +402,7 @@ final readonly class GraphLayout
             $ranked[] = $clusters->grouped($layer);
         }
 
-        return [] === $ranked ? [$ids] : $ranked;
+        return [] === $ranked ? [$ids] : $clusters->ordered($ranked, $graph->edges);
     }
 
     /**

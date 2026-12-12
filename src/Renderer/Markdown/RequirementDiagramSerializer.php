@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Renderer\Markdown;
 
+use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Requirement\RequirementDiagram;
 use Atelier\Diagram\Requirement\RequirementNode;
 use Atelier\Diagram\Requirement\RequirementRelationship;
 
 final class RequirementDiagramSerializer
 {
+    /** Words Mermaid's requirement lexer reads as keywords wherever they stand. */
+    private const string KEYWORDS = 'requirementDiagram|id|text|risk|verifyMethod|requirement|functionalRequirement|interfaceRequirement|performanceRequirement|physicalRequirement|designConstraint|low|medium|high|analysis|demonstration|inspection|test|element|contains|copies|derives|satisfies|verifies|refines|traces|type|docref|style|classDef|class';
+
     public function serialize(RequirementDiagram $diagram): string
     {
-        $lines = ['requirementDiagram'];
+        $lines = [...MermaidSerializable::frontmatter($diagram->title, 'requirement diagram'), 'requirementDiagram'];
 
         foreach ($diagram->nodes as $node) {
             $lines = [...$lines, ...$this->nodeLines($node)];
@@ -35,10 +39,12 @@ final class RequirementDiagramSerializer
 
         foreach ($node->fields as $name => $value) {
             $this->assertSerializableFieldName($name);
-            $this->assertSerializableText($value, \sprintf('field "%s" of node "%s"', $name, $node->id));
-            // Mermaid reads a bare value as a single word or sentence, so
-            // anything richer is written as a quoted string.
-            $lines[] = '        '.$name.': '.(1 === preg_match('/^[A-Za-z0-9_. ]+$/', $value) ? $value : '"'.$value.'"');
+            // A risk or a verify method is a keyword, never quoted.
+            $keyword = \is_array(array_change_key_case($node->kind->fields())[strtolower($name)] ?? null);
+            if ($keyword && 1 !== preg_match('/^\w+$/', $value)) {
+                throw new InvalidArgumentException(\sprintf('Cannot render requirement diagram to Mermaid: field "%s" of node "%s" must be one word.', $name, $node->id));
+            }
+            $lines[] = '        '.$name.': '.($keyword ? $value : $this->value($value, \sprintf('field "%s" of node "%s"', $name, $node->id)));
         }
 
         $lines[] = '    }';
@@ -64,8 +70,25 @@ final class RequirementDiagramSerializer
         MermaidSerializable::fieldName($name, 'requirement diagram');
     }
 
-    private function assertSerializableText(string $text, string $what): void
+    /**
+     * A field value as Mermaid's lexer reads it. A plain word or sentence
+     * goes bare unless it starts with one of Mermaid's keywords; anything
+     * else is quoted, and a value holding a double quote, which no quoted
+     * value can, goes bare when Mermaid reads it so.
+     */
+    private function value(string $value, string $what): string
     {
-        MermaidSerializable::text($text, 'requirement diagram', $what, '/[\r\n"]/', 'contains a line break or a double quote');
+        MermaidSerializable::text($value, 'requirement diagram', $what, '/[\r\n]/', 'contains a line break');
+        // Mermaid's lexer reads a line holding "direction LR" (or TB, BT, RL) as a direction, quoted or not.
+        MermaidSerializable::text($value, 'requirement diagram', $what, '/direction\s+(?:TB|BT|RL|LR)/i', 'holds "direction" and a direction, such as "direction LR", which Mermaid reads as a direction statement, quoted or not');
+        $keyword = 1 === preg_match('/^(?:'.self::KEYWORDS.')\b|^title\s|^acc(?:Title|Descr)/i', $value);
+        if (!str_contains($value, '"')) {
+            return !$keyword && 1 === preg_match('/^[A-Za-z0-9_. ]+$/', $value) ? $value : '"'.$value.'"';
+        }
+        if (!$keyword && 1 === preg_match('/^\w[^:,{}<>\-=]*$/', $value)) {
+            return $value;
+        }
+
+        throw new InvalidArgumentException(\sprintf('Cannot render requirement diagram to Mermaid: %s contains a double quote, which Mermaid reads only in a bare value that starts with a letter or digit, not with a keyword, and holds none of : , { } < > - =.', $what));
     }
 }

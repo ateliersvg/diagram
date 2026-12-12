@@ -49,9 +49,9 @@ $diagram = Diagram::fromMermaid($source)->describedAs(
 );
 ```
 
-`describedAs()` returns a copy. A blank title or description throws `The accessible title must not be blank.` (or `description`). `toMermaid()` writes them back as `accTitle` and `accDescr`; a description on several lines becomes an `accDescr { }` block.
+`describedAs()` returns a copy. A blank title or description throws `The accessible title must not be blank.` (or `description`). `toMermaid()` writes them back as `accTitle` and `accDescr`, except in a block diagram, mindmap or kanban board, whose Mermaid grammars have no place for them: there they are left out, and kept in the SVG only; a description on several lines becomes an `accDescr { }` block.
 
-Mindmap and requirement diagrams have no title; `accTitle` is the way to name them.
+A mindmap has no title and no `accTitle`: Mermaid's mindmap grammar reads neither (an `accTitle: …` line is a node there, as in a kanban board it is a card), so name it in the page around the figure.
 
 A name says what the diagram is. A description says what it shows: the path through a flowchart, the trend in a chart, the answer the diagram gives. For a diagram that carries data a reader needs, also give the data as text or a table next to it.
 

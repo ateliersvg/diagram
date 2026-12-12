@@ -178,6 +178,13 @@ final class MermaidUnrepresentableModelTest extends TestCase
             'field name "bad-name" is not a supported identifier',
         ];
 
+        yield 'requirement value reads as a direction' => [
+            static fn (): string => (new RequirementDiagramSerializer())->serialize(new RequirementDiagram([
+                new RequirementNode('checkout', RequirementNodeKind::Requirement, ['text' => 'Sort the direction LR first']),
+            ])),
+            'holds "direction" and a direction, such as "direction LR", which Mermaid reads as a direction statement, quoted or not',
+        ];
+
         yield 'kanban label contains bracket' => [
             static fn (): string => (new KanbanDiagramSerializer())->serialize(new KanbanDiagram([
                 new KanbanColumn('todo', 'Todo]', []),
@@ -226,12 +233,12 @@ final class MermaidUnrepresentableModelTest extends TestCase
             'must be trimmed and non-empty',
         ];
 
-        yield 'git branch name contains whitespace' => [
+        yield 'git branch name is empty' => [
             static fn (): string => (new GitGraphSerializer())->serialize(new GitGraph(
                 branches: [new Branch('main'), new Branch('')],
                 commits: [],
             )),
-            'branch name "" must be non-empty and contain no whitespace',
+            'branch name "" must be non-empty, on one line, and hold no double quote and single quote both',
         ];
 
         yield 'git pending branch forks from a missing commit' => [

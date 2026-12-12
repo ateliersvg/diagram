@@ -129,33 +129,77 @@ final class DiagramEntryPointsTest extends TestCase
      * @param \Closure(): Diagram $diagram
      */
     #[DataProvider('builders')]
-    public function testEveryBuilderEndsWithDiagram(\Closure $diagram): void
+    public function testEveryBuilderEndsWithDiagram(\Closure $diagram, string $_name): void
     {
         $this->assertStringStartsWith('<?xml', $diagram()->toSvg());
     }
 
     /**
-     * @return iterable<string, array{\Closure(): Diagram}>
+     * @return iterable<string, array{\Closure(): Diagram, string}>
      */
     public static function builders(): iterable
     {
-        yield 'state' => [static fn (): Diagram => Diagram::state()->transition('A', 'B')->diagram()];
-        yield 'venn' => [static fn (): Diagram => Diagram::venn()->set('A')->set('B')->diagram()];
-        yield 'git' => [static fn (): Diagram => Diagram::git()->commit()->diagram()];
-        yield 'sequence' => [static fn (): Diagram => Diagram::sequence()->message('A', 'B', 'x')->diagram()];
-        yield 'flowchart' => [static fn (): Diagram => Diagram::flowchart()->edge('A', 'B')->diagram()];
-        yield 'class' => [static fn (): Diagram => Diagram::classDiagram()->class('A')->diagram()];
-        yield 'er' => [static fn (): Diagram => Diagram::er()->entity('A')->diagram()];
-        yield 'timeline' => [static fn (): Diagram => Diagram::timeline()->event('x', '2026')->diagram()];
-        yield 'pie' => [static fn (): Diagram => Diagram::pie()->slice('A', 1)->diagram()];
-        yield 'gantt' => [static fn (): Diagram => Diagram::gantt()->task('A', '2026-01-05', '1d')->diagram()];
-        yield 'journey' => [static fn (): Diagram => Diagram::journey()->section('S')->task('T', 3, ['Me'])->diagram()];
-        yield 'mindmap' => [static fn (): Diagram => Diagram::mindmap()->root('R')->diagram()];
-        yield 'requirement' => [static fn (): Diagram => Diagram::requirement()->requirement('r', ['id' => '1'])->diagram()];
-        yield 'kanban' => [static fn (): Diagram => Diagram::kanban()->column('todo', 'Todo')->diagram()];
-        yield 'block' => [static fn (): Diagram => Diagram::block()->block('A')->diagram()];
-        yield 'architecture' => [static fn (): Diagram => Diagram::architecture()->component('A')->diagram()];
-        yield 'c4' => [static fn (): Diagram => Diagram::c4()->person('a', 'A')->diagram()];
+        yield 'state' => [static fn (): Diagram => Diagram::state()->transition('A', 'B')->diagram(), 'state'];
+        yield 'venn' => [static fn (): Diagram => Diagram::venn()->set('A')->set('B')->diagram(), 'venn'];
+        yield 'git' => [static fn (): Diagram => Diagram::git()->commit()->diagram(), 'git'];
+        yield 'sequence' => [static fn (): Diagram => Diagram::sequence()->message('A', 'B', 'x')->diagram(), 'sequence'];
+        yield 'flowchart' => [static fn (): Diagram => Diagram::flowchart()->edge('A', 'B')->diagram(), 'flowchart'];
+        yield 'class' => [static fn (): Diagram => Diagram::classDiagram()->class('A')->diagram(), 'class'];
+        yield 'er' => [static fn (): Diagram => Diagram::er()->entity('A')->diagram(), 'er'];
+        yield 'timeline' => [static fn (): Diagram => Diagram::timeline()->event('x', '2026')->diagram(), 'timeline'];
+        yield 'pie' => [static fn (): Diagram => Diagram::pie()->slice('A', 1)->diagram(), 'pie'];
+        yield 'gantt' => [static fn (): Diagram => Diagram::gantt()->task('A', '2026-01-05', '1d')->diagram(), 'gantt'];
+        yield 'journey' => [static fn (): Diagram => Diagram::journey()->section('S')->task('T', 3, ['Me'])->diagram(), 'journey'];
+        yield 'mindmap' => [static fn (): Diagram => Diagram::mindmap()->root('R')->diagram(), 'mindmap'];
+        yield 'requirement' => [static fn (): Diagram => Diagram::requirement()->requirement('r', ['id' => '1'])->diagram(), 'requirement'];
+        yield 'kanban' => [static fn (): Diagram => Diagram::kanban()->column('todo', 'Todo')->diagram(), 'kanban'];
+        yield 'block' => [static fn (): Diagram => Diagram::block()->block('A')->diagram(), 'block'];
+        yield 'architecture' => [static fn (): Diagram => Diagram::architecture()->component('A')->diagram(), 'architecture'];
+        yield 'c4' => [static fn (): Diagram => Diagram::c4()->person('a', 'A')->diagram(), 'c4'];
+    }
+
+    /**
+     * Mermaid has no accTitle or accDescr in a block diagram, a mindmap or a
+     * kanban board: it rejects them in the first, and reads them as a node
+     * or a card in the other two. toMermaid() leaves them out; the SVG
+     * keeps them.
+     *
+     * @param \Closure(): Diagram $diagram
+     */
+    #[DataProvider('builders')]
+    public function testToMermaidWritesAccessibilityOnlyWhereMermaidReadsIt(\Closure $diagram, string $name): void
+    {
+        if ('venn' === $name) {
+            $this->expectNotToPerformAssertions();
+
+            return;
+        }
+        $described = $diagram()->describedAs('Overview', 'What it shows');
+        $mermaid = $described->toMermaid();
+
+        $this->assertStringContainsString('<title>Overview</title><desc>What it shows</desc>', $described->toSvg());
+        if (\in_array($name, ['block', 'mindmap', 'kanban'], true)) {
+            $this->assertStringNotContainsString('acc', $mermaid);
+            $this->assertSame($diagram()->toMermaid(), $mermaid);
+        } else {
+            $this->assertStringContainsString("    accTitle: Overview\n    accDescr: What it shows\n", $mermaid);
+        }
+        $this->assertSame($mermaid, Diagram::fromMermaid($mermaid)->toMermaid());
+    }
+
+    /**
+     * As in Mermaid, a one-line accTitle in a mindmap is a node, and in a
+     * kanban board a card, written back as such.
+     */
+    public function testAMindmapOrKanbanReadsAnAccessibilityLineAsText(): void
+    {
+        $mindmap = Diagram::fromMermaid("mindmap\n  root\n    accTitle: Hello\n");
+        $this->assertSame("mindmap\n  root\n    accTitle: Hello\n", $mindmap->toMermaid());
+        $this->assertStringContainsString('>accTitle: Hello</text>', $mindmap->toSvg());
+        $this->assertStringNotContainsString('<title>', $mindmap->toSvg());
+
+        $kanban = Diagram::fromMermaid("kanban\n  todo[Todo]\n    accDescr: Hello\n");
+        $this->assertSame("kanban\n    todo[Todo]\n        card1[accDescr: Hello]\n", $kanban->toMermaid());
     }
 
     public function testHeaderResolutionReadsThePreambleWhenNoHeaderIsGiven(): void

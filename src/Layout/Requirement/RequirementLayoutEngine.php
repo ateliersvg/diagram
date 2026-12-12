@@ -11,6 +11,7 @@ use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\LabelSpace;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
+use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Requirement\RequirementDiagram;
 use Atelier\Diagram\Requirement\RequirementNode;
@@ -46,12 +47,15 @@ final class RequirementLayoutEngine
 
     private readonly ConnectionLabelArtist $connectionLabels;
 
+    private readonly TitleArtist $titles;
+
     public function __construct(
         private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
         $this->graphs = new GraphLayout();
         $this->arrowHeads = new ArrowHeadFactory();
         $this->connectionLabels = new ConnectionLabelArtist($this->measurer);
+        $this->titles = new TitleArtist($this->measurer);
     }
 
     public function layout(RequirementDiagram $diagram, Theme $theme): Scene
@@ -80,7 +84,7 @@ final class RequirementLayoutEngine
             new Graph(array_map(static fn (array $size): Size => new Size($size['w'], $size['h']), $sizes), $edges, labels: $labelRoom, nodeGap: 6.0 * $su, rankGap: 8.0 * $su, portPitch: 3.0),
             $su,
             $margin,
-            $margin,
+            $margin + $this->titles->blockHeight($diagram->title, $theme),
             520.0,
             260.0,
         );
@@ -96,8 +100,12 @@ final class RequirementLayoutEngine
         $relationshipLabelNodes = [];
         foreach ($diagram->relationships as $position => $relationship) {
             $connection = $placed->connections[$position];
-            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $connection, $theme)];
-            $label = $this->connectionLabels->place(self::label($relationship), $connection, $space, $theme, $labelStyle, owner: $position);
+            $label = $this->connectionLabels->place(self::label($relationship), $connection, $space, $theme, $labelStyle, owner: $position, offBends: RequirementRelationshipKind::Contains !== $relationship->kind);
+            // A dashed line cut at its label keeps its bend in sight, past the arrowhead.
+            if (RequirementRelationshipKind::Contains !== $relationship->kind) {
+                $connection = PathData::jogBeside($connection, $label['frame'], 2.5 * $su, 2.0 * $su);
+            }
+            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $connection, $theme, $label['frame'])];
             $space->add($label['frame']);
             $relationshipLabelNodes = [...$relationshipLabelNodes, ...$label['nodes']];
         }
@@ -106,7 +114,13 @@ final class RequirementLayoutEngine
             $nodes = [...$nodes, ...$this->nodeNodes($node, $frames[$node->id], $theme, $headerHeight, $rowHeight, $paddingX)];
         }
 
-        return new Scene($placed->width, $placed->height, $theme->backgroundColor, [...$nodes, ...$relationshipLabelNodes]);
+        $width = $placed->width;
+        if (null !== $diagram->title) {
+            $width = max($width, $this->titles->measure($diagram->title, $theme)->width + 2.0 * $margin);
+            $nodes[] = $this->titles->node($diagram->title, $theme, $width / 2.0, $margin);
+        }
+
+        return new Scene($width, $placed->height, $theme->backgroundColor, [...$nodes, ...$relationshipLabelNodes], title: $diagram->title?->text);
     }
 
     /**
@@ -263,7 +277,7 @@ final class RequirementLayoutEngine
      *
      * @return list<NodeInterface>
      */
-    private function relationshipNodes(RequirementRelationship $relationship, OrthogonalConnection $connection, Theme $theme): array
+    private function relationshipNodes(RequirementRelationship $relationship, OrthogonalConnection $connection, Theme $theme, Rect $halo): array
     {
         $su = $theme->spacingUnit;
         $contains = RequirementRelationshipKind::Contains === $relationship->kind;
@@ -274,7 +288,8 @@ final class RequirementLayoutEngine
             strokeLineCap: StrokeLineCap::Round,
             strokeLineJoin: StrokeLineJoin::Round,
         );
-        $nodes = [new PathNode(PathData::connection($connection), $style)];
+        // A dashed line stops at its label, so no cut dash shows beside it.
+        $nodes = array_map(static fn (string $path): PathNode => new PathNode($path, $style), PathData::around($connection, $contains ? null : $halo, $style->lineStyle->dashes($style->strokeWidth)));
 
         if (!$contains) {
             $end = $connection->endPoint();

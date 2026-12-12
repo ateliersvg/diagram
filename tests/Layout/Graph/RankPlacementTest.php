@@ -47,6 +47,21 @@ final class RankPlacementTest extends TestCase
         $this->assertEqualsWithDelta(($two['P1'] + $two['P3']) / 2.0, $two['D'], 1e-9);
     }
 
+    public function testAFollowerKeepsToItsLeaderWithoutPullingItAndMakesWay(): void
+    {
+        // N is a note before S, in the rank of S's parent P: S stays under
+        // P, and N, competing with P for the same place, is the one moved.
+        $sizes = ['P' => 40.0, 'N' => 40.0, 'S' => 40.0, 'M' => 40.0];
+        $centres = RankPlacement::centres([['P', 'N'], ['S']], $sizes, [['P', 'S'], ['N', 'S']], 10.0, leaders: ['N' => 'S']);
+
+        $this->assertEqualsWithDelta($centres['P'], $centres['S'], 0.5);
+        $this->assertEqualsWithDelta(50.0, $centres['N'] - $centres['P'], 1e-9);
+
+        // Where both want one place, the follower is the one that moves.
+        $alone = RankPlacement::centres([['M', 'P'], ['S', 'N']], $sizes, [['P', 'S'], ['M', 'S'], ['S', 'N']], 10.0, leaders: ['N' => 'S']);
+        $this->assertEqualsWithDelta($alone['S'] + 50.0, $alone['N'], 1e-9);
+    }
+
     public function testAParentMovesOverItsOnlyChild(): void
     {
         // R's only child is the last of three; the sweep back up brings R

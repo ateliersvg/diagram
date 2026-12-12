@@ -17,6 +17,7 @@ use Atelier\Diagram\Tests\Layout\Support\SceneGeometry;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Geometry\Rect;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(C4BoundaryKind::class)]
@@ -221,6 +222,45 @@ final class C4LayoutEngineTest extends TestCase
         $this->assertStringContainsString('    Boundary(g, "Group") {', (new C4DiagramSerializer())->serialize($diagram));
     }
 
+    /**
+     * Mermaid's C4 renderer breaks every text at <br>: the element grows to
+     * hold its lines, each inside it and under the one before, and the
+     * Mermaid written back keeps the breaks.
+     */
+    public function testTextsBreakAtBrAndTheirBoxesHoldEveryLine(): void
+    {
+        $source = "C4Context\n    Boundary(b0, \"Bank<br/>boundary\") {\n        Person(customerD, \"Banking Customer D\", \"A customer of the bank, <br/> with personal bank accounts.\")\n    }\n    System_Ext(core, \"Mainframe<br>Banking\", \"Stores the core banking information <BR /> about customers.\")\n    Rel(customerD, core, \"Uses<br/>daily\", \"XML<br/>HTTPS\")\n";
+        $diagram = (new C4DiagramParser())->parse($source);
+        $scene = (new C4LayoutEngine())->layout($diagram, Theme::default());
+
+        foreach ($scene->nodes as $node) {
+            if ($node instanceof TextNode) {
+                $this->assertStringNotContainsStringIgnoringCase('<br', $node->text);
+            }
+        }
+        foreach ([['A customer of the bank,', 'with personal bank accounts.'], ['Mainframe', 'Banking'], ['Stores the core banking information', 'about customers.']] as [$first, $second]) {
+            $box = self::boxOf($scene, $first);
+            $above = self::textFrame($scene, $first);
+            $below = self::textFrame($scene, $second);
+            $this->assertGreaterThanOrEqual($above->bottom() - 0.01, $below->y, "{$second} sits under {$first}");
+            foreach ([$above, $below] as $line) {
+                $this->assertGreaterThanOrEqual($box->x, $line->x);
+                $this->assertLessThanOrEqual($box->right(), $line->right());
+                $this->assertGreaterThan($box->y, $line->y);
+                $this->assertLessThan($box->bottom(), $line->bottom());
+            }
+        }
+        $this->assertGreaterThan(self::textFrame($scene, 'Bank')->bottom() - 0.01, self::textFrame($scene, 'boundary')->y);
+        $this->assertGreaterThanOrEqual(self::textFrame($scene, 'boundary')->bottom() - 0.01, self::textFrame($scene, '[system]')->y);
+        $this->assertTextNodeExists($scene->nodes, 'Uses');
+        $this->assertTextNodeExists($scene->nodes, 'daily / XML');
+
+        $mermaid = (new C4DiagramSerializer())->serialize($diagram);
+        $this->assertStringContainsString('Person(customerD, "Banking Customer D", "A customer of the bank,<br/>with personal bank accounts.")', $mermaid);
+        $this->assertStringContainsString('Rel(customerD, core, "Uses<br/>daily", "XML<br/>HTTPS")', $mermaid);
+        $this->assertSame($mermaid, (new C4DiagramSerializer())->serialize((new C4DiagramParser())->parse($mermaid)));
+    }
+
     public function testALabelInABoundaryTakesTheBoundarysFill(): void
     {
         $diagram = (new C4DiagramParser())->parse("C4Container\n    Person(u, \"User\")\n    Container_Boundary(c, \"Core\") {\n        Container(a, \"A\")\n        Container(b, \"B\")\n    }\n    System_Ext(e, \"Mail\")\n    Rel(u, a, \"uses\")\n    Rel(u, e, \"outside\")\n    Rel(a, b, \"inside\")\n");
@@ -239,5 +279,82 @@ final class C4LayoutEngineTest extends TestCase
             }
         }
         $this->assertSame(['outside' => $theme->backgroundColor, 'inside' => '#fafaf0'], $halos);
+    }
+
+    /**
+     * A relationship's label keeps off the dashed frame of a boundary, as
+     * it keeps off the elements.
+     */
+    /**
+     * @return iterable<string, array{0: string, 1: list<string>}>
+     */
+    public static function provideLabelsBesideBoundaries(): iterable
+    {
+        yield 'room beside the frame' => ["C4Container\n  System_Boundary(b0, \"Boundary 0\") {\n    Container(e0, \"Element e0\")\n    Container(e1, \"Element e1\")\n    Container(e2, \"Element e2\")\n  }\n  Person(p3, \"Person p3\")\n  Person(p4, \"Person p4\")\n  Person(p5, \"Person p5\")\n  Rel(p3, p4, \"uses\")\n  Rel(e0, e1, \"sends data to\")\n  Rel(p5, e1, \"reads from\")\n  Rel(e0, p4, \"reads from\")\n  Rel(e2, e1, \"sends data to\")\n", ['uses', 'sends data to', 'reads from']];
+        // Nowhere free for the label to the provider: it covers an edge
+        // rather than the frame.
+        yield 'nowhere free' => ["C4Container\n  Person(user, \"User\", \"Uses the app\")\n  Container_Boundary(app, \"Application\") {\n    Container(web, \"Web App\", \"PHP, Symfony\", \"Serves pages<br>and the API\")\n    Container(spa, \"SPA\", \"TypeScript\", \"Single page<br>application\")\n    ContainerDb(db, \"Database\", \"PostgreSQL\", \"Holds user<br>data and<br>orders\")\n    Container(worker, \"Worker\", \"PHP\", \"Async jobs\")\n  }\n  System_Ext(pay, \"Payment provider\", \"Takes money\")\n  Rel(user, spa, \"Uses\", \"HTTPS\")\n  Rel(spa, web, \"Calls API\", \"JSON/HTTPS\")\n  Rel(web, db, \"Reads from and writes to\", \"SQL\")\n  Rel(web, worker, \"Publishes\")\n  Rel(worker, db, \"Updates\")\n  Rel(web, pay, \"Charges cards<br>through\", \"HTTPS\")\n  Rel(pay, web, \"Webhooks\")\n  Rel(user, pay, \"Pays\")\n", ['Charges cards', 'Webhooks', 'Publishes', 'Pays']];
+    }
+
+    /**
+     * @param list<string> $labels
+     */
+    #[DataProvider('provideLabelsBesideBoundaries')]
+    public function testALabelKeepsOffTheFrameOfABoundary(string $source, array $labels): void
+    {
+        $theme = Theme::default();
+        $diagram = (new C4DiagramParser())->parse($source);
+        $scene = (new C4LayoutEngine())->layout($diagram, $theme);
+
+        $frame = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && LineStyle::Dashed === $node->style->lineStyle && $theme->nodeFillColor === $node->style->fill))[0];
+        $border = [
+            new Rect($frame->x, $frame->y, $frame->width, 0.0),
+            new Rect($frame->x, $frame->y + $frame->height, $frame->width, 0.0),
+            new Rect($frame->x, $frame->y, 0.0, $frame->height),
+            new Rect($frame->x + $frame->width, $frame->y, 0.0, $frame->height),
+        ];
+        foreach ($labels as $label) {
+            $halo = self::boxOf($scene, $label);
+            foreach ($border as $side) {
+                $this->assertFalse($side->x < $halo->x + $halo->width && $side->x + $side->width > $halo->x && $side->y < $halo->y + $halo->height && $side->y + $side->height > $halo->y, \sprintf('The label "%s" sits on the boundary\'s frame.', $label));
+            }
+        }
+    }
+
+    public function testTwoArrowsCloseTogetherCrossTheHeaderThroughOneGap(): void
+    {
+        $theme = Theme::default();
+        $diagram = (new C4DiagramParser())->parse("C4Context\n  Person(a, \"Alice\", \"First person\")\n  Person(b, \"Bob\", \"Second person\")\n  Person(c, \"Carol\", \"Third\")\n  System_Boundary(sys, \"Our system with a long boundary name\") {\n    System(s1, \"Front\", \"Front door\")\n    System(s2, \"Back\", \"Back office\")\n  }\n  Rel(a, s1, \"Uses daily\")\n  Rel(b, s1, \"Uses weekly\")\n  Rel(c, s2, \"Administers\")\n  Rel(a, s2, \"Reports to\")\n");
+        $scene = (new C4LayoutEngine())->layout($diagram, $theme);
+
+        $band = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && null === $node->style->stroke && 0.16 === $node->style->opacity));
+        // Two gaps, each for a pair of arrows: three pieces, none a sliver.
+        $this->assertCount(3, $band);
+        foreach ($band as $piece) {
+            $this->assertGreaterThanOrEqual(1.5 * $theme->spacingUnit, $piece->width);
+        }
+    }
+
+    /**
+     * The header band stops beside an arrow that crosses it, and the title
+     * keeps clear of the arrow.
+     */
+    public function testAnArrowCrossesABoundaryHeaderThroughAGapClearOfTheTitle(): void
+    {
+        $theme = Theme::default();
+        $su = $theme->spacingUnit;
+        $diagram = (new C4DiagramParser())->parse("C4Container\n    System_Boundary(shop, \"Shop Platform\") {\n        Container(web, \"Web App\", \"Symfony\", \"Checkout UI\")\n    }\n    Person(buyer, \"Buyer\", \"Places and tracks orders\")\n    Rel(buyer, web, \"orders\", \"HTTPS\")\n");
+        $scene = (new C4LayoutEngine())->layout($diagram, $theme);
+
+        $band = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && null === $node->style->stroke && 0.16 === $node->style->opacity));
+        $this->assertCount(2, $band);
+        $arrow = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => \count(self::pathPoints($path)) > 3))[0];
+        $points = self::pathPoints($arrow);
+        $x = $points[\count($points) - 1][0];
+        foreach ($band as $piece) {
+            $this->assertFalse($piece->x < $x && $x < $piece->x + $piece->width, 'The header band runs under the arrow.');
+        }
+        $title = self::textFrame($scene, 'Shop Platform');
+        $this->assertGreaterThanOrEqual(1.25 * $su, min(abs($title->x - $x), abs($title->x + $title->width - $x)));
     }
 }

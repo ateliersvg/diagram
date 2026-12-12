@@ -21,6 +21,7 @@ use Atelier\Diagram\Layout\LayoutRegistry;
 use Atelier\Diagram\Mindmap\MindmapDiagramBuilder;
 use Atelier\Diagram\Model\DiagramModel;
 use Atelier\Diagram\Parser\MermaidParser;
+use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\MermaidTheme;
 use Atelier\Diagram\Parser\Support\ParseResult;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
@@ -443,7 +444,9 @@ final class Diagram
 
     /**
      * Inserts accTitle and accDescr right after the header line, past any
-     * frontmatter block.
+     * frontmatter block. Block diagrams, mindmaps and kanban boards leave
+     * them out: their Mermaid grammars have no such statements, and no
+     * other place Mermaid reads holds them.
      */
     private function withAccessibility(string $mermaid): string
     {
@@ -466,6 +469,9 @@ final class Diagram
         if ('---' === $lines[0]) {
             $close = array_search('---', \array_slice($lines, 1), true);
             $header = false === $close ? 0 : $close + 2;
+        }
+        if (!Preamble::readsAccessibility(HeaderParser::keyword($lines[$header]))) {
+            return $mermaid;
         }
         array_splice($lines, $header + 1, 0, $statements);
 

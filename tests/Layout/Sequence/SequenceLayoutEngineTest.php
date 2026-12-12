@@ -209,4 +209,37 @@ final class SequenceLayoutEngineTest extends TestCase
         $this->assertGreaterThan($flat['Ping'] + 10.0, $broken['Ping']);
         $this->assertGreaterThan($broken['case'], $broken['Pong'] - 10.0);
     }
+
+    /**
+     * A note beside the first or the last lifeline, inside fragments, stays
+     * inside their frames, and the frames inside the canvas.
+     */
+    public function testANoteBesideAnOuterLifelineStaysInsideItsFrames(): void
+    {
+        $theme = Theme::default();
+        $diagram = Diagram::fromMermaid("sequenceDiagram\n  participant A\n  participant B\n  loop Every minute\n    A->>B: ping\n    Note right of B: a rather long note beside the last participant\n    alt up\n      B->>A: pong\n      Note left of A: a long note on the left of the first one\n    end\n  end\n  Note right of B: after both frames\n");
+        $model = $diagram->getModel();
+        $this->assertInstanceOf(SequenceDiagram::class, $model);
+        $scene = (new SequenceLayoutEngine())->layout($model, $theme);
+
+        $rects = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && $theme->mutedTextColor === $node->style->stroke));
+        $frames = array_values(array_filter($rects, static fn (RectNode $node): bool => null === $node->style->fill));
+        $notes = array_values(array_filter($rects, static fn (RectNode $node): bool => $theme->nodeFillColor === $node->style->fill));
+        $this->assertCount(2, $frames);
+        $this->assertCount(3, $notes);
+        $inside = 0;
+        foreach ($notes as $note) {
+            $this->assertGreaterThanOrEqual(0.0, $note->x);
+            $this->assertLessThanOrEqual($scene->width, $note->x + $note->width);
+            foreach ($frames as $frame) {
+                if ($note->y >= $frame->y && $note->y + $note->height <= $frame->y + $frame->height) {
+                    ++$inside;
+                    $this->assertGreaterThan($frame->x, $note->x, 'A note pokes out of the left of its frame.');
+                    $this->assertLessThan($frame->x + $frame->width, $note->x + $note->width, 'A note pokes out of the right of its frame.');
+                }
+            }
+        }
+        // The first note in the loop, the second in the loop and the alt.
+        $this->assertSame(3, $inside);
+    }
 }

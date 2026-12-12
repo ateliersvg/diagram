@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Layout\Block;
 
 use Atelier\Diagram\Block\BlockDiagram;
 use Atelier\Diagram\Block\BlockGroup;
+use Atelier\Diagram\Flow\FlowLine;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\Channels;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
@@ -15,6 +16,7 @@ use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\RectBuckets;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
+use Atelier\Diagram\Model\ArrowHead;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
@@ -22,9 +24,12 @@ use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\Style\ShapeStyle;
+use Atelier\Diagram\Scene\Style\StrokeLineCap;
+use Atelier\Diagram\Scene\Style\StrokeLineJoin;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Theme\Theme;
+use Atelier\Layout\Connection\ConnectionLabelPlacement;
 use Atelier\Layout\Connection\OrthogonalConnection;
 use Atelier\Layout\Connection\Port;
 use Atelier\Layout\Connection\PortSide;
@@ -195,17 +200,39 @@ final class BlockLayoutEngine
         $labelAvoidIndex = RectIndex::from($labelAvoidRects);
         /** @var list<NodeInterface> $relationshipLabelNodes */
         $relationshipLabelNodes = [];
-        $style = ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth);
+        $head = 1.15 * $su;
         foreach ($diagram->relationships as $index => $relationship) {
+            $dotted = FlowLine::Dotted === $relationship->line;
+            // A dotted line keeps square ends: round caps would close its gaps up into dashes.
+            $style = new ShapeStyle(
+                stroke: $theme->edgeColor,
+                strokeWidth: (FlowLine::Thick === $relationship->line ? 2.0 : 1.0) * $theme->strokeWidth,
+                lineStyle: $dotted ? LineStyle::Dotted : LineStyle::Solid,
+                strokeLineCap: $dotted ? null : StrokeLineCap::Round,
+                strokeLineJoin: StrokeLineJoin::Round,
+            );
             $connection = $connections[$index];
-            $start = $connection->startPoint();
             $end = $connection->endPoint();
-            $nodes[] = $connection->isStraight()
-                ? new LineNode($start->x, $start->y, $end->x, $end->y, $style)
-                : new PathNode(PathData::connection($connection), $style);
-            $nodes[] = $this->arrowHeads->arrow($end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, 1.15 * $su, 0.45 * $su, $theme->edgeColor);
+            // The shaft stops at the base of an arrowhead, which it would blunt.
+            $points = $connection->points;
+            $last = \count($points) - 1;
+            $reach = hypot($points[$last]->x - $points[$last - 1]->x, $points[$last]->y - $points[$last - 1]->y);
+            if (ArrowHead::Arrow === $relationship->head && $reach > $head) {
+                $points[$last] = new Point($end->x - ($points[$last]->x - $points[$last - 1]->x) / $reach * $head, $end->y - ($points[$last]->y - $points[$last - 1]->y) / $reach * $head);
+            }
+            $nodes[] = 1 === $last
+                ? new LineNode($points[0]->x, $points[0]->y, $points[1]->x, $points[1]->y, $style)
+                : new PathNode(PathData::polyline($points), $style);
+            $tip = $this->arrowHeads->node($relationship->head, $end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, $head, 0.45 * $su, $theme->edgeColor, $style->strokeWidth);
+            if (null !== $tip) {
+                $nodes[] = $tip;
+            }
             if (null !== $relationship->label) {
-                $relationshipLabelNodes = [...$relationshipLabelNodes, ...$this->connectionLabels->nodes($relationship->label->text, $connection, $labelAvoidIndex, $theme, $labelStyle)];
+                // Beside a straight across or down line, not over it, so
+                // that the halo does not hide it; on a slanted one, which
+                // it would bite into beside it.
+                $slanted = abs($end->x - $points[0]->x) > 0.01 && abs($end->y - $points[0]->y) > 0.01 && 1 === $last;
+                $relationshipLabelNodes = [...$relationshipLabelNodes, ...$this->connectionLabels->nodes($relationship->label->text, $connection, $labelAvoidIndex, $theme, $labelStyle, $slanted ? ConnectionLabelPlacement::Centered : ConnectionLabelPlacement::Above)];
             }
         }
 

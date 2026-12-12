@@ -18,6 +18,7 @@ use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\Scene;
+use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Tests\ExampleFixtures;
 use Atelier\Diagram\Theme\Theme;
@@ -306,6 +307,67 @@ final class GitLayoutEngineTest extends TestCase
         for ($i = 1; $i < \count($names); ++$i) {
             $room = ($measurer->measureLine($names[$i - 1]->text, $names[$i - 1]->style->fontSize, FontWeight::Bold)->width + $measurer->measureLine($names[$i]->text, $names[$i]->style->fontSize, FontWeight::Bold)->width) / 2.0;
             $this->assertGreaterThan($room, $gaps[$i - 1]);
+        }
+    }
+
+    /**
+     * Eight branches with names side by side over their lanes, a long id
+     * on main and tags: the names stand three spacing units apart, and no
+     * name, id or tag touches another.
+     */
+    public function testBranchNamesOverVerticalLanesStandApartAndClearOfIdsAndTags(): void
+    {
+        foreach ([Direction::TopToBottom, Direction::BottomToTop] as $direction) {
+            $builder = (new GitGraphBuilder())->direction($direction)
+                ->commit(id: 'init-2026-repository-bootstrap')
+                ->branch('develop')->commit(id: 'd1')
+                ->branch('feature/auth')->commit(id: 'a1')
+                ->checkout('develop')->branch('feature/billing')->commit(id: 'b1')
+                ->checkout('develop')->branch('feature/search')->commit(id: 's1')
+                ->checkout('main')->branch('hotfix')->commit(id: 'h1', tag: 'v1.0.1')
+                ->checkout('main')->merge('hotfix', id: 'm1')
+                ->branch('release')->commit(id: 'r1', tag: 'v1.1.0-rc1')
+                ->checkout('develop')->branch('experiment')->commit(id: 'e1')
+                ->checkout('main')->commit(id: 'm2');
+            $theme = Theme::default();
+            $scene = (new GitLayoutEngine())->layout($builder->build(), $theme);
+            $measurer = new ThemeTextMeasurer();
+
+            $names = self::branchNames($scene);
+            usort($names, static fn (TextNode $a, TextNode $b): int => $a->x <=> $b->x);
+            $this->assertCount(8, $names);
+            for ($i = 1; $i < \count($names); ++$i) {
+                $room = ($measurer->measureLine($names[$i - 1]->text, $names[$i - 1]->style->fontSize, FontWeight::Bold)->width + $measurer->measureLine($names[$i]->text, $names[$i]->style->fontSize, FontWeight::Bold)->width) / 2.0;
+                $this->assertGreaterThanOrEqual($room + 3.0 * $theme->spacingUnit - 0.01, $names[$i]->x - $names[$i - 1]->x, $names[$i - 1]->text.' and '.$names[$i]->text.' crowd each other.');
+            }
+
+            $boxes = [];
+            $badges = array_values(array_filter($scene->nodes, static fn (NodeInterface $node): bool => $node instanceof RectNode && $node->width > 2.0 * $theme->spacingUnit));
+            foreach ($badges as $badge) {
+                $boxes[] = ['tag', $badge->x, $badge->y, $badge->x + $badge->width, $badge->y + $badge->height];
+            }
+            foreach ($scene->nodes as $node) {
+                if (!$node instanceof TextNode) {
+                    continue;
+                }
+                $metrics = $measurer->measureLine($node->text, $node->style->fontSize, $node->style->fontWeight);
+                $left = match ($node->style->anchor) {
+                    TextAnchor::Middle => $node->x - $metrics->width / 2.0,
+                    TextAnchor::End => $node->x - $metrics->width,
+                    default => $node->x,
+                };
+                $box = [$node->text, $left, $node->y - $metrics->ascent, $left + $metrics->width, $node->y - $metrics->ascent + $metrics->height];
+                $inBadge = [] !== array_filter($badges, static fn (RectNode $badge): bool => $box[1] >= $badge->x && $box[3] <= $badge->x + $badge->width && $box[2] >= $badge->y && $box[4] <= $badge->y + $badge->height);
+                if (!$inBadge) {
+                    $boxes[] = $box;
+                }
+            }
+            foreach ($boxes as $i => $a) {
+                foreach (\array_slice($boxes, $i + 1) as $b) {
+                    $apart = $a[3] <= $b[1] || $b[3] <= $a[1] || $a[4] <= $b[2] || $b[4] <= $a[2];
+                    $this->assertTrue($apart, \sprintf('%s and %s overlap (%s).', $a[0], $b[0], $direction->keyword()));
+                }
+            }
         }
     }
 

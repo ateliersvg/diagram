@@ -37,7 +37,9 @@ use Atelier\Layout\Text\TextMetrics;
  * ringed in the text color, and a milestone a diamond in the middle of its
  * time. A label sits inside its bar when it fits, to the right otherwise.
  * The axis writes its ticks with axisFormat, below grid lines across the
- * rows, and widens until its labels clear each other.
+ * rows, and widens until its labels clear each other. Every tick has a
+ * grid line when they stand two spacing units apart or more; closer, only
+ * the labelled ones.
  */
 final class GanttLayoutEngine
 {
@@ -56,6 +58,12 @@ final class GanttLayoutEngine
 
     /** Least gap between two tick labels, in theme spacing units. */
     private const float TICK_GAP_UNITS = 2.0;
+
+    /**
+     * Least gap between two grid lines, in theme spacing units: closer
+     * ticks draw a line at their labels only.
+     */
+    private const float GRID_GAP_UNITS = 2.0;
 
     /** Gap between a critical bar and the ring around it, in theme spacing units. */
     private const float CRITICAL_GAP_UNITS = 0.3;
@@ -192,8 +200,17 @@ final class GanttLayoutEngine
         $gridStyle = new ShapeStyle(null, $theme->mutedTextColor, 1.0, opacity: 0.35);
         $faintGridStyle = new ShapeStyle(null, $theme->mutedTextColor, 1.0, opacity: 0.18);
         $axisHeight = 0.0;
+        // Ticks closer than this keep only the grid lines of their labels: a line at every one would hatch the plot.
+        $closest = INF;
+        for ($index = 1, $count = \count($ticks); $index < $count; ++$index) {
+            $closest = min($closest, $x($ticks[$index][0]) - $x($ticks[$index - 1][0]));
+        }
+        $everyTick = $closest >= self::GRID_GAP_UNITS * $su;
         foreach ($ticks as $index => [$tick, $text]) {
             $metrics = $labels[$index] ?? null;
+            if (null === $metrics && !$everyTick) {
+                continue;
+            }
             $grid[] = new LineNode($x($tick), $top, $x($tick), $axisY, null === $metrics ? $faintGridStyle : $gridStyle);
             if (null !== $metrics) {
                 $grid[] = new TextNode($x($tick), $axisY + 0.75 * $su + $metrics->ascent, $text, $tickStyle);
@@ -319,7 +336,9 @@ final class GanttLayoutEngine
     /**
      * Every k-th tick, k rounded up so the labels fall on the same hours
      * of every day, or on midnights once they are a day or more apart,
-     * when the ticks divide a day.
+     * when the ticks divide a day. The first label goes on the first tick
+     * at a round multiple of its spacing (a midnight, for a date), so a
+     * chart starting at 08:00 does not write its dates at 08:00.
      *
      * @param list<int> $times
      *
@@ -328,14 +347,22 @@ final class GanttLayoutEngine
     private function dayAligned(array $times, int $every): array
     {
         $step = \count($times) > 1 ? $times[1] - $times[0] : self::DAY;
+        $start = 0;
         if ($step > 0 && $step < self::DAY && 0 === self::DAY % $step) {
             $perDay = intdiv(self::DAY, $step);
             while (0 !== $perDay % $every && 0 !== $every % $perDay) {
                 ++$every;
             }
+            $period = min($every * $step, self::DAY);
+            for ($index = 0, $end = min($every, \count($times)); $index < $end; ++$index) {
+                if (0 === $times[$index] % $period) {
+                    $start = $index;
+                    break;
+                }
+            }
         }
 
-        return range(0, \count($times) - 1, max(1, $every));
+        return range($start, \count($times) - 1, max(1, $every));
     }
 
     /**
