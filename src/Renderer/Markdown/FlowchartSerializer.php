@@ -35,8 +35,9 @@ final class FlowchartSerializer
             $nodesById[$node->id] = $node;
         }
 
+        $declared = [];
         foreach ($this->topLevelSubgraphs($flowchart) as $subgraph) {
-            $lines = [...$lines, ...$this->subgraphLines($flowchart, $nodesById, $subgraph, 1)];
+            $lines = [...$lines, ...$this->subgraphLines($flowchart, $nodesById, $subgraph, 1, $declared)];
         }
 
         foreach ($flowchart->nodes as $node) {
@@ -116,35 +117,42 @@ final class FlowchartSerializer
     }
 
     /**
+     * A subgraph, its nodes and the subgraphs in it. A node listed in two
+     * subgraphs is declared in the first and named again in the second, so
+     * a subgraph whose every node another one took keeps its place.
+     *
      * @param array<string, FlowNode> $nodesById
+     * @param array<string, true>     $declared  nodes written so far
      *
      * @return list<string>
      */
-    private function subgraphLines(Flowchart $flowchart, array $nodesById, FlowSubgraph $subgraph, int $indentLevel): array
+    private function subgraphLines(Flowchart $flowchart, array $nodesById, FlowSubgraph $subgraph, int $indentLevel, array &$declared): array
     {
         $this->assertSerializableId($subgraph->id, 'subgraph id');
 
         $indent = str_repeat('    ', $indentLevel);
         $lines = [$indent.\sprintf('subgraph %s [%s]', $subgraph->id, MermaidSerializable::label($subgraph->label, 'flowchart', \sprintf('label of subgraph "%s"', $subgraph->id)))];
         $children = $this->childSubgraphs($flowchart, $subgraph->id);
-        $childByNode = [];
+        $childrenByNode = [];
         foreach ($children as $child) {
             foreach ($child->nodeIds as $nodeId) {
-                $childByNode[$nodeId] = $child;
+                $childrenByNode[$nodeId][] = $child;
             }
         }
 
         $emittedChildren = [];
         foreach ($subgraph->nodeIds as $nodeId) {
-            $child = $childByNode[$nodeId] ?? null;
-            if (null !== $child) {
-                if (!isset($emittedChildren[$child->id])) {
-                    $lines = [...$lines, ...$this->subgraphLines($flowchart, $nodesById, $child, $indentLevel + 1)];
-                    $emittedChildren[$child->id] = true;
+            if (isset($childrenByNode[$nodeId])) {
+                foreach ($childrenByNode[$nodeId] as $child) {
+                    if (!isset($emittedChildren[$child->id])) {
+                        $lines = [...$lines, ...$this->subgraphLines($flowchart, $nodesById, $child, $indentLevel + 1, $declared)];
+                        $emittedChildren[$child->id] = true;
+                    }
                 }
                 continue;
             }
-            $lines[] = str_repeat('    ', $indentLevel + 1).$this->nodeLine($nodesById[$nodeId]);
+            $lines[] = str_repeat('    ', $indentLevel + 1).(isset($declared[$nodeId]) ? $nodeId : $this->nodeLine($nodesById[$nodeId]));
+            $declared[$nodeId] = true;
         }
         $lines[] = $indent.'end';
 

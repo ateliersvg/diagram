@@ -8,15 +8,19 @@ use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Layout\State\StateLayoutEngine;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
+use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\PathNode;
+use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\State\State;
 use Atelier\Diagram\State\StateDiagram;
 use Atelier\Diagram\State\StateDiagramBuilder;
 use Atelier\Diagram\State\Transition;
 use Atelier\Diagram\Tests\ExampleFixtures;
+use Atelier\Diagram\Tests\Layout\Support\SceneGeometry;
 use Atelier\Diagram\Theme\Theme;
+use Atelier\Layout\Geometry\Rect;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -27,6 +31,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Transition::class)]
 final class StateLayoutEngineTest extends TestCase
 {
+    use SceneGeometry;
+
     use ExampleFixtures;
 
     /**
@@ -75,44 +81,166 @@ final class StateLayoutEngineTest extends TestCase
         $this->assertStringContainsString('height="88"', $svg);
     }
 
-    public function testTransitionSkippingARankIsDrawnAsACurve(): void
+    public function testATransitionSkippingRanksGoesAroundTheStatesBetween(): void
     {
-        // A->B->C establishes ranks 0,1,2; the extra A->C jumps a rank and must
-        // bow into a cubic curve instead of a straight line. Labels on both a
-        // skip edge and an adjacent edge exercise the curved- and straight-edge
-        // label placement (the latter via the readable-angle path in LR mode).
-        $diagram = (new StateDiagramBuilder())
-            ->direction(Direction::LeftToRight)
-            ->transition('A', 'B', 'step')
-            ->transition('B', 'C')
-            ->transition('A', 'C', 'skip')
-            ->build();
+        // H12: A->D skipped B and C on a bow that cut through them.
+        foreach ([Direction::TopToBottom, Direction::LeftToRight] as $direction) {
+            $diagram = (new StateDiagramBuilder())
+                ->direction($direction)
+                ->transition('A', 'B', 'step')
+                ->transition('B', 'C')
+                ->transition('C', 'D')
+                ->transition('A', 'D', 'skip')
+                ->transition('D', 'A', 'again')
+                ->build();
+            $theme = Theme::default();
+            $scene = (new StateLayoutEngine())->layout($diagram, $theme);
 
-        $scene = (new StateLayoutEngine())->layout($diagram, Theme::default());
-
-        // Adjacent transitions render as straight LineNodes; the rank-skipping
-        // A->C bows into a cubic PathNode, so only the two adjacent edges remain
-        // straight.
-        $lines = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
-        $this->assertCount(2, $lines, 'only the two adjacent transitions should stay straight; A->C must curve');
+            $edges = self::paths($scene->nodes, $theme->edgeColor);
+            $this->assertCount(5, $edges);
+            foreach ($edges as $edge) {
+                $this->assertDoesNotMatchRegularExpression('/C /', $edge->data);
+            }
+            $boxes = array_map(static fn (string $state): Rect => self::boxOf($scene, $state), ['A', 'B', 'C', 'D']);
+            self::assertPathsClearOf($edges, $boxes);
+            foreach (['step', 'skip', 'again'] as $label) {
+                self::assertClearOf(self::boxOf($scene, $label), $boxes);
+            }
+        }
     }
 
-    public function testUnlabeledSelfLoopIsDrawnAsACurve(): void
+    public function testASelfLoopGoesRoundTheFarSideOfItsState(): void
     {
         $diagram = (new StateDiagramBuilder())
             ->direction(Direction::LeftToRight)
             ->transition('A', 'B')
-            ->transition('A', 'A')
+            ->transition('A', 'A', 'retry')
             ->build();
+        $theme = Theme::default();
+        $scene = (new StateLayoutEngine())->layout($diagram, $theme);
 
-        $scene = (new StateLayoutEngine())->layout($diagram, Theme::default());
+        $a = self::boxOf($scene, 'A');
+        $edges = self::paths($scene->nodes, $theme->edgeColor);
+        self::assertPathsClearOf($edges, [$a, self::boxOf($scene, 'B')]);
+        // Left to right, the far side across the flow is below: the loop
+        // leaves and enters A's bottom and hangs below it.
+        $loop = self::pathPoints($edges[1]);
+        $this->assertEqualsWithDelta($a->y + $a->height, $loop[0][1], 0.01);
+        $this->assertEqualsWithDelta($a->y + $a->height, $loop[\count($loop) - 1][1], 0.01);
+        $this->assertGreaterThan($a->y + $a->height + 8.0, max(array_column($loop, 1)));
+        self::assertClearOf(self::boxOf($scene, 'retry'), [$a]);
+    }
 
-        // A->B is the only straight edge; the self-loop adds a cubic curve plus
-        // two arrowheads (which are also paths), so one line and three paths.
-        $lines = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
-        $paths = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode));
-        $this->assertCount(1, $lines);
-        $this->assertCount(3, $paths, 'the self-loop curve and its arrow add two paths beyond the A->B arrow');
+    public function testEdgesMeetTheCirclesOfTheStartAndEndAndTheChoiceDiamond(): void
+    {
+        $diagram = (new StateDiagramBuilder())
+            ->choice('pick')
+            ->transition(StateDiagram::INITIAL, 'A')
+            ->transition(StateDiagram::INITIAL, 'B')
+            ->transition(StateDiagram::INITIAL, 'C')
+            ->transition('A', 'pick')
+            ->transition('pick', 'X')
+            ->transition('pick', 'Y')
+            ->transition('pick', 'Z')
+            ->transition('X', StateDiagram::FINAL)
+            ->transition('Y', StateDiagram::FINAL)
+            ->transition('Z', StateDiagram::FINAL)
+            ->build();
+        $theme = Theme::default();
+        $su = $theme->spacingUnit;
+        $scene = (new StateLayoutEngine())->layout($diagram, $theme);
+
+        $circles = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof CircleNode));
+        $start = array_values(array_filter($circles, static fn (CircleNode $circle): bool => abs($circle->r - 0.75 * $su) < 0.01))[0];
+        $end = array_values(array_filter($circles, static fn (CircleNode $circle): bool => abs($circle->r - $su) < 0.01))[0];
+        // The diamond, unlike an arrowhead, is as wide as it is high.
+        $corners = array_values(array_filter(array_map(static fn ($node): array => $node instanceof PathNode && str_ends_with($node->data, 'Z') ? self::pathPoints($node) : [], $scene->nodes), static fn (array $points): bool => 4 === \count($points) && abs($points[0][0] - $points[2][0]) < 0.01 && abs(($points[1][0] - $points[3][0]) - ($points[2][1] - $points[0][1])) < 0.01))[0];
+        [$cx, $cy] = [$corners[0][0], $corners[1][1]];
+        [$rx, $ry] = [$corners[1][0] - $cx, $corners[2][1] - $cy];
+
+        $ends = [];
+        foreach (self::paths($scene->nodes, $theme->edgeColor) as $edge) {
+            $points = self::pathPoints($edge);
+            if (\count($points) > 1 && !str_ends_with($edge->data, 'Z')) {
+                $ends = [...$ends, $points[0], $points[\count($points) - 1]];
+            }
+        }
+        $onStart = $onEnd = $onDiamond = 0;
+        foreach ($ends as [$x, $y]) {
+            if (hypot($x - $start->cx, $y - $start->cy) < 2.0 * $su) {
+                $this->assertEqualsWithDelta($start->r, hypot($x - $start->cx, $y - $start->cy), 0.01);
+                ++$onStart;
+            } elseif (hypot($x - $end->cx, $y - $end->cy) < 2.0 * $su) {
+                $this->assertEqualsWithDelta($end->r, hypot($x - $end->cx, $y - $end->cy), 0.01);
+                ++$onEnd;
+            } elseif (abs($x - $cx) <= $rx + 0.01 && abs($y - $cy) <= $ry + 0.01) {
+                $this->assertEqualsWithDelta(1.0, abs($x - $cx) / $rx + abs($y - $cy) / $ry, 0.001);
+                ++$onDiamond;
+            }
+        }
+        $this->assertSame([3, 3, 4], [$onStart, $onEnd, $onDiamond]);
+    }
+
+    public function testNotesStayBesideTheirStatesAndKeepEdgesAndLabelsOff(): void
+    {
+        // The review's notes example: left to right, a note left of a state
+        // is above it, one right of it below.
+        $source = "stateDiagram-v2\n    direction LR\n    State1: The state with a note\n    note right of State1\n        Important information! You can write\n        notes.\n    end note\n    State1 --> State2\n    note left of State2 : This is the note to the left.\n    State2 --> State3 : a long transition label here\n    note right of State3 : right note\n    State3 --> State1 : back\n";
+        $theme = Theme::default();
+        $scene = (new StateLayoutEngine())->layout(Diagram::fromMermaid($source)->getModel(), $theme);
+
+        $pairs = [['The state with a note', 'notes.', false], ['State2', 'This is the note to the left.', true], ['State3', 'right note', false]];
+        $edges = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => !str_ends_with($path->data, 'Z')));
+        $links = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
+        $halos = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 0.96 === $node->style->opacity));
+        $this->assertCount(3, $links);
+        foreach ($pairs as [$state, $text, $above]) {
+            $owner = self::boxOf($scene, $state);
+            $note = self::boxOf($scene, $text);
+            $this->assertTrue($note->x < $owner->right() && $owner->x < $note->right(), "{$text} is beside {$state}");
+            $this->assertSame($above, $note->bottom() <= $owner->y, "{$text} is on its side of {$state}");
+            // Nothing runs between a state and its note.
+            $between = new Rect(max($owner->x, $note->x), min($owner->bottom(), $note->bottom()), min($owner->right(), $note->right()) - max($owner->x, $note->x), max($owner->y, $note->y) - min($owner->bottom(), $note->bottom()));
+            self::assertPathsClearOf($edges, [$between]);
+        }
+        // No label sits on a note's link.
+        foreach ($links as $link) {
+            foreach ($halos as $halo) {
+                $this->assertFalse(self::crosses($halo, $link), \sprintf('A label at %s,%s sits on a note link.', $halo->x, $halo->y));
+            }
+        }
+    }
+
+    public function testANoteLinkClearsTheSelfLoopsOnItsSide(): void
+    {
+        $theme = Theme::default();
+        $scene = (new StateLayoutEngine())->layout(Diagram::fromMermaid("stateDiagram-v2\n    [*] --> A\n    A --> A : again\n    note right of A : a note\n    A --> B\n")->getModel(), $theme);
+
+        $link = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode))[0];
+        $a = self::boxOf($scene, 'A');
+        $loop = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => self::pathPoints($path)[0][0] >= $a->right() - 0.01))[0];
+        $points = self::pathPoints($loop);
+        $reach = new Rect($a->right(), min(array_column($points, 1)), max(array_column($points, 0)) - $a->right(), max(array_column($points, 1)) - min(array_column($points, 1)));
+        $this->assertFalse(self::crosses($reach, $link), 'the link runs clear of the loop');
+        $this->assertFalse(self::crosses(self::boxOf($scene, 'again'), $link), 'the link runs clear of the loop\'s label');
+        $this->assertGreaterThan($a->right() + 0.01, self::boxOf($scene, 'a note')->x);
+    }
+
+    /**
+     * Whether a straight line passes through a rect.
+     */
+    private static function crosses(Rect|RectNode $rect, LineNode $line): bool
+    {
+        [$x, $y, $w, $h] = [$rect->x, $rect->y, $rect->width, $rect->height];
+        for ($t = 0.0; $t <= 1.0; $t += 0.005) {
+            $px = $line->x1 + $t * ($line->x2 - $line->x1);
+            $py = $line->y1 + $t * ($line->y2 - $line->y1);
+            if ($px > $x + 0.5 && $px < $x + $w - 0.5 && $py > $y + 0.5 && $py < $y + $h - 0.5) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function testPureCycleWithoutASourceStateIsLaidOut(): void

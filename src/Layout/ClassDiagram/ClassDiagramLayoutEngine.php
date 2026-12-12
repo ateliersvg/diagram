@@ -8,15 +8,16 @@ use Atelier\Diagram\ClassDiagram\ClassBox;
 use Atelier\Diagram\ClassDiagram\ClassDiagram;
 use Atelier\Diagram\ClassDiagram\ClassRelation;
 use Atelier\Diagram\ClassDiagram\ClassRelationKind;
+use Atelier\Diagram\Layout\Graph\Graph;
+use Atelier\Diagram\Layout\Graph\GraphLayout;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\ElementStyle;
+use Atelier\Diagram\Layout\Support\LabelSpace;
 use Atelier\Diagram\Layout\Support\LayeredGraph;
 use Atelier\Diagram\Layout\Support\PathData;
-use Atelier\Diagram\Layout\Support\RankRouter;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
-use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
@@ -31,21 +32,19 @@ use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Alignment;
+use Atelier\Layout\Connection\ConnectionLabelPlacement;
 use Atelier\Layout\Connection\OrthogonalConnection;
-use Atelier\Layout\Element\Frame;
-use Atelier\Layout\Element\Grid;
 use Atelier\Layout\Element\TextBlock;
 use Atelier\Layout\Geometry\Rect;
-use Atelier\Layout\Geometry\RectIndex;
+use Atelier\Layout\Geometry\Size;
 use Atelier\Layout\LayoutContext;
-use Atelier\Layout\LayoutSolver;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextLayout;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
 final class ClassDiagramLayoutEngine
 {
-    private readonly RankRouter $router;
+    private readonly GraphLayout $graphs;
 
     private readonly ArrowHeadFactory $arrowHeads;
 
@@ -56,7 +55,7 @@ final class ClassDiagramLayoutEngine
     public function __construct(
         private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
-        $this->router = new RankRouter();
+        $this->graphs = new GraphLayout();
         $this->arrowHeads = new ArrowHeadFactory();
         $this->titles = new TitleArtist($this->measurer);
         $this->connectionLabels = new ConnectionLabelArtist($this->measurer);
@@ -67,7 +66,6 @@ final class ClassDiagramLayoutEngine
         $su = $theme->spacingUnit;
         $margin = 4.0 * $su;
         $hasRelationLabels = [] !== array_filter($diagram->relations, static fn (ClassRelation $relation): bool => null !== $relation->label);
-        $gap = ($hasRelationLabels ? 14.0 : 5.0) * $su;
         $paddingX = 1.5 * $su;
         $context = new LayoutContext(textMeasurer: $this->measurer);
 
@@ -111,89 +109,59 @@ final class ClassDiagramLayoutEngine
             ];
         }
 
-        // A parent sits above its children, a whole above its parts; classes
-        // joined by plain associations only share one row.
+        // A parent sits above its children and a whole above its parts; any
+        // other relation ranks its source above its target, as in Mermaid.
         $ids = array_map(static fn (ClassBox $class): string => $class->id, $diagram->classes);
         $index = array_flip($ids);
-        $hierarchy = [];
-        foreach ($diagram->relations as $relation) {
-            if ($relation->kind->isHierarchical() && $relation->from !== $relation->to) {
-                $hierarchy[] = [$index[$relation->to], $index[$relation->from]];
+        $ranking = [];
+        $edges = [];
+        $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
+        $labelRoom = [];
+        foreach ($diagram->relations as $position => $relation) {
+            $edges[] = [$relation->from, $relation->to];
+            if ($relation->from !== $relation->to) {
+                $ranking[] = $relation->kind->isHierarchical() ? [$index[$relation->to], $index[$relation->from]] : [$index[$relation->from], $index[$relation->to]];
+            }
+            if (null !== $relation->label) {
+                $labelRoom[$position] = $this->connectionLabels->room($relation->label->text, $theme, $labelStyle);
             }
         }
-        $rows = LayeredGraph::of(\count($ids), $hierarchy)->layers;
+        $layers = array_map(static fn (array $layer): array => array_map(static fn (int $vertex): string => $ids[$vertex], $layer), array_values(LayeredGraph::of(\count($ids), $ranking)->layers));
 
-        $rowGap = 8.0 * $su;
-        $rowWidths = [];
-        $rowHeights = [];
-        foreach ($rows as $row => $vertices) {
-            $rowWidths[$row] = max(0, \count($vertices) - 1) * $gap;
-            $rowHeights[$row] = 0.0;
-            foreach ($vertices as $vertex) {
-                $rowWidths[$row] += $sizes[$ids[$vertex]]['w'];
-                $rowHeights[$row] = max($rowHeights[$row], $sizes[$ids[$vertex]]['h']);
-            }
-        }
-        $contentWidth = [] === $rowWidths ? 0.0 : max($rowWidths);
-        $contentHeight = array_sum($rowHeights) + (\count($rows) - 1) * $rowGap;
-        $titleHeight = $this->titles->blockHeight($diagram->title, $theme);
-        $width = max(360.0, $contentWidth + 2.0 * $margin);
-        $height = max(220.0, $contentHeight + 2.0 * $margin + $titleHeight);
+        $placed = $this->graphs->arrange(
+            new Graph(array_map(static fn (array $size): Size => new Size($size['w'], $size['h']), $sizes), $edges, labels: $labelRoom, layers: $layers, nodeGap: ($hasRelationLabels ? 6.0 : 5.0) * $su, rankGap: 8.0 * $su, portPitch: 3.0),
+            $su,
+            $margin,
+            $margin + $this->titles->blockHeight($diagram->title, $theme),
+            360.0,
+            220.0,
+        );
+        $frames = $placed->frames;
+        $width = $placed->width;
+        $height = $placed->height;
 
-        $frames = [];
-        /** @var array<string, int> $rowOf */
-        $rowOf = [];
-        $solver = new LayoutSolver(new LayoutContext(snapStep: 0.5));
-        $rowTop = $margin + $titleHeight + ($height - 2.0 * $margin - $titleHeight - $contentHeight) / 2.0;
-        foreach ($rows as $row => $vertices) {
-            $grid = Grid::columns('classes.'.$row, \count($vertices))
-                ->gap($gap)
-                ->align(Alignment::Center, Alignment::Center);
-            foreach ($vertices as $vertex) {
-                $grid = $grid->add(Frame::preferred('class.'.$ids[$vertex], $sizes[$ids[$vertex]]['w'], $sizes[$ids[$vertex]]['h']));
-            }
-
-            $result = $solver->solve($grid, new Rect($margin, $rowTop, $width - 2.0 * $margin, $rowHeights[$row]));
-            foreach ($vertices as $vertex) {
-                $rowOf[$ids[$vertex]] = $row;
-                $frame = $result->frameOf('class.'.$ids[$vertex]);
-                if (null !== $frame) {
-                    $frames[$ids[$vertex]] = $frame;
-                }
-            }
-            $rowTop += $rowHeights[$row] + $rowGap;
-        }
-
+        // Labels keep clear of the boxes, the other relations, the
+        // multiplicities and the labels placed before them.
+        $space = LabelSpace::of($frames, 8.0 * $su)->within(new Rect(0.0, 0.0, $placed->width, $placed->height));
         /** @var list<NodeInterface> $nodes */
         $nodes = [];
-        $labelAvoidIndex = RectIndex::from($frames);
         /** @var list<NodeInterface> $relationLabelNodes */
         $relationLabelNodes = [];
-        $lanes = 0;
-        $connections = [];
-        $edges = [];
-        foreach ($diagram->relations as $relation) {
-            // An edge climbing to a parent row is routed as an upward flow, so
-            // it leaves the top of the child and meets the underside of the
-            // parent. Within a row, a detour runs below it, where the canvas grows.
-            $direction = $rowOf[$relation->to] < $rowOf[$relation->from] ? Direction::BottomToTop : Direction::TopToBottom;
-            $connections[] = $this->router->connect($relation->from, $relation->to, $frames, $su, $direction, $lanes);
-            $edges[] = [$relation->from, $relation->to];
-        }
-
-        // Relations that meet one side of a class each get their own port, so
-        // their markers and multiplicities stay apart.
-        foreach ($this->router->spread($connections, $edges, $frames) as $index => $connection) {
-            $relation = $diagram->relations[$index];
-            foreach ($connection->points as $point) {
-                $width = max($width, $point->x + $margin);
-                $height = max($height, $point->y + $margin);
+        foreach ($diagram->relations as $position => $relation) {
+            $space->addPath($placed->connections[$position]->points, $position);
+            $nodes = [...$nodes, ...$this->relationNodes($relation, $placed->connections[$position], $theme)];
+            foreach ($this->multiplicities($relation, $placed->connections[$position], $frames, $theme, $labelStyle) as $multiplicity) {
+                $relationLabelNodes[] = $multiplicity;
+                $metrics = $this->measurer->measureLine($multiplicity->text, $labelStyle->fontSize);
+                $space->add(new Rect($multiplicity->x - $metrics->width / 2.0, $multiplicity->y - $metrics->ascent, $metrics->width, $metrics->height));
             }
-            $nodes = [...$nodes, ...$this->relationNodes($relation, $connection, $labelAvoidIndex, $theme, false)];
-            $relationLabelNodes = [
-                ...$relationLabelNodes,
-                ...$this->relationNodes($relation, $connection, $labelAvoidIndex, $theme, true),
-            ];
+        }
+        foreach ($diagram->relations as $position => $relation) {
+            if (null !== $relation->label) {
+                $label = $this->connectionLabels->place($relation->label->text, $placed->connections[$position], $space, $theme, $labelStyle, $relation->from === $relation->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered, $position);
+                $space->add($label['frame']);
+                $relationLabelNodes = [...$relationLabelNodes, ...$label['nodes']];
+            }
         }
 
         // Centred once the relations have settled the width.
@@ -241,9 +209,47 @@ final class ClassDiagramLayoutEngine
     }
 
     /**
+     * Multiplicities beside each end, clear of the line and the marker, on
+     * the side of the line away from the middle of the box: two relations
+     * meeting one side keep theirs apart.
+     *
+     * @param array<string, Rect> $frames
+     *
+     * @return list<TextNode>
+     */
+    private function multiplicities(ClassRelation $relation, OrthogonalConnection $connection, array $frames, Theme $theme, TextStyle $labelStyle): array
+    {
+        $su = $theme->spacingUnit;
+        $nodes = [];
+        $first = $connection->firstSegment();
+        $last = $connection->lastSegment();
+        foreach ([
+            [$relation->fromCardinality, $connection->startPoint(), $first->end->x - $first->start->x, $first->end->y - $first->start->y, 1.6, $frames[$relation->from]],
+            [$relation->toCardinality, $connection->endPoint(), $last->start->x - $last->end->x, $last->start->y - $last->end->y, 2.8, $frames[$relation->to]],
+        ] as [$text, $anchor, $dx, $dy, $offset, $box]) {
+            if (null === $text) {
+                continue;
+            }
+            $norm = max(1e-9, hypot($dx, $dy));
+            $metrics = $this->measurer->measureLine($text, $labelStyle->fontSize);
+            // Across the line: left of a port left of the middle, right otherwise.
+            $away = 0.0 === $dx
+                ? ($anchor->x < $box->x + $box->width / 2.0 - 0.5 ? -1.0 : 1.0)
+                : ($anchor->y < $box->y + $box->height / 2.0 - 0.5 ? -1.0 : 1.0);
+            $cx = $anchor->x + $offset * $su * $dx / $norm + $away * (1.3 * $su + (0.0 === $dx ? $metrics->width / 2.0 : 0.0)) * abs($dy) / $norm;
+            $cy = $anchor->y + $offset * $su * $dy / $norm + $away * (1.3 * $su + $metrics->height / 2.0) * abs($dx) / $norm;
+            $nodes[] = new TextNode($cx, $cy - $metrics->height / 2.0 + $metrics->ascent, $text, $labelStyle);
+        }
+
+        return $nodes;
+    }
+
+    /**
+     * The relation's line and the marker at its end.
+     *
      * @return list<NodeInterface>
      */
-    private function relationNodes(ClassRelation $relation, OrthogonalConnection $connection, RectIndex $labelAvoidIndex, Theme $theme, bool $labelsOnly): array
+    private function relationNodes(ClassRelation $relation, OrthogonalConnection $connection, Theme $theme): array
     {
         $start = $connection->startPoint();
         $end = $connection->endPoint();
@@ -257,37 +263,7 @@ final class ClassDiagramLayoutEngine
         );
         $nodes = [];
 
-        if ($labelsOnly) {
-            $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
-            $nodes = null === $relation->label
-                ? []
-                : $this->connectionLabels->nodes($relation->label->text, $connection, $labelAvoidIndex, $theme, $labelStyle);
-
-            // Multiplicities sit beside each end, clear of the line and the marker.
-            $first = $connection->firstSegment();
-            $last = $connection->lastSegment();
-            foreach ([
-                [$relation->fromCardinality, $start, $first->end->x - $first->start->x, $first->end->y - $first->start->y, 1.6],
-                [$relation->toCardinality, $end, $last->start->x - $last->end->x, $last->start->y - $last->end->y, 2.8],
-            ] as [$text, $anchor, $dx, $dy, $offset]) {
-                if (null === $text) {
-                    continue;
-                }
-                $norm = max(1e-9, hypot($dx, $dy));
-                $metrics = $this->measurer->measureLine($text, $labelStyle->fontSize);
-                $cx = $anchor->x + $offset * $su * $dx / $norm - 1.3 * $su * $dy / $norm;
-                $cy = $anchor->y + $offset * $su * $dy / $norm - 1.3 * $su * abs($dx) / $norm;
-                $nodes[] = new TextNode($cx, $cy - $metrics->height / 2.0 + $metrics->ascent, $text, $labelStyle);
-            }
-
-            return $nodes;
-        }
-
-        if ($connection->isStraight()) {
-            $nodes[] = new LineNode($start->x, $start->y, $end->x, $end->y, $style);
-        } else {
-            $nodes[] = new PathNode(PathData::connection($connection), $style);
-        }
+        $nodes[] = new PathNode(PathData::connection($connection), $style);
 
         $tx = $connection->tipTangent->x;
         $ty = $connection->tipTangent->y;

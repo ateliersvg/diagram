@@ -21,7 +21,7 @@ A C4 diagram models software architecture as people, systems, containers, and co
 
 ## Overview
 
-The model lives in `Atelier\Diagram\C4\`: `C4Diagram`, `C4Element` (`id`, `kind`, `label`, optional `technology` and `description`, optional `boundaryId`), `C4Boundary` (`id`, `label`), and `C4Relationship` (`from`, `to`, `label`, optional `technology`). Element kinds are the `C4ElementKind` enum (person, system, container, component, each with an external variant, plus container and component databases); the view level is the `C4View` enum (`Context`, `Container`, `Component`). All model classes are immutable.
+The model lives in `Atelier\Diagram\C4\`: `C4Diagram`, `C4Element` (`id`, `kind`, `label`, optional `technology` and `description`, optional `boundaryId`), `C4Boundary` (`id`, `label`, `kind`, the `C4BoundaryKind` enum: `System`, `Container` or a plain `Generic` boundary), and `C4Relationship` (`from`, `to`, `label`, optional `technology`). Element kinds are the `C4ElementKind` enum (person, system, container, component, each with an external variant, plus container and component databases); the view level is the `C4View` enum (`Context`, `Container`, `Component`). All model classes are immutable.
 
 Reach for it to document a system in the C4 style: who uses it, which systems it talks to, and how it decomposes into containers and components. This is a documentation-oriented subset, not full Mermaid C4 parity: one-level boundaries, relationship and technology labels, strict parsing, deterministic SVG. Nested boundaries, deployment nodes, dynamic views, sprites, tags, and styling macros are rejected, not skipped.
 
@@ -90,6 +90,7 @@ Diagram::of($diagram)->saveSvg('out.svg');
   |---|---|---|
   | `$id` | `string` | Unique boundary identifier. |
   | `$label` | `?string` | Display label; defaults to `$id`. |
+  | `$kind` | `C4BoundaryKind` | `System` by default, `Container` or `Generic`; drawn under the label as Mermaid draws it, `[SYSTEM]`, `[CONTAINER]` or `[system]`. |
 
 `endBoundary()`
 : Closes the current boundary. Throws if none is open.
@@ -173,10 +174,10 @@ Diagram::of($diagram)->saveSvg('out.svg');
 | `title(string)` | none | heading above the view |
 | `boundary()` / `endBoundary()` | none | groups elements into one dashed cluster; no nesting |
 
-- **Text lanes**: relationship label width widens the route lanes so labeled edges do not overlap boxes.
+- **Text lanes**: the room a relationship label needs is kept between ranks and beside the channel its edge takes, and labels keep off elements, boundary titles and other relationships.
 - **Determinism**: layout is source-order based; the same model always yields the same SVG.
 
-`Layout\C4\C4LayoutEngine` places elements on a deterministic grid in declaration order, draws boundaries as dashed cluster boxes with a header band, folds technology into a bracketed stereotype line (for example `[Container: Symfony]`), keeps the description as secondary text inside the box, and routes relationships as orthogonal arrows with label backgrounds via the shared route-label helper.
+`Layout\C4\C4LayoutEngine` ranks elements along their relationships, persons first, and places them with `Layout\Graph\GraphLayout`, which routes every relationship around the elements; it draws boundaries as dashed cluster boxes around their elements with a header band, folds technology into a bracketed stereotype line (for example `[Container: Symfony]`), keeps the description as secondary text inside the box, and draws relationships as orthogonal arrows with label backgrounds via the shared route-label helper.
 
 ## Themes
 

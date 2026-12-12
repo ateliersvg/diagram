@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Parser;
 
+use Atelier\Diagram\C4\C4BoundaryKind;
 use Atelier\Diagram\C4\C4Diagram;
 use Atelier\Diagram\C4\C4DiagramBuilder;
 use Atelier\Diagram\C4\C4ElementKind;
@@ -72,7 +73,7 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
             }
 
             $args = $this->parseArguments($line, $match->get(2), 2, 2, 'C4 boundary');
-            $builder->boundary($args[0], $args[1]);
+            $builder->boundary($args[0], $args[1], C4BoundaryKind::fromMacro($match->get(1)));
             $this->openBoundaryLine = $line;
 
             return;

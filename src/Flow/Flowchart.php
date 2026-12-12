@@ -47,15 +47,6 @@ final readonly class Flowchart implements DiagramModel
             $known[$node->id] = true;
         }
 
-        foreach ($edges as $edge) {
-            if (!isset($known[$edge->from])) {
-                throw new InvalidArgumentException(\sprintf('Flow edge references unknown node "%s".', $edge->from));
-            }
-            if (!isset($known[$edge->to])) {
-                throw new InvalidArgumentException(\sprintf('Flow edge references unknown node "%s".', $edge->to));
-            }
-        }
-
         $subgraphIds = [];
         foreach ($subgraphs as $subgraph) {
             if (isset($subgraphIds[$subgraph->id])) {
@@ -67,6 +58,16 @@ final readonly class Flowchart implements DiagramModel
                 if (!isset($known[$nodeId])) {
                     throw new InvalidArgumentException(\sprintf('Flow subgraph "%s" references unknown node "%s".', $subgraph->id, $nodeId));
                 }
+            }
+        }
+
+        // An edge may end at a subgraph, as in Mermaid: it meets the frame.
+        foreach ($edges as $edge) {
+            if (!isset($known[$edge->from]) && !isset($subgraphIds[$edge->from])) {
+                throw new InvalidArgumentException(\sprintf('Flow edge references unknown node "%s".', $edge->from));
+            }
+            if (!isset($known[$edge->to]) && !isset($subgraphIds[$edge->to])) {
+                throw new InvalidArgumentException(\sprintf('Flow edge references unknown node "%s".', $edge->to));
             }
         }
 

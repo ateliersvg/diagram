@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Layout\Flow;
 
+use Atelier\Diagram\Flow\FlowNode;
 use Atelier\Diagram\Layout\Support\LabelLines;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Layout\Connection\OrthogonalConnection;
@@ -26,6 +27,7 @@ final readonly class FlowchartArrangement
      * @param int                             $passes        placement passes it took to settle
      * @param array<string, LabelLines>       $nodeLabels    each node's label, as lines
      * @param array<string, LabelLines>       $titleLines    each subgraph's title, as lines
+     * @param list<FlowNode>                  $nodes         the nodes drawn: the flowchart's, then each subgraph left without one
      */
     public function __construct(
         public float $width,
@@ -39,6 +41,7 @@ final readonly class FlowchartArrangement
         public int $passes = 1,
         public array $nodeLabels = [],
         public array $titleLines = [],
+        public array $nodes = [],
     ) {
     }
 }

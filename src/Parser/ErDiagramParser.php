@@ -133,7 +133,8 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
         if (null !== $match = $matcher->matchRule(self::rule(self::RELATIONSHIP, '/^('.$id.')'.$classes.'\s+('.$end.')(--|\.\.)('.$end.')\s+('.$id.')'.$classes.'(?:\s*:\s*(.+))?$/'))) {
             $label = $match->optional(8);
             if (null !== $label && 1 === preg_match('/^"([^"]*)"$/', trim($label), $quoted)) {
-                $label = $quoted[1];
+                // `: ""` is Mermaid's way to write a relationship without a label.
+                $label = '' === trim($quoted[1]) ? null : $quoted[1];
             } elseif (null !== $label && str_contains($label, '"')) {
                 throw ParseErrors::syntax($line, 'An ER relationship label is one quoted string or plain text without quotes');
             }

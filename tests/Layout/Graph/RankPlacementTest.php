@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Atelier\Diagram\Tests\Layout\Flow;
+namespace Atelier\Diagram\Tests\Layout\Graph;
 
-use Atelier\Diagram\Layout\Flow\RankPlacement;
+use Atelier\Diagram\Layout\Graph\RankPlacement;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 

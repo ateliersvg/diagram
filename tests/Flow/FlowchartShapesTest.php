@@ -240,9 +240,15 @@ final class FlowchartShapesTest extends TestCase
         $this->assertCount(1, $circles);
 
         $paths = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode));
-        $this->assertCount(2, $paths);
+        $this->assertCount(3, $paths);
         $this->assertStringEndsWith('Z', $paths[0]->data);
-        $this->assertStringContainsString(' A ', $paths[1]->data);
+        // A cylinder is one filled body, lid included, then the lid's front rim.
+        [$body, $rim] = [$paths[1], $paths[2]];
+        $this->assertSame(Theme::default()->nodeFillColor, $body->style->fill);
+        $this->assertStringEndsWith('Z', $body->data);
+        $this->assertSame(1, substr_count($body->data, 'M '), 'one subpath, so no part of the lid cancels out');
+        $this->assertNull($rim->style->fill);
+        $this->assertSame(1, substr_count($rim->data, ' A '));
 
         $stadium = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && $node->cornerRadius === $node->height / 2.0));
         $this->assertCount(1, $stadium);

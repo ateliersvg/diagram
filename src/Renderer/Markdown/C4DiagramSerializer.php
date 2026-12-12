@@ -60,7 +60,7 @@ final class C4DiagramSerializer
         $this->assertSerializableId($boundary->id, 'boundary id');
         $this->assertSerializableText($boundary->label->text, \sprintf('label of boundary "%s"', $boundary->id));
 
-        $lines = ['    System_Boundary('.$boundary->id.', "'.$boundary->label->text.'") {'];
+        $lines = ['    '.$boundary->kind->macro().'('.$boundary->id.', "'.$boundary->label->text.'") {'];
         foreach ($elements as $element) {
             $lines[] = '        '.$this->elementLine($element);
         }

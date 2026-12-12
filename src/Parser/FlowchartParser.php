@@ -202,11 +202,11 @@ final class FlowchartParser implements MermaidDiagramParserInterface
         }
 
         $offset = 0;
-        $from = $this->readGroup($builder, $line, $offset, $declared);
+        $from = $this->readGroup($builder, $line, $offset, $declared, $reserved);
         $touched = $from;
 
         while (null !== $link = $this->readLink($line, $offset)) {
-            $to = $this->readGroup($builder, $line, $offset, $declared);
+            $to = $this->readGroup($builder, $line, $offset, $declared, $reserved);
             foreach ($from as $source) {
                 foreach ($to as $target) {
                     $builder->edge($source, $target, $link['label'], $link['line'], $link['head']);
@@ -319,14 +319,15 @@ final class FlowchartParser implements MermaidDiagramParserInterface
      * Reads `A`, `A[Label]` or an `&` separated group of them.
      *
      * @param array<string, true> $declared
+     * @param array<string, int>  $reserved subgraph ids written in the source
      *
      * @return non-empty-list<string>
      */
-    private function readGroup(FlowchartBuilder $builder, Line $line, int &$offset, array &$declared): array
+    private function readGroup(FlowchartBuilder $builder, Line $line, int &$offset, array &$declared, array $reserved): array
     {
         $ids = [];
         do {
-            $ids[] = $this->readNode($builder, $line, $offset, $declared);
+            $ids[] = $this->readNode($builder, $line, $offset, $declared, $reserved);
             $offset += strspn($line->content, " \t", $offset);
             $more = '&' === ($line->content[$offset] ?? '');
             if ($more) {
@@ -339,8 +340,9 @@ final class FlowchartParser implements MermaidDiagramParserInterface
 
     /**
      * @param array<string, true> $declared
+     * @param array<string, int>  $reserved subgraph ids written in the source
      */
-    private function readNode(FlowchartBuilder $builder, Line $line, int &$offset, array &$declared): string
+    private function readNode(FlowchartBuilder $builder, Line $line, int &$offset, array &$declared, array $reserved): string
     {
         $text = $line->content;
         $offset += strspn($text, " \t", $offset);
@@ -384,7 +386,8 @@ final class FlowchartParser implements MermaidDiagramParserInterface
             return $id;
         }
 
-        if (!isset($declared[$id])) {
+        // A bare subgraph id names the subgraph, not a new node.
+        if (!isset($declared[$id]) && !isset($reserved[$id])) {
             $builder->node($id);
             $declared[$id] = true;
         }

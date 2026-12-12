@@ -45,6 +45,27 @@ final class FlowchartLayoutEngineTest extends TestCase
         $this->assertSame(trim($snapshot), trim($svg));
     }
 
+    public function testALabelInAFilledSubgraphTakesItsFill(): void
+    {
+        $flowchart = (new FlowchartParser())->parse("flowchart TD\n    subgraph outer [Outer]\n      subgraph inner [Inner]\n        a -->|deep| b\n      end\n      b -->|middle| c\n    end\n    c -->|out| d\n    style outer fill:#eef\n    style inner fill:#ffd\n");
+        $theme = Theme::default();
+        $scene = (new FlowchartLayoutEngine())->layout($flowchart, $theme);
+
+        $fills = [];
+        $halos = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 0.96 === $node->style->opacity));
+        foreach ($scene->nodes as $node) {
+            if ($node instanceof TextNode && \in_array($node->text, ['deep', 'middle', 'out'], true)) {
+                foreach ($halos as $halo) {
+                    if ($node->x > $halo->x && $node->x < $halo->x + $halo->width && $node->y > $halo->y && $node->y < $halo->y + $halo->height) {
+                        $fills[$node->text] = $halo->style->fill;
+                    }
+                }
+            }
+        }
+        ksort($fills);
+        $this->assertSame(['deep' => '#ffd', 'middle' => '#eef', 'out' => $theme->backgroundColor], $fills);
+    }
+
     public function testAvoidsNodeOverlapForLargeEdgeLabels(): void
     {
         $engine = new FlowchartLayoutEngine(new class implements TextMeasurerInterface {

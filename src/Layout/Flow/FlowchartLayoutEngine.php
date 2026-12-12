@@ -8,10 +8,14 @@ use Atelier\Diagram\Flow\Flowchart;
 use Atelier\Diagram\Flow\FlowLine;
 use Atelier\Diagram\Flow\FlowNode;
 use Atelier\Diagram\Flow\FlowShape;
+use Atelier\Diagram\Layout\Graph\Graph;
+use Atelier\Diagram\Layout\Graph\GraphClusters;
+use Atelier\Diagram\Layout\Graph\GraphLayout;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\LabelLines;
-use Atelier\Diagram\Layout\Support\LayeredGraph;
+use Atelier\Diagram\Layout\Support\LabelSpace;
+use Atelier\Diagram\Layout\Support\Outline;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
@@ -29,14 +33,12 @@ use Atelier\Diagram\Scene\Style\StrokeLineJoin;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Theme\Theme;
+use Atelier\Layout\Connection\ConnectionLabelPlacement;
 use Atelier\Layout\Connection\OrthogonalConnection;
 use Atelier\Layout\Connection\Port;
 use Atelier\Layout\Connection\PortSide;
-use Atelier\Layout\Geometry\Bounds;
-use Atelier\Layout\Geometry\Insets;
 use Atelier\Layout\Geometry\Point;
 use Atelier\Layout\Geometry\Rect;
-use Atelier\Layout\Geometry\RectIndex;
 use Atelier\Layout\Geometry\Size;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
@@ -44,14 +46,11 @@ use Atelier\Layout\Text\TextMeasurerInterface;
 /**
  * Lays out a flowchart as ranked shapes joined by orthogonal edges.
  *
- * Ranking and in-rank ordering come from LayeredGraph; this engine sizes the
- * shapes, places each rank and routes the edges around the nodes in between.
+ * GraphLayout ranks, places and routes; this engine sizes the shapes, ends
+ * the edges on their outlines, places the labels and draws.
  */
 final class FlowchartLayoutEngine
 {
-    /** Placement passes at most; a pass that changes nothing ends the loop. */
-    public const int MAX_PASSES = 8;
-
     /** Mermaid's flowchart wrapping width, 200px, in spacing units. */
     private const float WRAP_UNITS = 25.0;
 
@@ -60,17 +59,13 @@ final class FlowchartLayoutEngine
     /** A diamond at most this many times as wide as it is tall. */
     private const float DIAMOND_MAX_ASPECT = 2.4;
 
-    /** Room before and after a cluster's title, in spacing units. */
-    private const float TITLE_BEFORE = 1.0;
-    private const float TITLE_AFTER = 1.5;
-
     private readonly TitleArtist $titles;
 
     private readonly ArrowHeadFactory $arrowHeads;
 
     private readonly ConnectionLabelArtist $connectionLabels;
 
-    private readonly FlowRouter $router;
+    private readonly GraphLayout $graphs;
 
     public function __construct(
         private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
@@ -78,7 +73,7 @@ final class FlowchartLayoutEngine
         $this->titles = new TitleArtist($this->measurer);
         $this->arrowHeads = new ArrowHeadFactory();
         $this->connectionLabels = new ConnectionLabelArtist($this->measurer);
-        $this->router = new FlowRouter();
+        $this->graphs = new GraphLayout();
     }
 
     public function layout(Flowchart $flowchart, Theme $theme): Scene
@@ -151,7 +146,7 @@ final class FlowchartLayoutEngine
             array_splice($nodes, $titleAt, 0, [$this->titles->node($flowchart->title, $theme, $width / 2.0, $margin)]);
         }
 
-        foreach ($flowchart->nodes as $node) {
+        foreach ($arrangement->nodes as $node) {
             // The theme, then the node's classes and style on top.
             $styled = $flowchart->styles->forElement($node->id);
             $nodeStyle = new ShapeStyle(
@@ -182,183 +177,86 @@ final class FlowchartLayoutEngine
     {
         $su = $theme->spacingUnit;
         $margin = 4.0 * $su;
-        $padding = 1.5 * $su;
         $hasEdgeLabels = [] !== array_filter($flowchart->edges, static fn ($edge): bool => null !== $edge->label);
-        // The router widens the gaps its bends and labels need.
-        $rankGap = 7.0 * $su;
-        $nodeGap = ($hasEdgeLabels ? 4.5 : 3.0) * $su;
-        $leftToRight = $flowchart->direction->isHorizontal();
         $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
         $labelRoom = [];
-        $labelReach = [];
         foreach ($flowchart->edges as $index => $edge) {
             if (null !== $edge->label) {
-                $room = $labelRoom[$index] = $this->connectionLabels->room($edge->label->text, $theme, $labelStyle);
-                $labelReach[$index] = $leftToRight ? [$room->width, $room->height] : [$room->height, $room->width];
+                $labelRoom[$index] = $this->connectionLabels->room($edge->label->text, $theme, $labelStyle);
             }
         }
-        $titleHeight = $this->titles->blockHeight($flowchart->title, $theme);
 
+        [$drawn, $clusters] = self::drawn($flowchart);
         /** @var array<string, LabelLines> $nodeLabels */
         $nodeLabels = [];
-        /** @var array<string, array{w: float, h: float}> $sizes */
         $sizes = [];
-        foreach ($flowchart->nodes as $node) {
+        foreach ($drawn as $node) {
             $nodeLabels[$node->id] = $this->nodeLabel($node, $theme, self::weight($flowchart->styles->forElement($node->id)));
             $sizes[$node->id] = $this->nodeSize($node, $nodeLabels[$node->id], $theme);
         }
 
-        $clusters = FlowClusters::of($flowchart);
-        $ranked = $this->ranked($flowchart, $clusters);
-        $rankOf = [];
-        foreach ($ranked as $rank => $ids) {
-            foreach ($ids as $id) {
-                $rankOf[$id] = $rank;
-            }
-        }
-        $edgeEnds = array_map(static fn ($edge): array => [$edge->from, $edge->to], $flowchart->edges);
-        $across = [];
-        $along = [];
-        foreach ($sizes as $id => $size) {
-            $across[$id] = $leftToRight ? $size['h'] : $size['w'];
-            $along[$id] = $leftToRight ? $size['w'] : $size['h'];
-        }
-        $centres = RankPlacement::centres($ranked, $across, $edgeEnds, $nodeGap);
-        $thickness = [];
-        foreach ($ranked as $rank => $ids) {
-            $thickness[$rank] = max([0.0, ...array_map(static fn (string $id): float => $along[$id], $ids)]);
-        }
-        $gaps = array_fill(0, \count($ranked) - 1, $rankGap);
-
-        // Each cluster keeps its title above its contents and a padding on
-        // the other sides, [left, top, right, bottom], and is at least wide
-        // enough for its title. Edges between its own nodes stay inside it,
-        // which can take more room: that comes back from routing.
         $clusterTextStyle = self::clusterTextStyle($theme);
         $titleMetrics = [];
-        $insets = [];
+        $titleSizes = [];
         foreach ($clusters->labels as $id => $label) {
             $metrics = $titleMetrics[$id] = LabelLines::of($this->measurer, $label, $clusterTextStyle);
-            $insets[$id] = [$padding, $metrics->height + 1.5 * $su, $padding, $padding];
+            $titleSizes[$id] = new Size($metrics->width, $metrics->height);
         }
-        $extra = array_map(static fn (): array => [0.0, 0.0, 0.0, 0.0], $insets);
-        // On the right of each cluster, the room its title needs past its
-        // contents: placement keeps it free, so the frame can widen into it.
-        $titleRoom = array_map(static fn (): float => 0.0, $insets);
-        $clusterRanks = $clusters->ranks($rankOf);
-        $members = array_map(static fn (array $ids): array => array_fill_keys($ids, true), $clusters->members);
 
-        $top = $margin + $titleHeight;
-        // Nodes, then everything the edges reach, settle where the margins
-        // ask: a gap grows when its bends need more room, a cluster when
-        // its edges do, and the drawing moves when a lane runs out past the
-        // nodes.
-        $origin = [$margin, $top];
-        $width = $height = 0.0;
-        $frames = [];
-        $connections = [];
-        $clusterFrames = [];
-        $titles = [];
-        $passes = 0;
-        while ($passes < self::MAX_PASSES) {
-            ++$passes;
-            $roomAcross = [];
-            $roomAlong = [];
-            foreach ($insets as $id => $sides) {
-                $room = array_map(static fn (float $inset, float $more): float => $inset + $more, $sides, $extra[$id]);
-                $room[2] += $titleRoom[$id];
-                $roomAcross[$id] = $leftToRight ? [$room[1], $room[3]] : [$room[0], $room[2]];
-                $roomAlong[$id] = $leftToRight ? [$room[0], $room[2]] : [$room[1], $room[3]];
-            }
-            $placed = $clusters->separated($ranked, $centres, $across, $roomAcross, $nodeGap);
-
-            // Clusters opening at a rank take room before it, closing ones after it.
-            $before = $after = array_fill(0, \count($ranked), 0.0);
-            foreach ($clusterRanks as $id => [$first, $last]) {
-                $before[$first] += $roomAlong[$id][0];
-                $after[$last] += $roomAlong[$id][1];
-            }
-
-            $frames = [];
-            $rankSpans = [];
-            $crossOrigin = $leftToRight ? $origin[1] : $origin[0];
-            $start = ($leftToRight ? $origin[0] : $origin[1]) + $before[0];
-            foreach ($ranked as $rank => $ids) {
-                $rankSpans[] = [$start - $before[$rank], $start + $thickness[$rank] + $after[$rank]];
-                foreach ($ids as $id) {
-                    $main = self::snapped($start + ($thickness[$rank] - $along[$id]) / 2.0);
-                    $cross = self::snapped($crossOrigin + $placed[$id] - $across[$id] / 2.0);
-                    $frames[$id] = $leftToRight
-                        ? new Rect($main, $cross, $sizes[$id]['w'], $sizes[$id]['h'])
-                        : new Rect($cross, $main, $sizes[$id]['w'], $sizes[$id]['h']);
-                }
-                $start += $thickness[$rank] + $after[$rank] + ($gaps[$rank] ?? 0.0) + ($before[$rank + 1] ?? 0.0);
-            }
-
-            $obstacles = [];
-            foreach ($clusters->spans($placed, $across, $roomAcross) as $id => [$low, $high]) {
-                $obstacles[] = [$crossOrigin + $low, $crossOrigin + $high, $clusterRanks[$id][0], $clusterRanks[$id][1], $members[$id]];
-            }
-            $routed = $this->router->route($edgeEnds, $frames, $rankOf, $rankSpans, $flowchart->direction, $su, $labelReach, $obstacles);
-            $connections = $routed['connections'];
-
-            $settled = true;
-            foreach ($routed['gaps'] as $gap => $room) {
-                if ($room > $gaps[$gap] + 0.01) {
-                    $gaps[$gap] = $room;
-                    $settled = false;
-                }
-            }
-
-            [$clusterFrames, $needed, $titles, $titleNeeds] = $this->clusterFrames($clusters, $frames, $connections, $edgeEnds, $labelRoom, $insets, $extra, $titleMetrics, $su);
-            foreach ($needed as $id => $sides) {
-                if (max(array_map(static fn (float $now, float $before): float => abs($now - $before), $sides, $extra[$id])) > 0.5) {
-                    $extra[$id] = $sides;
-                    $settled = false;
-                }
-            }
-            foreach ($titleNeeds as $id => $more) {
-                if (abs($more - $titleRoom[$id]) > 0.5) {
-                    $titleRoom[$id] = $more;
-                    $settled = false;
-                }
-            }
-
-            // The drawing moves by whole snapping steps, so that the nodes
-            // land where this pass put them and the next pass agrees.
-            $bounds = self::extent([...array_values($frames), ...array_values($clusterFrames)], $connections);
-            $width = max(360.0, $bounds->width + 2.0 * $margin);
-            $height = max(220.0, $top + $bounds->height + $margin);
-            $shift = [self::snapped(($width - $bounds->width) / 2.0 - $bounds->x), self::snapped($top - $bounds->y)];
-            if (0.0 !== $shift[0] || 0.0 !== $shift[1]) {
-                $origin = [$origin[0] + $shift[0], $origin[1] + $shift[1]];
-                $settled = false;
-            }
-            if ($settled) {
-                break;
-            }
-        }
+        $graph = new Graph(
+            $sizes,
+            // An edge to a subgraph runs to its first node, then stops at its frame.
+            array_map(static fn ($edge): array => [isset($sizes[$edge->from]) ? $edge->from : $clusters->members[$edge->from][0], isset($sizes[$edge->to]) ? $edge->to : $clusters->members[$edge->to][0]], $flowchart->edges),
+            $flowchart->direction,
+            $labelRoom,
+            $clusters,
+            $titleSizes,
+            // The router widens the gaps its bends and labels need.
+            nodeGap: ($hasEdgeLabels ? 4.5 : 3.0) * $su,
+            rankGap: 7.0 * $su,
+        );
+        $placed = $this->graphs->arrange($graph, $su, $margin, $margin + $this->titles->blockHeight($flowchart->title, $theme), 360.0, 220.0);
+        $frames = $placed->frames;
+        $connections = $placed->connections;
 
         $shapes = [];
-        foreach ($flowchart->nodes as $node) {
+        foreach ($drawn as $node) {
             $shapes[$node->id] = $node->shape;
         }
         $onOutlines = [];
         foreach ($flowchart->edges as $index => $edge) {
-            $onOutlines[] = $this->onOutlines($connections[$index], $shapes[$edge->from], $frames[$edge->from], $shapes[$edge->to], $frames[$edge->to], $su);
+            $connection = $connections[$index];
+            if (!isset($shapes[$edge->to])) {
+                $connection = self::toFrame($connection, $placed->clusters[$edge->to]);
+            }
+            if (!isset($shapes[$edge->from])) {
+                $connection = self::reversed(self::toFrame(self::reversed($connection), $placed->clusters[$edge->from]));
+            }
+            $onOutlines[] = $this->onOutlines($connection, $shapes[$edge->from] ?? null, $frames[$edge->from] ?? null, $shapes[$edge->to] ?? null, $frames[$edge->to] ?? null, $su);
         }
 
         // Labels keep clear of the nodes, the cluster titles and borders,
-        // and the labels placed before them.
-        $avoid = $frames;
-        $outermostFirst = array_reverse($clusters->deepestFirst());
-        $clusterFrames = array_combine($outermostFirst, array_map(static fn (string $id): Rect => $clusterFrames[$id], $outermostFirst));
-        foreach ($clusterFrames as $id => $frame) {
-            $avoid['subgraph.'.$id.'.title'] = $titles[$id];
-            foreach (self::borders($frame) as $side => $border) {
-                $avoid['subgraph.'.$id.'.'.$side] = $border;
+        // the other edges and the labels placed before them.
+        $space = LabelSpace::of($frames, 8.0 * $su)->within(new Rect(0.0, 0.0, $placed->width, $placed->height));
+        foreach ($onOutlines as $index => $connection) {
+            $space->addPath($connection->points, $index);
+        }
+        foreach ($placed->clusters as $id => $frame) {
+            $space->add($placed->clusterTitles[$id]);
+            foreach (self::borders($frame) as $border) {
+                $space->add($border);
             }
         }
+        // A label in a subgraph filled in a colour of its own takes that colour.
+        $grounds = [];
+        foreach ($placed->clusters as $id => $frame) {
+            $fill = $flowchart->styles->forElement((string) $id)?->fill();
+            if (null !== $fill) {
+                $grounds[$clusters->depths[$id] ?? 0][] = [$frame, $fill];
+            }
+        }
+        ksort($grounds);
+        $grounds = array_merge(...array_values($grounds));
         $labels = [];
         $labelFrames = [];
         foreach ($flowchart->edges as $index => $edge) {
@@ -366,156 +264,152 @@ final class FlowchartLayoutEngine
                 continue;
             }
             $color = $flowchart->styles->forLink($index)?->color();
-            $placed = $this->connectionLabels->placed($edge->label->text, $onOutlines[$index], RectIndex::from($avoid), $theme, null === $color ? $labelStyle : new TextStyle($labelStyle->fontFamily, $labelStyle->fontSize, $labelStyle->fontWeight, $labelStyle->anchor, $color));
-            $labels[$index] = $placed['nodes'];
-            $labelFrames[$index] = $avoid['edge.'.$index.'.label'] = $placed['frame'];
+            $label = $this->connectionLabels->place($edge->label->text, $onOutlines[$index], $space, $theme, null === $color ? $labelStyle : new TextStyle($labelStyle->fontFamily, $labelStyle->fontSize, $labelStyle->fontWeight, $labelStyle->anchor, $color), $edge->from === $edge->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered, $index, $grounds);
+            $labels[$index] = $label['nodes'];
+            $space->add($labelFrames[$index] = $label['frame']);
         }
 
-        return new FlowchartArrangement($width, $height, $frames, $onOutlines, $clusterFrames, $titles, $labels, $labelFrames, $passes, $nodeLabels, $titleMetrics);
+        return new FlowchartArrangement($placed->width, $placed->height, $frames, $onOutlines, $placed->clusters, $placed->clusterTitles, $labels, $labelFrames, $placed->passes, $nodeLabels, $titleMetrics, $drawn);
     }
 
     /**
-     * Each cluster's frame, innermost first: around its nodes, its child
-     * clusters and the edges between its own nodes, labels included, with
-     * its title above. Also how far those edges reach past the nodes on
-     * each side, the room the cluster must keep for them.
+     * The flowchart's subgraphs as clusters.
      *
-     * @param array<string, Rect>                                          $frames
-     * @param list<OrthogonalConnection>                                   $connections
-     * @param list<array{0: string, 1: string}>                            $edges
-     * @param array<int, Size>                                             $labels
-     * @param array<string, array{0: float, 1: float, 2: float, 3: float}> $insets      [left, top, right, bottom]
-     * @param array<string, array{0: float, 1: float, 2: float, 3: float}> $extra       room kept so far for edges
-     * @param array<string, LabelLines>                                    $titles
-     *
-     * @return array{0: array<string, Rect>, 1: array<string, array{0: float, 1: float, 2: float, 3: float}>, 2: array<string, Rect>, 3: array<string, float>}
+     * @internal
      */
-    private function clusterFrames(FlowClusters $clusters, array $frames, array $connections, array $edges, array $labels, array $insets, array $extra, array $titles, float $su): array
+    public static function clusters(Flowchart $flowchart): GraphClusters
     {
-        $clusterFrames = [];
-        $needed = [];
-        $titleFrames = [];
-        $titleNeeds = [];
-        foreach ($clusters->deepestFirst() as $id) {
-            $contents = [];
-            foreach ($clusters->members[$id] as $member) {
-                if ($id === $clusters->paths[$member][\count($clusters->paths[$member]) - 1]) {
-                    $contents[] = $frames[$member];
-                }
-            }
-            foreach ($clusters->children[$id] as $child) {
-                $contents[] = $clusterFrames[$child];
-            }
-            $nodes = self::extent($contents, []);
-
-            /** @var list<Rect> $reach */
-            $reach = $contents;
-            foreach ($edges as $index => [$from, $to]) {
-                if ($clusters->holdsBoth($id, $from, $to)) {
-                    foreach ($connections[$index]->points as $point) {
-                        $reach[] = new Rect($point->x, $point->y, 0.0, 0.0);
-                    }
-                    if (isset($labels[$index])) {
-                        $middle = $connections[$index]->segmentAt(intdiv(\count($connections[$index]->segments), 2));
-                        $reach[] = new Rect(($middle->start->x + $middle->end->x - $labels[$index]->width) / 2.0, ($middle->start->y + $middle->end->y - $labels[$index]->height) / 2.0, $labels[$index]->width, $labels[$index]->height);
-                    }
-                }
-            }
-            $edgesToo = self::extent($reach, []);
-            $needed[$id] = [
-                $nodes->x - $edgesToo->x,
-                $nodes->y - $edgesToo->y,
-                $edgesToo->x + $edgesToo->width - $nodes->x - $nodes->width,
-                $edgesToo->y + $edgesToo->height - $nodes->y - $nodes->height,
-            ];
-
-            [$left, $top, $right, $bottom] = array_map(static fn (float $inset, float $more): float => $inset + $more, $insets[$id], $extra[$id]);
-            $frame = Bounds::of(
-                Bounds::expand($edgesToo, new Insets($insets[$id][1], $insets[$id][2], $insets[$id][3], $insets[$id][0])),
-                Bounds::expand($nodes, new Insets($top, $right, $bottom, $left)),
-            );
-            // The title goes as far left as the edges crossing its room
-            // allow, and the cluster widens on the right to hold it.
-            $title = $titleFrames[$id] = self::titleFrame($frame, $titles[$id], $connections, $su);
-            $titleNeeds[$id] = max(0.0, $title->x + $title->width + self::TITLE_AFTER * $su - $frame->x - $frame->width);
-            $clusterFrames[$id] = new Rect($frame->x, $frame->y, $frame->width + $titleNeeds[$id], $frame->height);
-        }
-
-        return [$clusterFrames, $needed, $titleFrames, $titleNeeds];
+        return self::drawn($flowchart)[1];
     }
 
     /**
-     * Where a cluster's title goes in the room above its contents: as far
-     * left as the edges crossing that room allow.
+     * The nodes drawn and the clusters around them. A subgraph left with
+     * no node of its own, every one taken by a subgraph closed before it,
+     * is drawn as Mermaid draws it: a plain box with its title, in its
+     * parent.
      *
-     * @param list<OrthogonalConnection> $connections
+     * @return array{list<FlowNode>, GraphClusters}
      */
-    private static function titleFrame(Rect $frame, LabelLines $metrics, array $connections, float $su): Rect
+    private static function drawn(Flowchart $flowchart): array
     {
-        $y = $frame->y + 0.75 * $su;
-        $x = $frame->x + self::TITLE_BEFORE * $su;
-        $crossings = [];
-        foreach ($connections as $connection) {
-            foreach ($connection->segments as $segment) {
-                if (min($segment->start->y, $segment->end->y) <= $y + $metrics->height && max($segment->start->y, $segment->end->y) >= $y) {
-                    $crossings[] = [min($segment->start->x, $segment->end->x) - 0.5 * $su, max($segment->start->x, $segment->end->x) + 0.5 * $su];
-                }
+        $ids = array_map(static fn (FlowNode $node): string => $node->id, $flowchart->nodes);
+        $kept = GraphClusters::of($ids, self::listed($flowchart, []))->members;
+        $parents = array_flip(array_filter(array_map(static fn ($subgraph): ?string => $subgraph->parentId, $flowchart->subgraphs)));
+        $nodes = $flowchart->nodes;
+        $more = [];
+        foreach ($flowchart->subgraphs as $subgraph) {
+            if (isset($kept[$subgraph->id]) || isset($parents[$subgraph->id])) {
+                continue;
             }
-        }
-        sort($crossings);
-        foreach ($crossings as [$low, $high]) {
-            if ($high >= $x && $low <= $x + $metrics->width) {
-                $x = $high;
-            }
+            $nodes[] = new FlowNode($subgraph->id, $subgraph->label);
+            $more[$subgraph->parentId ?? ''][] = $subgraph->id;
         }
 
-        return new Rect($x, $y, $metrics->width, $metrics->height);
+        return [$nodes, GraphClusters::of([...$ids, ...array_merge([], ...array_values($more))], self::listed($flowchart, $more))];
+    }
+
+    /**
+     * The subgraphs as clusters, each with the nodes it lists and $more.
+     *
+     * @param array<string, list<string>> $more
+     *
+     * @return list<array{id: string, label: string, parent: ?string, nodes: list<string>}>
+     */
+    private static function listed(Flowchart $flowchart, array $more): array
+    {
+        return array_map(static fn ($subgraph): array => ['id' => $subgraph->id, 'label' => $subgraph->label, 'parent' => $subgraph->parentId, 'nodes' => [...array_map(strval(...), $subgraph->nodeIds), ...$more[$subgraph->id] ?? []]], $flowchart->subgraphs);
+    }
+
+    /**
+     * Cuts a connection where it first meets a subgraph's frame, unless it
+     * starts inside it.
+     */
+    private static function toFrame(OrthogonalConnection $connection, Rect $frame): OrthogonalConnection
+    {
+        $points = $connection->points;
+        if ($points[0]->x >= $frame->x && $points[0]->x <= $frame->right() && $points[0]->y >= $frame->y && $points[0]->y <= $frame->bottom()) {
+            // From inside, as from a member: the edge keeps to that member.
+            return $connection;
+        }
+        // The route ends on a member, inside the frame, so some segment meets it.
+        $i = 1;
+        while (null === $entry = self::entry($points[$i - 1], $points[$i], $frame)) {
+            ++$i;
+        }
+        $from = $points[$i - 1];
+        $side = match (true) {
+            abs($entry->y - $frame->y) < 0.01 => PortSide::Top,
+            abs($entry->y - $frame->bottom()) < 0.01 => PortSide::Bottom,
+            abs($entry->x - $frame->x) < 0.01 => PortSide::Left,
+            default => PortSide::Right,
+        };
+        $kept = [...\array_slice($points, 0, $i), $entry];
+        $length = hypot($entry->x - $from->x, $entry->y - $from->y);
+
+        return new OrthogonalConnection(
+            $connection->start,
+            new Port($entry, $side),
+            $kept,
+            OrthogonalConnection::segmentsForPoints($kept),
+            $connection->labelPoint,
+            $length > 0.0 ? new Point(($entry->x - $from->x) / $length, ($entry->y - $from->y) / $length) : $connection->tipTangent,
+        );
+    }
+
+    /**
+     * The same connection run from its end to its start.
+     */
+    private static function reversed(OrthogonalConnection $connection): OrthogonalConnection
+    {
+        $points = array_reverse($connection->points);
+        [$from, $to] = [$points[\count($points) - 2], $points[\count($points) - 1]];
+        $length = hypot($to->x - $from->x, $to->y - $from->y);
+
+        return new OrthogonalConnection(
+            $connection->end,
+            $connection->start,
+            $points,
+            OrthogonalConnection::segmentsForPoints($points),
+            $connection->labelPoint,
+            $length > 0.0 ? new Point(($to->x - $from->x) / $length, ($to->y - $from->y) / $length) : $connection->tipTangent,
+        );
+    }
+
+    /**
+     * Where an axis-aligned segment from outside a frame first meets it.
+     */
+    private static function entry(Point $from, Point $to, Rect $frame): ?Point
+    {
+        $low = 0.0;
+        $high = 1.0;
+        foreach ([[$from->x, $to->x - $from->x, $frame->x, $frame->right()], [$from->y, $to->y - $from->y, $frame->y, $frame->bottom()]] as [$start, $delta, $min, $max]) {
+            if (0.0 === $delta) {
+                if ($start < $min || $start > $max) {
+                    return null;
+                }
+                continue;
+            }
+            [$a, $b] = [($min - $start) / $delta, ($max - $start) / $delta];
+            $low = max($low, min($a, $b));
+            $high = min($high, max($a, $b));
+        }
+
+        return $low <= $high ? new Point($from->x + $low * ($to->x - $from->x), $from->y + $low * ($to->y - $from->y)) : null;
     }
 
     /**
      * The four sides of a frame as thin rects.
      *
-     * @return array<string, Rect>
+     * @return list<Rect>
      */
     private static function borders(Rect $frame): array
     {
         return [
-            'top' => new Rect($frame->x, $frame->y - 1.0, $frame->width, 2.0),
-            'right' => new Rect($frame->x + $frame->width - 1.0, $frame->y, 2.0, $frame->height),
-            'bottom' => new Rect($frame->x, $frame->y + $frame->height - 1.0, $frame->width, 2.0),
-            'left' => new Rect($frame->x - 1.0, $frame->y, 2.0, $frame->height),
+            new Rect($frame->x, $frame->y - 1.0, $frame->width, 2.0),
+            new Rect($frame->x + $frame->width - 1.0, $frame->y, 2.0, $frame->height),
+            new Rect($frame->x, $frame->y + $frame->height - 1.0, $frame->width, 2.0),
+            new Rect($frame->x - 1.0, $frame->y, 2.0, $frame->height),
         ];
-    }
-
-    /**
-     * Ranks follow the flow; each rank is ordered to keep edges from crossing.
-     * Bottom-to-top and right-to-left flows are the same ranks in reverse.
-     *
-     * @return non-empty-list<list<string>>
-     */
-    private function ranked(Flowchart $flowchart, FlowClusters $clusters): array
-    {
-        $ids = array_map(static fn (FlowNode $node): string => $node->id, $flowchart->nodes);
-        $index = array_flip($ids);
-
-        $edges = [];
-        foreach ($flowchart->edges as $edge) {
-            if ($edge->from !== $edge->to) {
-                $edges[] = [$index[$edge->from], $index[$edge->to]];
-            }
-        }
-
-        $graph = LayeredGraph::of(\count($ids), $edges);
-        if ($flowchart->direction->isReversed()) {
-            $graph = $graph->reversed();
-        }
-
-        $ranked = [];
-        foreach ($graph->layers as $layer) {
-            $ranked[] = $clusters->grouped(array_map(static fn (int $vertex): string => $ids[$vertex], $layer));
-        }
-
-        return [] === $ranked ? [$ids] : $ranked;
     }
 
     /**
@@ -529,10 +423,7 @@ final class FlowchartLayoutEngine
         return LabelLines::of($this->measurer, $node->label, new TextStyle($theme->fontFamily, $theme->fontSize, $weight), $maxWidth);
     }
 
-    /**
-     * @return array{w: float, h: float}
-     */
-    private function nodeSize(FlowNode $node, LabelLines $label, Theme $theme): array
+    private function nodeSize(FlowNode $node, LabelLines $label, Theme $theme): Size
     {
         $su = $theme->spacingUnit;
         $width = max(10.0 * $su, $label->width + 5.0 * $su, $theme->minNodeWidth ?? 0.0);
@@ -573,106 +464,47 @@ final class FlowchartLayoutEngine
                 break;
         }
 
-        return ['w' => $width, 'h' => $height];
+        return new Size($width, $height);
     }
 
     /**
      * The same connection with each end moved in from its node's frame to
      * the shape's outline, along the leg that reaches it.
      */
-    private function onOutlines(OrthogonalConnection $connection, FlowShape $fromShape, Rect $from, FlowShape $toShape, Rect $to, float $su): OrthogonalConnection
+    private function onOutlines(OrthogonalConnection $connection, ?FlowShape $fromShape, ?Rect $from, ?FlowShape $toShape, ?Rect $to, float $su): OrthogonalConnection
     {
-        $start = self::inward($connection->start, $fromShape, $from, $su);
-        $end = self::inward($connection->end, $toShape, $to, $su);
-        $points = [$start, ...\array_slice($connection->points, 1, -1), $end];
-
-        return new OrthogonalConnection(
-            new Port($start, $connection->start->side),
-            new Port($end, $connection->end->side),
-            $points,
-            OrthogonalConnection::segmentsForPoints($points),
-            $connection->labelPoint,
-            $connection->tipTangent,
+        // An end on a subgraph's frame stays there.
+        return Outline::clipped(
+            $connection,
+            null === $fromShape || null === $from ? null : static fn (Port $port): float => self::inset($port, $fromShape, $from, $su),
+            null === $toShape || null === $to ? null : static fn (Port $port): float => self::inset($port, $toShape, $to, $su),
         );
     }
 
     /**
-     * Where a port on the frame meets the outline of the shape drawn in it.
+     * How far inside the frame the outline of the shape drawn in it lies
+     * at a port.
      */
-    private static function inward(Port $port, FlowShape $shape, Rect $frame, float $su): Point
+    private static function inset(Port $port, FlowShape $shape, Rect $frame, float $su): float
     {
-        $vertical = PortSide::Top === $port->side || PortSide::Bottom === $port->side;
-        // Half the side the port is on, half the frame across it, and how far the port is off the side's middle.
-        [$half, $depth, $offset] = $vertical
-            ? [$frame->width / 2.0, $frame->height / 2.0, abs($port->point->x - $frame->x - $frame->width / 2.0)]
-            : [$frame->height / 2.0, $frame->width / 2.0, abs($port->point->y - $frame->y - $frame->height / 2.0)];
-        $offset = min($offset, $half);
+        [$half, $depth, $offset, $vertical] = Outline::measured($port, $frame);
 
-        $inset = match ($shape) {
-            FlowShape::Diamond => $depth * $offset / $half,
-            FlowShape::Circle => self::arcInset($half, $offset),
+        return match ($shape) {
+            FlowShape::Diamond => Outline::diamond($port, $frame),
+            FlowShape::Circle => Outline::arc($half, $offset),
             FlowShape::Stadium => $vertical
-                ? self::arcInset($depth, max(0.0, $offset - ($half - $depth)))
-                : self::arcInset($half, $offset),
+                ? Outline::arc($depth, max(0.0, $offset - ($half - $depth)))
+                : Outline::arc($half, $offset),
             // The slanted sides span a quarter of the height across and half of it down.
             FlowShape::Hexagon => $vertical ? max(0.0, $offset - ($half - $depth / 2.0)) * 2.0 : $offset / 2.0,
-            FlowShape::Cylinder => $vertical ? self::ellipseInset($half, min($su, $frame->height / 5.0), $offset) : 0.0,
+            FlowShape::Cylinder => $vertical ? Outline::ellipse($half, min($su, $frame->height / 5.0), $offset) : 0.0,
             default => 0.0,
         };
-
-        return match ($port->side) {
-            PortSide::Top => new Point($port->point->x, $port->point->y + $inset),
-            PortSide::Bottom => new Point($port->point->x, $port->point->y - $inset),
-            PortSide::Left => new Point($port->point->x + $inset, $port->point->y),
-            PortSide::Right => new Point($port->point->x - $inset, $port->point->y),
-        };
-    }
-
-    /**
-     * How far a circular arc of the given radius lies inside the line it
-     * touches, at the given distance from the touching point.
-     */
-    private static function arcInset(float $radius, float $offset): float
-    {
-        return $radius - sqrt(max(0.0, $radius * $radius - $offset * $offset));
-    }
-
-    private static function ellipseInset(float $rx, float $ry, float $offset): float
-    {
-        return $ry * (1.0 - sqrt(max(0.0, 1.0 - ($offset / $rx) ** 2)));
-    }
-
-    /**
-     * Box around the nodes and every point of the edges.
-     *
-     * @param list<Rect>                 $frames
-     * @param list<OrthogonalConnection> $connections
-     */
-    private static function extent(array $frames, array $connections): Rect
-    {
-        [$left, $top, $right, $bottom] = [\INF, \INF, -\INF, -\INF];
-        foreach ($frames as $frame) {
-            [$left, $top] = [min($left, $frame->x), min($top, $frame->y)];
-            [$right, $bottom] = [max($right, $frame->x + $frame->width), max($bottom, $frame->y + $frame->height)];
-        }
-        foreach ($connections as $connection) {
-            foreach ($connection->points as $point) {
-                [$left, $top] = [min($left, $point->x), min($top, $point->y)];
-                [$right, $bottom] = [max($right, $point->x), max($bottom, $point->y)];
-            }
-        }
-
-        return new Rect($left, $top, $right - $left, $bottom - $top);
     }
 
     private static function clusterTextStyle(Theme $theme): TextStyle
     {
         return new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor);
-    }
-
-    private static function snapped(float $value): float
-    {
-        return round($value * 2.0) / 2.0;
     }
 
     private static function weight(?Style $style): FontWeight
@@ -732,10 +564,15 @@ final class FlowchartLayoutEngine
                 $rx = $w / 2.0;
                 $ry = min($su, $h / 5.0);
 
-                return [new PathNode(\sprintf(
-                    'M %1$s %2$s A %3$s %4$s 0 0 1 %5$s %2$s A %3$s %4$s 0 0 1 %1$s %2$s V %6$s A %3$s %4$s 0 0 0 %5$s %6$s V %2$s',
-                    $n($x), $n($y + $ry), $n($rx), $n($ry), $n($x + $w), $n($y + $h - $ry),
-                ), $style)];
+                // The body, top of the lid included, in one filled outline;
+                // then the front rim of the lid over it.
+                return [
+                    new PathNode(\sprintf(
+                        'M %1$s %2$s V %6$s A %3$s %4$s 0 0 0 %5$s %6$s V %2$s A %3$s %4$s 0 0 0 %1$s %2$s Z',
+                        $n($x), $n($y + $ry), $n($rx), $n($ry), $n($x + $w), $n($y + $h - $ry),
+                    ), $style),
+                    new PathNode(\sprintf('M %1$s %2$s A %3$s %4$s 0 0 0 %5$s %2$s', $n($x), $n($y + $ry), $n($rx), $n($ry), $n($x + $w)), new ShapeStyle(null, $style->stroke, $style->strokeWidth, $style->lineStyle)),
+                ];
         }
     }
 }

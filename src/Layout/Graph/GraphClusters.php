@@ -2,13 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Atelier\Diagram\Layout\Flow;
-
-use Atelier\Diagram\Flow\Flowchart;
+namespace Atelier\Diagram\Layout\Graph;
 
 /**
- * A flowchart's subgraphs as a tree, laid out with the nodes rather than
- * drawn around them afterwards.
+ * A graph's clusters (a flowchart's subgraphs, a C4 diagram's boundaries)
+ * as a tree, laid out with the nodes rather than drawn around them
+ * afterwards.
  *
  * In each rank the members of a cluster sit next to each other, and a
  * cluster keeps its nodes, its child clusters and the room around them
@@ -16,7 +15,7 @@ use Atelier\Diagram\Flow\Flowchart;
  *
  * @internal
  */
-final readonly class FlowClusters
+final readonly class GraphClusters
 {
     /** Passes over the ranks before giving up on pushing items apart; each pass only moves items one way. */
     private const int MAX_PASSES = 200;
@@ -38,7 +37,7 @@ final readonly class FlowClusters
     }
 
     /**
-     * The clusters of a flowchart, nested as their parent ids say.
+     * The clusters of a graph, nested as their parent ids say.
      *
      * A node sits in one cluster, as in Mermaid: the first one to close
      * that lists it, inner subgraphs closing before the ones around them.
@@ -47,15 +46,19 @@ final readonly class FlowClusters
      * the depths given with them; a parent id closing a loop leaves the
      * subgraph at the top.
      */
-    public static function of(Flowchart $flowchart): self
+    /**
+     * @param list<string>                                                                 $nodeIds  every node, in order
+     * @param list<array{id: string, label: string, parent: ?string, nodes: list<string>}> $clusters in the order they close
+     */
+    public static function of(array $nodeIds, array $clusters): self
     {
         $listed = [];
         $labels = [];
         $parentOf = [];
-        foreach ($flowchart->subgraphs as $subgraph) {
-            $listed[$subgraph->id] = array_map(strval(...), $subgraph->nodeIds);
-            $labels[$subgraph->id] = $subgraph->label;
-            $parentOf[$subgraph->id] = $subgraph->parentId;
+        foreach ($clusters as $cluster) {
+            $listed[$cluster['id']] = $cluster['nodes'];
+            $labels[$cluster['id']] = $cluster['label'];
+            $parentOf[$cluster['id']] = $cluster['parent'];
         }
         $ids = array_map(strval(...), array_keys($listed));
         // A loop of parent ids is cut at its first subgraph; a subgraph
@@ -92,13 +95,13 @@ final readonly class FlowClusters
 
         $paths = [];
         $members = array_fill_keys($ids, []);
-        foreach ($flowchart->nodes as $node) {
+        foreach ($nodeIds as $node) {
             $path = [];
-            for ($cluster = $owner[$node->id] ?? null; null !== $cluster; $cluster = $parentOf[$cluster]) {
+            for ($cluster = $owner[$node] ?? null; null !== $cluster; $cluster = $parentOf[$cluster]) {
                 array_unshift($path, $cluster);
-                $members[$cluster][] = $node->id;
+                $members[$cluster][] = $node;
             }
-            $paths[$node->id] = $path;
+            $paths[$node] = $path;
         }
 
         $members = array_filter($members, static fn (array $nodes): bool => [] !== $nodes);
@@ -109,6 +112,26 @@ final readonly class FlowClusters
         }
 
         return new self($paths, $members, $children, $depths, array_intersect_key($labels, $members));
+    }
+
+    /**
+     * The clusters holding some of these nodes, each whole, as for one part
+     * of a graph whose clusters all fall inside it.
+     *
+     * @param list<string> $nodeIds
+     */
+    public function only(array $nodeIds): self
+    {
+        $paths = array_intersect_key($this->paths, array_flip($nodeIds));
+        $kept = [];
+        foreach ($paths as $path) {
+            foreach ($path as $cluster) {
+                $kept[$cluster] = true;
+            }
+        }
+        $children = array_map(static fn (array $ids): array => array_values(array_filter($ids, static fn (string $id): bool => isset($kept[$id]))), array_intersect_key($this->children, ['' => true] + $kept));
+
+        return new self($paths, array_intersect_key($this->members, $kept), $children, array_intersect_key($this->depths, $kept), array_intersect_key($this->labels, $kept));
     }
 
     /**
@@ -183,12 +206,13 @@ final readonly class FlowClusters
      * @param array<string, float>                     $centres node centres across the flow
      * @param array<string, float>                     $sizes   node sizes across the flow
      * @param array<string, array{0: float, 1: float}> $room    room each cluster keeps before and after its contents
+     * @param array<string, float>                     $trail   room a node keeps after it for its self-loops
      *
      * @return array<string, array{0: float, 1: float}>
      */
-    public function spans(array $centres, array $sizes, array $room): array
+    public function spans(array $centres, array $sizes, array $room, array $trail = []): array
     {
-        return $this->spansUnder('', $centres, $sizes, $room);
+        return $this->spansUnder('', $centres, $sizes, $room, $trail);
     }
 
     /**
@@ -201,10 +225,11 @@ final readonly class FlowClusters
      * @param array<string, float>                     $centres
      * @param array<string, float>                     $sizes
      * @param array<string, array{0: float, 1: float}> $room
+     * @param array<string, float>                     $trail
      *
      * @return array<string, float>
      */
-    public function separated(array $ranks, array $centres, array $sizes, array $room, float $gap): array
+    public function separated(array $ranks, array $centres, array $sizes, array $room, float $gap, array $trail = []): array
     {
         $rankOf = [];
         $own = ['' => []];
@@ -217,7 +242,7 @@ final readonly class FlowClusters
         $clusterRanks = $this->ranks($rankOf);
 
         foreach ([...$this->deepestFirst(), ''] as $container) {
-            $spans = $this->spansUnder($container, $centres, $sizes, $room);
+            $spans = $this->spansUnder($container, $centres, $sizes, $room, $trail);
             // Items of each rank in this container, in order: its own nodes
             // and the child clusters crossing the rank.
             $order = [];
@@ -240,7 +265,7 @@ final readonly class FlowClusters
                 foreach ($order as $items) {
                     $edge = -\INF;
                     foreach ($items as [, , $id, $isCluster]) {
-                        [$low, $high] = $isCluster ? $spans[$id] : [$centres[$id] - $sizes[$id] / 2.0, $centres[$id] + $sizes[$id] / 2.0];
+                        [$low, $high] = $isCluster ? $spans[$id] : [$centres[$id] - $sizes[$id] / 2.0, $centres[$id] + $sizes[$id] / 2.0 + ($trail[$id] ?? 0.0)];
                         $shift = $edge + $gap - $low;
                         if ($shift > 1e-6) {
                             foreach ($isCluster ? $this->members[$id] : [$id] as $member) {
@@ -271,20 +296,21 @@ final readonly class FlowClusters
      * @param array<string, float>                     $centres
      * @param array<string, float>                     $sizes
      * @param array<string, array{0: float, 1: float}> $room
+     * @param array<string, float>                     $trail
      *
      * @return array<string, array{0: float, 1: float}>
      */
-    private function spansUnder(string $container, array $centres, array $sizes, array $room): array
+    private function spansUnder(string $container, array $centres, array $sizes, array $room, array $trail): array
     {
         $spans = [];
         foreach ($this->children[$container] as $cluster) {
-            $spans += $this->spansUnder($cluster, $centres, $sizes, $room);
+            $spans += $this->spansUnder($cluster, $centres, $sizes, $room, $trail);
             $low = \INF;
             $high = -\INF;
             foreach ($this->members[$cluster] as $id) {
                 if ($cluster === $this->paths[$id][\count($this->paths[$id]) - 1]) {
                     $low = min($low, $centres[$id] - $sizes[$id] / 2.0);
-                    $high = max($high, $centres[$id] + $sizes[$id] / 2.0);
+                    $high = max($high, $centres[$id] + $sizes[$id] / 2.0 + ($trail[$id] ?? 0.0));
                 }
             }
             foreach ($this->children[$cluster] as $child) {

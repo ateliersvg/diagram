@@ -2,21 +2,22 @@
 
 declare(strict_types=1);
 
-namespace Atelier\Diagram\Tests\Layout\Flow;
+namespace Atelier\Diagram\Tests\Layout\Graph;
 
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Flow\FlowchartBuilder;
-use Atelier\Diagram\Layout\Flow\FlowClusters;
+use Atelier\Diagram\Layout\Flow\FlowchartLayoutEngine;
+use Atelier\Diagram\Layout\Graph\GraphClusters;
 use Atelier\Diagram\Parser\FlowchartParser;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
-#[CoversClass(FlowClusters::class)]
-final class FlowClustersTest extends TestCase
+#[CoversClass(GraphClusters::class)]
+final class GraphClustersTest extends TestCase
 {
     public function testNestingComesFromTheParentIdsWhateverTheDepthSays(): void
     {
-        $clusters = FlowClusters::of(self::xyz()->subgraph('a', 'A', ['x', 'y', 'z'])->subgraph('b', 'B', ['y', 'z'], parentId: 'a')->build());
+        $clusters = FlowchartLayoutEngine::clusters(self::xyz()->subgraph('a', 'A', ['x', 'y', 'z'])->subgraph('b', 'B', ['y', 'z'], parentId: 'a')->build());
 
         $this->assertSame(['a' => 0, 'b' => 1], $clusters->depths);
         $this->assertSame(['x' => ['a'], 'y' => ['a', 'b'], 'z' => ['a', 'b']], $clusters->paths);
@@ -26,7 +27,7 @@ final class FlowClustersTest extends TestCase
 
     public function testAChildListedBeforeItsParentStillNestsInIt(): void
     {
-        $clusters = FlowClusters::of(self::xyz()->subgraph('b', 'B', ['y'], parentId: 'a')->subgraph('a', 'A', ['x', 'y', 'z'])->build());
+        $clusters = FlowchartLayoutEngine::clusters(self::xyz()->subgraph('b', 'B', ['y'], parentId: 'a')->subgraph('a', 'A', ['x', 'y', 'z'])->build());
 
         $this->assertSame(['x' => ['a'], 'y' => ['a', 'b'], 'z' => ['a']], $clusters->paths);
         $this->assertSame(['x', 'y', 'z'], $clusters->members['a']);
@@ -34,7 +35,7 @@ final class FlowClustersTest extends TestCase
 
     public function testAParentHoldsWhatItsChildrenHoldEvenWhenItDoesNotListIt(): void
     {
-        $clusters = FlowClusters::of(self::xyz()->subgraph('a', 'A', ['x'])->subgraph('b', 'B', ['z'], parentId: 'a', depth: 1)->build());
+        $clusters = FlowchartLayoutEngine::clusters(self::xyz()->subgraph('a', 'A', ['x'])->subgraph('b', 'B', ['z'], parentId: 'a', depth: 1)->build());
 
         $this->assertSame(['x', 'z'], $clusters->members['a']);
         $this->assertSame(['a', 'b'], $clusters->paths['z']);
@@ -42,7 +43,7 @@ final class FlowClustersTest extends TestCase
 
     public function testANodeListedInTwoSubgraphsGoesToTheFirstToCloseAsInMermaid(): void
     {
-        $clusters = FlowClusters::of((new FlowchartParser())->parse("flowchart TD\n  subgraph a\n    x --> y\n  end\n  subgraph b\n    y --> z\n  end\n"));
+        $clusters = FlowchartLayoutEngine::clusters((new FlowchartParser())->parse("flowchart TD\n  subgraph a\n    x --> y\n  end\n  subgraph b\n    y --> z\n  end\n"));
 
         $this->assertSame(['x', 'y'], $clusters->members['a']);
         $this->assertSame(['z'], $clusters->members['b']);
@@ -51,7 +52,7 @@ final class FlowClustersTest extends TestCase
 
     public function testASubgraphLeftWithNoNodeIsDropped(): void
     {
-        $clusters = FlowClusters::of(self::xyz()->subgraph('a', 'A', ['x', 'y'])->subgraph('c', 'C', ['y'])->build());
+        $clusters = FlowchartLayoutEngine::clusters(self::xyz()->subgraph('a', 'A', ['x', 'y'])->subgraph('c', 'C', ['y'])->build());
 
         $this->assertSame(['a'], array_keys($clusters->members));
         $this->assertSame(['a' => 'A'], $clusters->labels);
@@ -60,7 +61,7 @@ final class FlowClustersTest extends TestCase
 
     public function testAParentIdClosingALoopLeavesTheSubgraphAtTheTop(): void
     {
-        $clusters = FlowClusters::of(self::xyz()
+        $clusters = FlowchartLayoutEngine::clusters(self::xyz()
             ->subgraph('a', 'A', ['x'], parentId: 'a')
             ->subgraph('b', 'B', ['y'], parentId: 'c')
             ->subgraph('c', 'C', ['z'], parentId: 'b')
@@ -72,7 +73,7 @@ final class FlowClustersTest extends TestCase
 
     public function testASubgraphWhoseParentsLeadIntoALoopKeepsItsParent(): void
     {
-        $clusters = FlowClusters::of(self::xyz()
+        $clusters = FlowchartLayoutEngine::clusters(self::xyz()
             ->subgraph('d', 'D', ['x'], parentId: 'b')
             ->subgraph('b', 'B', ['y'], parentId: 'c')
             ->subgraph('c', 'C', ['z'], parentId: 'b')
@@ -84,7 +85,7 @@ final class FlowClustersTest extends TestCase
 
     public function testNumericSubgraphIdsStayStrings(): void
     {
-        $clusters = FlowClusters::of(self::xyz()->subgraph('1', 'One', ['x', 'y'])->subgraph('2', 'Two', ['y'], parentId: '1')->build());
+        $clusters = FlowchartLayoutEngine::clusters(self::xyz()->subgraph('1', 'One', ['x', 'y'])->subgraph('2', 'Two', ['y'], parentId: '1')->build());
 
         $this->assertSame(['2', '1'], $clusters->deepestFirst());
         $this->assertSame(['1', '2'], $clusters->paths['y']);
@@ -102,7 +103,7 @@ final class FlowClustersTest extends TestCase
     public function testSeparationSettlesEachContainerOnce(): void
     {
         // Two clusters drawn on top of each other move apart in one pass.
-        $clusters = FlowClusters::of(self::xyz()->subgraph('a', 'A', ['x'])->subgraph('b', 'B', ['y'])->build());
+        $clusters = FlowchartLayoutEngine::clusters(self::xyz()->subgraph('a', 'A', ['x'])->subgraph('b', 'B', ['y'])->build());
         $centres = $clusters->separated([['x', 'y', 'z']], ['x' => 0.0, 'y' => 0.0, 'z' => 0.0], ['x' => 10.0, 'y' => 10.0, 'z' => 10.0], ['a' => [1.0, 1.0], 'b' => [1.0, 1.0]], 2.0);
 
         $this->assertSame(['x' => 0.0, 'y' => 14.0, 'z' => 27.0], $centres);

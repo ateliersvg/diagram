@@ -49,7 +49,7 @@ Each end of a relationship has its own token, as in Mermaid:
 | Zero or more | `}o` | `o{` | `ZeroOrMore` |
 | One or more | `}\|` | `\|{` | `OneOrMore` |
 
-`--` is an identifying relationship, `..` a non-identifying one, drawn dashed. A label of several words is quoted. Entities referenced by a relationship are auto-declared in first-use order. Full grammar: [Mermaid support](../mermaid.md#er-diagram-subset).
+`--` is an identifying relationship, `..` a non-identifying one, drawn dashed. A label of several words is quoted; `: ""` stands for no label, and `toMermaid()` writes it for a relationship without one, as Mermaid requires a label. Entities referenced by a relationship are auto-declared in first-use order. Full grammar: [Mermaid support](../mermaid.md#er-diagram-subset).
 
 ## Builder API
 
@@ -122,19 +122,19 @@ Diagram::of($diagram)->saveSvg('schema.svg');
 
 | Setting | Default | Effect |
 |---|---|---|
-| `attribute(...)` | none | a name column and a type column inside the entity box |
+| `attribute(...)` | none | a row of the entity's table: type, name, keys and comment columns |
 | `Theme::spacingUnit` | per preset | entity width floor of `15 * spacingUnit`, padding, and gaps |
 
 - **Relationship labels**: a label widens the routing corridor so the text over its background halo does not collide with the connectors.
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Er\ErLayoutEngine` places entity boxes in a compact grid, then routes relationships through `atelier/layout` orthogonal routing. Cardinality tokens render as short bold text near each endpoint over a light background, in place of crow-foot glyphs. Key markers follow the attribute name in a smaller, muted face; comments stay in the model and the Mermaid output.
+`Layout\Er\ErLayoutEngine` ranks entities from the first entity of each relationship to the second, as Mermaid does, and places and routes them with `Layout\Graph\GraphLayout`, around every box; a self-relationship loops round the far side of its entity. Each end carries Mermaid's crow's-foot marker: a bar for one, a circle for zero, a three-pronged foot for many. As in Mermaid, the attributes form a table of type, name, key and comment columns, each as wide as its widest cell, keys in a smaller bold face and comments muted; an entity without attributes is its header alone.
 
 ## Themes
 
-ER diagrams use `nodeFillColor` and `nodeStrokeColor` for entity boxes, `edgeColor` for connectors and cardinalities, `textColor` for attribute names, and `mutedTextColor` for attribute types. Entity headers use `accentColors[0]`, with the title in `inkOn()` of it.
+ER diagrams use `nodeStrokeColor` for entity outlines, `backgroundColor` and `nodeFillColor` for attribute rows, which alternate as in Mermaid, `edgeColor` for connectors and cardinality markers, `textColor` for attribute names, and `mutedTextColor` for attribute types, keys and comments. Entity headers use `accentColors[0]`, with the title in `inkOn()` of it.
 
-An entity can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. A fill fills the header too, whose title then takes `textColor`. See [Mermaid support](../mermaid.md#er-diagram-subset).
+An entity can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. A fill fills the whole entity, header and rows, whose text then takes `inkOn()` of it. See [Mermaid support](../mermaid.md#er-diagram-subset).
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`), and a `Scene\BackgroundPattern` (as in `blueprint()`) sits behind the entities. See [Theming](../theming.md).
 

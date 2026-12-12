@@ -66,6 +66,14 @@ final class FlowchartBuilder
 
     private ?Style $defaultEdgeStyle = null;
 
+    /**
+     * Ids that became nodes only by being named, which a subgraph of the
+     * same id takes back.
+     *
+     * @var array<string, true>
+     */
+    private array $implicit = [];
+
     public function direction(Direction $direction): self
     {
         $this->direction = $direction;
@@ -83,6 +91,7 @@ final class FlowchartBuilder
     public function node(string $id, ?string $label = null, FlowShape $shape = FlowShape::Rectangle): self
     {
         $this->nodes[$id] = new FlowNode($id, $label ?? $id, $shape);
+        unset($this->implicit[$id]);
         $this->touch($id);
 
         return $this;
@@ -90,7 +99,8 @@ final class FlowchartBuilder
 
     /**
      * Connects two nodes; an endpoint that was never declared becomes a
-     * rectangle labelled with its id.
+     * rectangle labelled with its id, unless it names a subgraph, which the
+     * edge then meets at its frame, as in Mermaid.
      */
     public function edge(string $from, string $to, ?string $label = null, FlowLine $line = FlowLine::Solid, ArrowHead $head = ArrowHead::Arrow): self
     {
@@ -216,18 +226,101 @@ final class FlowchartBuilder
 
     public function build(): Flowchart
     {
-        if ([] === $this->nodes) {
+        // A subgraph named before it was declared is no node.
+        $phantoms = array_intersect_key($this->implicit, array_flip(array_map(static fn (FlowSubgraph $subgraph): string => $subgraph->id, $this->subgraphs)));
+        $nodes = array_diff_key($this->nodes, $phantoms);
+
+        // As in Mermaid, a subgraph listed in another nests in it, unless it
+        // sits in a subgraph already, and one listed in itself is no member
+        // of it. A subgraph left without members is a box with its title:
+        // a node.
+        $byId = [];
+        $parents = [];
+        foreach ($this->subgraphs as $subgraph) {
+            $byId[$subgraph->id] = $subgraph;
+            $parents[$subgraph->id] = $subgraph->parentId;
+        }
+        $named = static fn (string $id): bool => isset($byId[$id]) && !isset($nodes[$id]);
+        $adopted = [];
+        foreach ($this->subgraphs as $subgraph) {
+            foreach ($subgraph->nodeIds as $id) {
+                if ($named($id) && null === $parents[$id] && !\in_array($id, self::chain($subgraph->id, $parents), true)) {
+                    $parents[$id] = $subgraph->id;
+                    $adopted[$id] = true;
+                }
+            }
+        }
+        $members = [];
+        $subgraphs = [];
+        foreach ($this->subgraphs as $subgraph) {
+            $nodeIds = self::members($subgraph->id, $byId, $adopted, $named, $members);
+            if ([] === $nodeIds) {
+                $nodes[$subgraph->id] = new FlowNode($subgraph->id, $subgraph->label);
+                continue;
+            }
+            $chain = self::chain($subgraph->id, $parents);
+            $depth = [] === array_intersect_key(array_flip($chain), $adopted) ? $subgraph->depth : \count($chain) - 1;
+            $subgraphs[] = $nodeIds === $subgraph->nodeIds && $parents[$subgraph->id] === $subgraph->parentId && $depth === $subgraph->depth ? $subgraph : new FlowSubgraph($subgraph->id, $subgraph->label, $nodeIds, $parents[$subgraph->id], $depth);
+        }
+        if ([] === $nodes) {
             throw new InvalidArgumentException('Flowchart must contain at least one node.');
         }
 
         return new Flowchart(
             $this->direction,
-            array_values($this->nodes),
+            array_values($nodes),
             $this->edges,
             $this->title,
-            $this->subgraphs,
+            $subgraphs,
             new StyleSheet($this->classDefs, $this->classes, $this->styles, $this->edgeStyles, $this->defaultEdgeStyle),
         );
+    }
+
+    /**
+     * The nodes in a subgraph, with those of the subgraphs it took in by
+     * listing them.
+     *
+     * @param array<string, FlowSubgraph> $byId
+     * @param array<string, true>         $adopted subgraphs nested by being listed
+     * @param \Closure(string): bool      $named   whether an id names a subgraph, not a node
+     * @param array<string, list<string>> $members found so far
+     *
+     * @return list<string>
+     */
+    private static function members(string $id, array $byId, array $adopted, \Closure $named, array &$members): array
+    {
+        if (!isset($members[$id])) {
+            $members[$id] = [];
+            $list = [];
+            foreach ($byId[$id]->nodeIds as $member) {
+                if (!$named($member)) {
+                    $list[] = $member;
+                } elseif (isset($adopted[$member])) {
+                    $list = [...$list, ...self::members($member, $byId, $adopted, $named, $members)];
+                }
+            }
+            $members[$id] = array_values(array_unique($list));
+        }
+
+        return $members[$id];
+    }
+
+    /**
+     * A subgraph and its parents out to the top, stopping where a parent
+     * repeats.
+     *
+     * @param array<string, ?string> $parents
+     *
+     * @return non-empty-list<string>
+     */
+    private static function chain(string $id, array $parents): array
+    {
+        $chain = [$id];
+        for ($up = $parents[$id] ?? null; null !== $up && !\in_array($up, $chain, true); $up = $parents[$up] ?? null) {
+            $chain[] = $up;
+        }
+
+        return $chain;
     }
 
     /**
@@ -239,6 +332,7 @@ final class FlowchartBuilder
             $this->touch($id);
         } elseif (!isset($this->open[$id]) && [] === array_filter($this->subgraphs, static fn (FlowSubgraph $subgraph): bool => $subgraph->id === $id)) {
             $this->node($id);
+            $this->implicit[$id] = true;
         }
     }
 

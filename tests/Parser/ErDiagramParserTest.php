@@ -70,13 +70,14 @@ final class ErDiagramParserTest extends TestCase
         $this->assertSame($serializer->serialize($parser->parse($source)), $serializer->serialize($parser->parse($serializer->serialize($parser->parse($source)))));
     }
 
-    public function testARelationshipWithoutALabelIsWrittenWithoutAColon(): void
+    public function testARelationshipWithoutALabelIsWrittenWithAnEmptyOne(): void
     {
-        $diagram = (new ErDiagramParser())->parse("erDiagram\n    CUSTOMER ||--o{ ORDER\n");
+        // Mermaid requires a label after a colon, and reads `""` as none.
+        $diagram = (new ErDiagramParser())->parse("erDiagram\n    CUSTOMER ||--o{ ORDER\n    ORDER ||--|| INVOICE : \"\"\n    INVOICE ||--|| TAX : \" \"\n");
 
-        $this->assertNull($diagram->relationships[0]->label);
+        $this->assertSame([null, null, null], array_map(static fn ($relationship) => $relationship->label, $diagram->relationships));
         $this->assertSame(
-            "erDiagram\n    CUSTOMER {\n    }\n    ORDER {\n    }\n    CUSTOMER ||--o{ ORDER\n",
+            "erDiagram\n    CUSTOMER {\n    }\n    ORDER {\n    }\n    INVOICE {\n    }\n    TAX {\n    }\n    CUSTOMER ||--o{ ORDER : \"\"\n    ORDER ||--|| INVOICE : \"\"\n    INVOICE ||--|| TAX : \"\"\n",
             (new ErDiagramSerializer())->serialize($diagram),
         );
     }

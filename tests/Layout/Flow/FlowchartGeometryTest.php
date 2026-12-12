@@ -8,8 +8,11 @@ use Atelier\Diagram\Flow\Flowchart;
 use Atelier\Diagram\Flow\FlowShape;
 use Atelier\Diagram\Layout\Flow\FlowchartArrangement;
 use Atelier\Diagram\Layout\Flow\FlowchartLayoutEngine;
-use Atelier\Diagram\Layout\Flow\FlowRouter;
-use Atelier\Diagram\Layout\Flow\RankPlacement;
+use Atelier\Diagram\Layout\Graph\Graph;
+use Atelier\Diagram\Layout\Graph\GraphArrangement;
+use Atelier\Diagram\Layout\Graph\GraphLayout;
+use Atelier\Diagram\Layout\Graph\GraphRouter;
+use Atelier\Diagram\Layout\Graph\RankPlacement;
 use Atelier\Diagram\Parser\FlowchartParser;
 use Atelier\Diagram\Tests\ExampleFixtures;
 use Atelier\Diagram\Theme\Theme;
@@ -25,7 +28,10 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(FlowchartLayoutEngine::class)]
 #[CoversClass(FlowchartArrangement::class)]
-#[CoversClass(FlowRouter::class)]
+#[CoversClass(GraphRouter::class)]
+#[CoversClass(GraphLayout::class)]
+#[CoversClass(Graph::class)]
+#[CoversClass(GraphArrangement::class)]
 #[CoversClass(RankPlacement::class)]
 final class FlowchartGeometryTest extends TestCase
 {
@@ -48,6 +54,44 @@ final class FlowchartGeometryTest extends TestCase
         yield 'line breaks and wrapped labels, top down' => ["flowchart TD\n    A[First line<br>second line] -->|an edge label<br>on two lines| B{A decision whose question is long enough to wrap onto several lines?}\n    B -->|yes, and this label is long enough to wrap as well| C((A circle<br>on two lines))\n    B --> D[A rectangle label that is long enough to wrap at two hundred pixels wide]\n    A --> D\n    D --> E\n    C --> E\n    subgraph S [A subgraph<br>title on two lines]\n      C\n    end\n"];
         yield 'line breaks and wrapped labels, left to right' => ["flowchart LR\n    A[First line<br>second line] -->|an edge label<br>on two lines| B{A decision whose question is long enough to wrap onto several lines?}\n    B -->|yes, and this label is long enough to wrap as well| C((A circle<br>on two lines))\n    B --> D[A rectangle label that is long enough to wrap at two hundred pixels wide]\n    A --> D\n    D --> E\n    C --> E\n    subgraph S [A subgraph<br>title on two lines]\n      C\n    end\n"];
         yield 'right to left' => ["flowchart RL\n    A --> B & C\n    B --> D\n    C --> D\n    A --> D\n"];
+    }
+
+    public function testSelfLoopsAreVisibleLoopsBesideTheirNodeWithTheirLabel(): void
+    {
+        // Before, A --> A drew nothing visible.
+        foreach (['TD', 'LR'] as $direction) {
+            $flowchart = (new FlowchartParser())->parse("flowchart {$direction}\n    A -->|again| A\n    A --> B\n    B --> B\n    B --> B\n    B --> C\n");
+            $arrangement = (new FlowchartLayoutEngine())->arrange($flowchart, Theme::default());
+            $su = Theme::default()->spacingUnit;
+
+            foreach ([0, 2, 3] as $index) {
+                $loop = $arrangement->connections[$index];
+                $node = $arrangement->frames[$flowchart->edges[$index]->from];
+                $this->assertSame($loop->start->side, $loop->end->side);
+                $this->assertSame('TD' === $direction ? PortSide::Right : PortSide::Bottom, $loop->start->side);
+                $reach = 'TD' === $direction
+                    ? max(array_map(static fn (Point $point): float => $point->x, $loop->points)) - $node->right()
+                    : max(array_map(static fn (Point $point): float => $point->y, $loop->points)) - $node->bottom();
+                $this->assertGreaterThanOrEqual(2.0 * $su, $reach);
+                foreach ($arrangement->frames as $frame) {
+                    foreach ($loop->segments as $segment) {
+                        $this->assertFalse(self::crossesInside($segment->start, $segment->end, $frame), "{$direction}: a loop runs through a node");
+                    }
+                }
+            }
+            // B's two loops nest apart.
+            $this->assertNotEquals($arrangement->connections[2]->points, $arrangement->connections[3]->points);
+            foreach ($arrangement->frames as $frame) {
+                $label = $arrangement->labelFrames[0];
+                $this->assertFalse($label->x < $frame->right() && $frame->x < $label->right() && $label->y < $frame->bottom() && $frame->y < $label->bottom(), "{$direction}: the loop label covers a node");
+            }
+        }
+    }
+
+    private static function crossesInside(Point $start, Point $end, Rect $frame): bool
+    {
+        return min($start->x, $end->x) < $frame->right() - 0.5 && max($start->x, $end->x) > $frame->x + 0.5
+            && min($start->y, $end->y) < $frame->bottom() - 0.5 && max($start->y, $end->y) > $frame->y + 0.5;
     }
 
     #[DataProvider('sources')]
@@ -155,7 +199,7 @@ final class FlowchartGeometryTest extends TestCase
     {
         $arrangement = (new FlowchartLayoutEngine())->arrange((new FlowchartParser())->parse($source), Theme::default());
 
-        $this->assertLessThan(FlowchartLayoutEngine::MAX_PASSES, $arrangement->passes);
+        $this->assertLessThan(GraphLayout::MAX_PASSES, $arrangement->passes);
     }
 
     #[DataProvider('sources')]
@@ -172,6 +216,26 @@ final class FlowchartGeometryTest extends TestCase
             foreach ($arrangement->labelFrames as $other => $frame) {
                 if ($other !== $index) {
                     $this->assertFalse(self::overlap($label, $frame), \sprintf('the labels of edges %d and %d overlap', $index, $other));
+                }
+            }
+        }
+    }
+
+    #[DataProvider('sources')]
+    public function testEdgeLabelsKeepClearOfTheOtherEdges(string $source): void
+    {
+        $flowchart = (new FlowchartParser())->parse($source);
+        $arrangement = (new FlowchartLayoutEngine())->arrange($flowchart, Theme::default());
+
+        $this->assertCount(\count(array_filter($flowchart->edges, static fn ($edge): bool => null !== $edge->label)), $arrangement->labelFrames);
+        foreach ($arrangement->labelFrames as $index => $label) {
+            foreach ($arrangement->connections as $other => $connection) {
+                if ($other === $index) {
+                    continue;
+                }
+                $points = $connection->points;
+                for ($i = 1, $n = \count($points); $i < $n; ++$i) {
+                    $this->assertFalse(self::crossesInside($points[$i - 1], $points[$i], $label), \sprintf('the label of edge %d covers edge %d', $index, $other));
                 }
             }
         }
@@ -269,6 +333,15 @@ final class FlowchartGeometryTest extends TestCase
             }
         }
         $this->assertSame($tips, array_values(array_unique($tips)));
+    }
+
+    public function testADrawingSmallerThanTheCanvasSitsInItsMiddle(): void
+    {
+        $arrangement = (new FlowchartLayoutEngine())->arrange((new FlowchartParser())->parse("flowchart TD\n    A\n"), Theme::default());
+
+        $frame = $arrangement->frames['A'];
+        $this->assertEqualsWithDelta($arrangement->width - $frame->right(), $frame->x, 1.0);
+        $this->assertEqualsWithDelta($arrangement->height - $frame->bottom(), $frame->y, 1.0);
     }
 
     public function testAChildSitsUnderItsOnlyParent(): void

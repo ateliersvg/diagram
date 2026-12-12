@@ -4,46 +4,53 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Layout\Requirement;
 
+use Atelier\Diagram\Layout\Graph\Graph;
+use Atelier\Diagram\Layout\Graph\GraphLayout;
+use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
+use Atelier\Diagram\Layout\Support\LabelSpace;
 use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
+use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Requirement\RequirementDiagram;
 use Atelier\Diagram\Requirement\RequirementNode;
 use Atelier\Diagram\Requirement\RequirementNodeKind;
 use Atelier\Diagram\Requirement\RequirementRelationship;
+use Atelier\Diagram\Requirement\RequirementRelationshipKind;
+use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\Style\ShapeStyle;
+use Atelier\Diagram\Scene\Style\StrokeLineCap;
+use Atelier\Diagram\Scene\Style\StrokeLineJoin;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
-use Atelier\Layout\Alignment;
-use Atelier\Layout\Connection\OrthogonalConnector;
-use Atelier\Layout\Element\Frame;
-use Atelier\Layout\Element\Stack;
-use Atelier\Layout\Element\StackBuilder;
+use Atelier\Layout\Connection\OrthogonalConnection;
 use Atelier\Layout\Element\TextBlock;
 use Atelier\Layout\Geometry\Rect;
-use Atelier\Layout\Geometry\RectIndex;
+use Atelier\Layout\Geometry\Size;
 use Atelier\Layout\LayoutContext;
-use Atelier\Layout\LayoutSolver;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
 final class RequirementLayoutEngine
 {
-    private readonly OrthogonalConnector $connector;
+    private readonly GraphLayout $graphs;
+
+    private readonly ArrowHeadFactory $arrowHeads;
 
     private readonly ConnectionLabelArtist $connectionLabels;
 
     public function __construct(
         private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
-        $this->connector = new OrthogonalConnector();
+        $this->graphs = new GraphLayout();
+        $this->arrowHeads = new ArrowHeadFactory();
         $this->connectionLabels = new ConnectionLabelArtist($this->measurer);
     }
 
@@ -51,8 +58,6 @@ final class RequirementLayoutEngine
     {
         $su = $theme->spacingUnit;
         $margin = 4.0 * $su;
-        $groupGap = 12.0 * $su;
-        $nodeGap = 3.0 * $su;
         $headerHeight = 5.0 * $su;
         $rowHeight = 2.8 * $su;
         $paddingX = 1.5 * $su;
@@ -62,76 +67,46 @@ final class RequirementLayoutEngine
             $sizes[$node->id] = $this->nodeSize($node, $theme, $headerHeight, $rowHeight, $paddingX);
         }
 
-        $requirements = $diagram->nodesOfKind(RequirementNodeKind::Requirement);
-        $elements = $diagram->nodesOfKind(RequirementNodeKind::Element);
-        $requirementsSize = $this->groupSize($requirements, $sizes, $nodeGap);
-        $elementsSize = $this->groupSize($elements, $sizes, $nodeGap);
-
-        $width = max(520.0, $requirementsSize['w'] + $elementsSize['w'] + $groupGap + 2.0 * $margin);
-        $height = max(260.0, max($requirementsSize['h'], $elementsSize['h']) + 2.0 * $margin + 3.0 * $su);
-
-        $root = Stack::row('requirement.root')
-            ->gap($groupGap)
-            ->alignItems(Alignment::Start)
-            ->add($this->groupStack('requirements', $requirements, $sizes, $nodeGap))
-            ->add($this->groupStack('elements', $elements, $sizes, $nodeGap));
-
-        $result = (new LayoutSolver(new LayoutContext(snapStep: 0.5)))->solve($root, new Rect($margin, $margin, $width - 2.0 * $margin, $height - 2.0 * $margin));
-        $frames = [];
-        foreach ($diagram->nodes as $node) {
-            $frame = $result->frameOf('node.'.$node->id);
-            if (null !== $frame) {
-                $frames[$node->id] = $frame;
-            }
+        // Ranked from each relationship's source to its target, as in
+        // Mermaid, with the kind as a <<label>>.
+        $edges = [];
+        $labelRoom = [];
+        $labelStyle = new TextStyle($theme->fontFamily, 0.8 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
+        foreach ($diagram->relationships as $position => $relationship) {
+            $edges[] = [$relationship->from, $relationship->to];
+            $labelRoom[$position] = $this->connectionLabels->room(self::label($relationship), $theme, $labelStyle);
         }
+        $placed = $this->graphs->arrange(
+            new Graph(array_map(static fn (array $size): Size => new Size($size['w'], $size['h']), $sizes), $edges, labels: $labelRoom, nodeGap: 6.0 * $su, rankGap: 8.0 * $su, portPitch: 3.0),
+            $su,
+            $margin,
+            $margin,
+            520.0,
+            260.0,
+        );
+        $frames = $placed->frames;
 
         /** @var list<NodeInterface> $nodes */
         $nodes = [];
-        $labelAvoidIndex = RectIndex::from($frames);
+        $space = LabelSpace::of($frames, 8.0 * $su)->within(new Rect(0.0, 0.0, $placed->width, $placed->height));
+        foreach ($placed->connections as $position => $connection) {
+            $space->addPath($connection->points, $position);
+        }
         /** @var list<NodeInterface> $relationshipLabelNodes */
         $relationshipLabelNodes = [];
-        foreach ($diagram->relationships as $relationship) {
-            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $frames, $labelAvoidIndex, $theme, false)];
-            $relationshipLabelNodes = [
-                ...$relationshipLabelNodes,
-                ...$this->relationshipNodes($relationship, $frames, $labelAvoidIndex, $theme, true),
-            ];
-        }
-
-        $groupLabelStyle = new TextStyle($theme->fontFamily, 0.8 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor);
-        $reqGroup = $result->frameOf('group.requirements');
-        if (null !== $reqGroup) {
-            $nodes[] = new TextNode($reqGroup->x, $reqGroup->y - 1.2 * $su, 'requirements', $groupLabelStyle);
-        }
-        $elementGroup = $result->frameOf('group.elements');
-        if (null !== $elementGroup) {
-            $nodes[] = new TextNode($elementGroup->x, $elementGroup->y - 1.2 * $su, 'elements', $groupLabelStyle);
+        foreach ($diagram->relationships as $position => $relationship) {
+            $connection = $placed->connections[$position];
+            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $connection, $theme)];
+            $label = $this->connectionLabels->place(self::label($relationship), $connection, $space, $theme, $labelStyle, owner: $position);
+            $space->add($label['frame']);
+            $relationshipLabelNodes = [...$relationshipLabelNodes, ...$label['nodes']];
         }
 
         foreach ($diagram->nodes as $node) {
             $nodes = [...$nodes, ...$this->nodeNodes($node, $frames[$node->id], $theme, $headerHeight, $rowHeight, $paddingX)];
         }
 
-        return new Scene($width, $height, $theme->backgroundColor, [...$nodes, ...$relationshipLabelNodes]);
-    }
-
-    /**
-     * @param list<RequirementNode>                    $nodes
-     * @param array<string, array{w: float, h: float}> $sizes
-     */
-    private function groupStack(string $id, array $nodes, array $sizes, float $gap): StackBuilder
-    {
-        $stack = Stack::column('group.'.$id)->gap($gap)->alignItems(Alignment::Stretch);
-
-        foreach ($nodes as $node) {
-            $stack = $stack->add(Frame::preferred('node.'.$node->id, $sizes[$node->id]['w'], $sizes[$node->id]['h']));
-        }
-
-        if ([] === $nodes) {
-            $stack = $stack->add(Frame::preferred('empty.'.$id, 1.0, 1.0));
-        }
-
-        return $stack;
+        return new Scene($placed->width, $placed->height, $theme->backgroundColor, [...$nodes, ...$relationshipLabelNodes]);
     }
 
     /**
@@ -157,27 +132,6 @@ final class RequirementLayoutEngine
             'w' => $width,
             'h' => $height,
         ];
-    }
-
-    /**
-     * @param list<RequirementNode>                    $nodes
-     * @param array<string, array{w: float, h: float}> $sizes
-     *
-     * @return array{w: float, h: float}
-     */
-    private function groupSize(array $nodes, array $sizes, float $gap): array
-    {
-        $width = 1.0;
-        $height = 1.0;
-        foreach ($nodes as $index => $node) {
-            $width = max($width, $sizes[$node->id]['w']);
-            $height += $sizes[$node->id]['h'];
-            if ($index > 0) {
-                $height += $gap;
-            }
-        }
-
-        return ['w' => $width, 'h' => $height];
     }
 
     /**
@@ -285,7 +239,8 @@ final class RequirementLayoutEngine
         foreach (array_keys($node->fields) as $name) {
             $width = max(
                 $width,
-                1.5 * $this->measurer->measureLine($name.':', 0.85 * $theme->fontSize, FontWeight::Bold)->width,
+                // Browser fonts run a little wider than the estimate.
+                1.1 * $this->measurer->measureLine($name.':', 0.85 * $theme->fontSize, FontWeight::Bold)->width,
             );
         }
 
@@ -293,31 +248,54 @@ final class RequirementLayoutEngine
     }
 
     /**
-     * @param array<string, Rect> $frames
+     * The kind between double angle brackets, `<<satisfies>>`, as Mermaid
+     * labels a relationship.
+     */
+    private static function label(RequirementRelationship $relationship): string
+    {
+        return '<<'.$relationship->kind->value.'>>';
+    }
+
+    /**
+     * The line and its marker, as Mermaid draws them: a containment is a
+     * solid line from a circled cross on the container; any other kind is
+     * dashed, with an open arrowhead on its target.
      *
      * @return list<NodeInterface>
      */
-    private function relationshipNodes(RequirementRelationship $relationship, array $frames, RectIndex $labelAvoidIndex, Theme $theme, bool $labelsOnly): array
+    private function relationshipNodes(RequirementRelationship $relationship, OrthogonalConnection $connection, Theme $theme): array
     {
-        $from = $frames[$relationship->from];
-        $to = $frames[$relationship->to];
-        $connection = $this->connector->connect($from, $to);
+        $su = $theme->spacingUnit;
+        $contains = RequirementRelationshipKind::Contains === $relationship->kind;
+        $style = new ShapeStyle(
+            stroke: $theme->edgeColor,
+            strokeWidth: $theme->strokeWidth,
+            lineStyle: $contains ? LineStyle::Solid : LineStyle::Dashed,
+            strokeLineCap: StrokeLineCap::Round,
+            strokeLineJoin: StrokeLineJoin::Round,
+        );
+        $nodes = [new PathNode(PathData::connection($connection), $style)];
+
+        if (!$contains) {
+            $end = $connection->endPoint();
+            $nodes[] = $this->arrowHeads->open($end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, 1.25 * $su, 0.6 * $su, $theme->edgeColor, $theme->strokeWidth);
+
+            return $nodes;
+        }
+
+        // A circle on the container's side, the line meeting it, a cross in it.
         $start = $connection->startPoint();
-        $end = $connection->endPoint();
-        $style = ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth);
-        $nodes = [];
-
-        if ($labelsOnly) {
-            $labelStyle = new TextStyle($theme->fontFamily, 0.8 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->edgeColor);
-
-            return $this->connectionLabels->nodes($relationship->kind->value, $connection, $labelAvoidIndex, $theme, $labelStyle);
-        }
-
-        if ($connection->isStraight()) {
-            $nodes[] = new LineNode($start->x, $start->y, $end->x, $end->y, $style);
-        } else {
-            $nodes[] = new PathNode(PathData::connection($connection), $style);
-        }
+        $first = $connection->firstSegment();
+        $length = max(1e-9, hypot($first->end->x - $first->start->x, $first->end->y - $first->start->y));
+        $ux = ($first->end->x - $first->start->x) / $length;
+        $uy = ($first->end->y - $first->start->y) / $length;
+        $radius = 0.9 * $su;
+        $cx = $start->x + $ux * $radius;
+        $cy = $start->y + $uy * $radius;
+        $marker = new ShapeStyle($theme->backgroundColor, $theme->edgeColor, $theme->strokeWidth);
+        $nodes[] = new CircleNode($cx, $cy, $radius, $marker);
+        $nodes[] = new LineNode($cx - $radius, $cy, $cx + $radius, $cy, ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth));
+        $nodes[] = new LineNode($cx, $cy - $radius, $cx, $cy + $radius, ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth));
 
         return $nodes;
     }

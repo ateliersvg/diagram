@@ -170,12 +170,12 @@ final class ClassRelationsTest extends TestCase
         $this->assertSame($y['Dog'], $y['Cat']);
     }
 
-    public function testPlainAssociationsKeepClassesOnOneRow(): void
+    public function testAnAssociationRanksItsSourceAboveItsTargetAsMermaidDoes(): void
     {
         $scene = (new ClassDiagramLayoutEngine())->layout((new ClassDiagramBuilder())->relation('User', 'Order')->build(), Theme::default());
 
         $boxes = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode));
-        $this->assertSame($boxes[0]->y, $boxes[1]->y);
+        $this->assertGreaterThan($boxes[0]->y + $boxes[0]->height, $boxes[1]->y);
     }
 
     public function testEachKindDrawsItsMarkerAndLine(): void

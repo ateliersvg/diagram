@@ -155,4 +155,51 @@ final class FlowchartBuilderTest extends TestCase
 
         new FlowSubgraph('g', 'G', ['A'], null, -1);
     }
+
+    public function testAnEdgeMayEndAtASubgraph(): void
+    {
+        $flowchart = new Flowchart(Direction::TopToBottom, [new FlowNode('A', 'A'), new FlowNode('B', 'B')], [new FlowEdge('A', 'S'), new FlowEdge('S', 'B')], subgraphs: [new FlowSubgraph('S', 'Group', ['B'])]);
+
+        $this->assertSame(['S', 'B'], [$flowchart->edges[0]->to, $flowchart->edges[1]->to]);
+    }
+
+    public function testAnIdNamedBeforeItsSubgraphIsDeclaredIsNoNode(): void
+    {
+        $flowchart = (new FlowchartBuilder())
+            ->edge('c', 'one')
+            ->subgraph('outer', 'Outer', static function (FlowchartBuilder $builder): void {
+                $builder->edge('x', 'one');
+                $builder->subgraph('one', 'One', static fn (FlowchartBuilder $builder) => $builder->node('a'));
+            })
+            ->node('kept')
+            ->subgraph('kept', 'Kept', ['kept'])
+            ->build();
+
+        $this->assertSame(['c', 'x', 'a', 'kept'], array_map(static fn (FlowNode $node): string => $node->id, $flowchart->nodes));
+        $this->assertSame(['c', 'one'], [$flowchart->edges[0]->from, $flowchart->edges[0]->to]);
+        $outer = array_values(array_filter($flowchart->subgraphs, static fn (FlowSubgraph $subgraph): bool => 'outer' === $subgraph->id))[0];
+        $this->assertSame(['x', 'a'], $outer->nodeIds);
+    }
+
+    public function testASubgraphListingALaterSubgraphHoldsIt(): void
+    {
+        $flowchart = (new FlowchartBuilder())
+            ->subgraph('outer', 'Outer', static fn (FlowchartBuilder $builder) => $builder->style('one', 'fill:#fff'))
+            ->subgraph('one', 'One', static fn (FlowchartBuilder $builder) => $builder->node('a'))
+            ->build();
+
+        $this->assertSame([['outer', null, 0, ['a']], ['one', 'outer', 1, ['a']]], array_map(static fn (FlowSubgraph $subgraph): array => [$subgraph->id, $subgraph->parentId, $subgraph->depth, $subgraph->nodeIds], $flowchart->subgraphs));
+    }
+
+    public function testSubgraphsThatOnlyListEachOtherAreBoxes(): void
+    {
+        $flowchart = (new FlowchartBuilder())
+            ->node('a')
+            ->subgraph('one', 'One', ['two'])
+            ->subgraph('two', 'Two', ['one'])
+            ->build();
+
+        $this->assertSame([['a', 'a'], ['one', 'One'], ['two', 'Two']], array_map(static fn (FlowNode $node): array => [$node->id, $node->label], $flowchart->nodes));
+        $this->assertSame([], $flowchart->subgraphs);
+    }
 }

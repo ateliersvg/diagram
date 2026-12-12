@@ -8,7 +8,8 @@ namespace Atelier\Diagram\Layout\Support;
  * Layered (Sugiyama-style) arrangement of a directed graph.
  *
  * Back edges are found by depth-first search, ranks come from longest-path
- * layering over the remaining edges, and each layer is ordered by a few
+ * layering over the remaining edges, each source then pulled down next to
+ * its nearest successor, and each layer is ordered by a few
  * barycenter sweeps. Vertex declaration order breaks every tie, so the same
  * input always yields the same arrangement.
  */
@@ -132,6 +133,7 @@ final readonly class LayeredGraph
                 $ready[] = $i;
             }
         }
+        $sources = $ready;
         while ([] !== $ready) {
             $u = array_shift($ready);
             foreach ($out[$u] as $v) {
@@ -139,6 +141,15 @@ final readonly class LayeredGraph
                 if (0 === --$inDegree[$v]) {
                     $ready[] = $v;
                 }
+            }
+        }
+
+        // A source sits just above its nearest successor rather than at the
+        // top, so its edges stay short. Its successors do not move, so one
+        // pass settles every source.
+        foreach ($sources as $u) {
+            if ([] !== $out[$u]) {
+                $rank[$u] = min(array_map(static fn (int $v): int => $rank[$v], $out[$u])) - 1;
             }
         }
 
