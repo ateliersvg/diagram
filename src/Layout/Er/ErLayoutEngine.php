@@ -60,28 +60,28 @@ final class ErLayoutEngine
         $headerHeight = 3.25 * $su;
         $rowHeight = 2.7 * $su;
         $paddingX = 1.5 * $su;
-        $columnGap = 2.5 * $su;
+        $columnGap = 1.5 * $su;
 
+        // As in Mermaid, the attributes are a table: type, name, keys and
+        // comment, each column as wide as its widest cell. An entity with
+        // no attribute is its header alone.
         $sizes = [];
+        $columns = [];
         foreach ($diagram->entities as $entity) {
             $styled = $diagram->styles->forElement($entity->id);
-            $width = max(15.0 * $su, $this->measurer->measureLine($entity->id, $theme->fontSize, ElementStyle::weight($styled, FontWeight::Bold))->width + 2.0 * $paddingX);
+            $cells = [[], [], [], []];
             foreach ($entity->attributes as $attribute) {
-                // Name sits left, type right; reserve a real gap between them
-                // so long names like "trackingNumber" never collide the type.
-                $nameWidth = $this->measurer->measureLine($attribute->name, 0.9 * $theme->fontSize, ElementStyle::weight($styled))->width;
-                if ([] !== $attribute->keys) {
-                    $nameWidth += 0.75 * $su + $this->measurer->measureLine(implode(',', $attribute->keys), 0.72 * $theme->fontSize, FontWeight::Bold)->width;
-                }
-                $typeWidth = $this->measurer->measureLine($attribute->type, 0.82 * $theme->fontSize)->width;
-                // Browser font metrics are wider than the deliberately cheap
-                // character-width estimator. Keep a small safety factor so
-                // the right-aligned type cannot run back into the name.
-                $width = max($width, 1.4 * ($nameWidth + $typeWidth) + $columnGap + 2.0 * $paddingX);
+                $cells[0][] = $this->measurer->measureLine($attribute->type, 0.82 * $theme->fontSize, ElementStyle::weight($styled))->width;
+                $cells[1][] = $this->measurer->measureLine($attribute->name, 0.9 * $theme->fontSize, ElementStyle::weight($styled))->width;
+                $cells[2][] = [] === $attribute->keys ? 0.0 : $this->measurer->measureLine(implode(',', $attribute->keys), 0.72 * $theme->fontSize, FontWeight::Bold)->width;
+                $cells[3][] = null === $attribute->comment ? 0.0 : $this->measurer->measureLine($attribute->comment, 0.78 * $theme->fontSize, ElementStyle::weight($styled))->width;
             }
+            // Browser fonts run a little wider than the estimate.
+            $columns[$entity->id] = array_map(static fn (array $widths): float => 1.1 * max([0.0, ...$widths]), $cells);
+            $table = array_sum(array_map(static fn (float $column): float => $column > 0.0 ? $column + $columnGap : 0.0, $columns[$entity->id])) - $columnGap;
             $sizes[$entity->id] = [
-                'w' => $width,
-                'h' => $headerHeight + max(1, \count($entity->attributes)) * $rowHeight,
+                'w' => max(15.0 * $su, $this->measurer->measureLine($entity->id, $theme->fontSize, ElementStyle::weight($styled, FontWeight::Bold))->width + 2.0 * $paddingX, $table + 2.0 * $paddingX),
+                'h' => $headerHeight + \count($entity->attributes) * $rowHeight,
             ];
         }
 
@@ -140,7 +140,8 @@ final class ErLayoutEngine
         $separatorStyle = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
         $titleStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($theme->accentColors[0]));
         $attributeStyle = new TextStyle($theme->fontFamily, 0.9 * $theme->fontSize, FontWeight::Normal, TextAnchor::Start, $theme->textColor);
-        $typeStyle = new TextStyle($theme->fontFamily, 0.82 * $theme->fontSize, FontWeight::Normal, TextAnchor::End, $theme->mutedTextColor);
+        $typeStyle = new TextStyle($theme->fontFamily, 0.82 * $theme->fontSize, FontWeight::Normal, TextAnchor::Start, $theme->mutedTextColor);
+        $commentStyle = new TextStyle($theme->fontFamily, 0.78 * $theme->fontSize, FontWeight::Normal, TextAnchor::Start, $theme->mutedTextColor);
 
         foreach ($diagram->entities as $entity) {
             $frame = $frames[$entity->id];
@@ -154,8 +155,9 @@ final class ErLayoutEngine
             $ownAttribute = ElementStyle::text($styled, $attributeStyle, $theme);
             $ownType = ElementStyle::text($styled, $typeStyle, $theme);
             $ownKeys = ElementStyle::text($styled, new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor), $theme);
+            $ownComment = ElementStyle::text($styled, $commentStyle, $theme);
             $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, ShapeStyle::filled($fill ?? $theme->backgroundColor), 5.0);
-            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $headerHeight, null === $fill ? $headerStyle : ShapeStyle::filled($fill), 5.0);
+            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, min($headerHeight, $frame->height), null === $fill ? $headerStyle : ShapeStyle::filled($fill), 5.0);
             foreach ($entity->attributes as $index => $attribute) {
                 if (null === $fill && 1 === $index % 2) {
                     $nodes[] = new RectNode($frame->x, $frame->y + $headerHeight + $index * $rowHeight, $frame->width, $rowHeight, ShapeStyle::filled($theme->nodeFillColor));
@@ -163,22 +165,32 @@ final class ErLayoutEngine
             }
             $outline = ElementStyle::shape($styled, $boxStyle);
             $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, new ShapeStyle(null, $outline->stroke, $outline->strokeWidth, $outline->lineStyle), 5.0);
-            $nodes[] = new LineNode($frame->x, $frame->y + $headerHeight, $frame->right(), $frame->y + $headerHeight, ElementStyle::shape($styled, $separatorStyle));
+            if ([] !== $entity->attributes) {
+                $nodes[] = new LineNode($frame->x, $frame->y + $headerHeight, $frame->right(), $frame->y + $headerHeight, ElementStyle::shape($styled, $separatorStyle));
+            }
 
             $titleMetrics = $this->measurer->measureLine($entity->id, $theme->fontSize, $ownTitle->fontWeight);
             $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $frame->y + ($headerHeight - $titleMetrics->height) / 2.0 + $titleMetrics->ascent, $entity->id, $ownTitle);
 
+            // Each column starts where the one before it ends.
+            $starts = [];
+            $x = $frame->x + $paddingX;
+            foreach ($columns[$entity->id] as $column => $columnWidth) {
+                $starts[$column] = $x;
+                $x += $columnWidth > 0.0 ? $columnWidth + $columnGap : 0.0;
+            }
             foreach ($entity->attributes as $index => $attribute) {
                 $rowTop = $frame->y + $headerHeight + $index * $rowHeight;
                 $metrics = $this->measurer->measureLine($attribute->name, $attributeStyle->fontSize, $ownAttribute->fontWeight);
-                $typeMetrics = $this->measurer->measureLine($attribute->type, $typeStyle->fontSize);
                 $baseline = $rowTop + ($rowHeight - $metrics->height) / 2.0 + $metrics->ascent;
-                $nodes[] = new TextNode($frame->x + $paddingX, $baseline, $attribute->name, $ownAttribute);
+                $nodes[] = new TextNode($starts[0], $baseline, $attribute->type, $ownType);
+                $nodes[] = new TextNode($starts[1], $baseline, $attribute->name, $ownAttribute);
                 if ([] !== $attribute->keys) {
-                    // Browser fonts run wider than the estimate, hence the same safety factor as the row width.
-                    $nodes[] = new TextNode($frame->x + $paddingX + 1.25 * $metrics->width + 0.75 * $su, $baseline, implode(',', $attribute->keys), $ownKeys);
+                    $nodes[] = new TextNode($starts[2], $baseline, implode(',', $attribute->keys), $ownKeys);
                 }
-                $nodes[] = new TextNode($frame->right() - $paddingX, $baseline - ($typeMetrics->ascent - $metrics->ascent), $attribute->type, $ownType);
+                if (null !== $attribute->comment) {
+                    $nodes[] = new TextNode($starts[3], $baseline, $attribute->comment, $ownComment);
+                }
             }
         }
 

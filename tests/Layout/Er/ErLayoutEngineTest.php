@@ -13,6 +13,7 @@ use Atelier\Diagram\Er\ErRelationship;
 use Atelier\Diagram\Layout\Er\ErLayoutEngine;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
 use Atelier\Diagram\Scene\CircleNode;
+use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\TextNode;
@@ -188,17 +189,36 @@ final class ErLayoutEngineTest extends TestCase
         $this->assertStringContainsString('pays', $svg);
     }
 
-    public function testLongAttributeNamesAndTypesReceiveSeparateColumns(): void
+    public function testAttributesAreAMermaidTableOfTypeNameKeysAndComment(): void
     {
-        $diagram = (new ErDiagramBuilder())
-            ->attribute('SHIPMENT', 'string', 'trackingNumber')
-            ->build();
+        $scene = (new ErLayoutEngine())->layout((new ErDiagramBuilder())
+            ->attribute('SHIPMENT', 'string', 'trackingNumber', ['PK'], 'from the carrier')
+            ->attribute('SHIPMENT', 'datetime', 'at', ['FK'])
+            ->build(), Theme::default());
 
-        $scene = (new ErLayoutEngine())->layout($diagram, Theme::default());
-        $boxes = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && null !== $node->style->stroke));
+        $type = [self::textFrame($scene, 'string'), self::textFrame($scene, 'datetime')];
+        $name = [self::textFrame($scene, 'trackingNumber'), self::textFrame($scene, 'at')];
+        $keys = [self::textFrame($scene, 'PK'), self::textFrame($scene, 'FK')];
+        $comment = self::textFrame($scene, 'from the carrier');
+        $box = self::boxOf($scene, 'SHIPMENT');
+        // Every column starts at one x, after the widest cell of the one before.
+        foreach ([$type, $name, $keys] as [$first, $second]) {
+            $this->assertEqualsWithDelta($first->x, $second->x, 0.01);
+        }
+        $this->assertGreaterThan(max($type[0]->right(), $type[1]->right()), $name[0]->x);
+        $this->assertGreaterThan(max($name[0]->right(), $name[1]->right()), $keys[0]->x);
+        $this->assertGreaterThan($keys[0]->right(), $comment->x);
+        $this->assertLessThan($box->right(), $comment->right());
+    }
 
-        $this->assertNotEmpty($boxes);
-        $this->assertGreaterThan(200.0, $boxes[0]->width);
+    public function testAnEntityWithoutAttributesIsItsHeaderAlone(): void
+    {
+        $theme = Theme::default();
+        $scene = (new ErLayoutEngine())->layout((new ErDiagramBuilder())->relationship('A', '||', 'B', '||')->build(), $theme);
+
+        $box = self::boxOf($scene, 'A');
+        $this->assertEqualsWithDelta(3.25 * $theme->spacingUnit, $box->height, 0.01);
+        $this->assertSame([], array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
     }
 
     public function testRelationshipHalosDoNotReuseTheSameFrame(): void
