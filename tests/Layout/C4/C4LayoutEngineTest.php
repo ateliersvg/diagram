@@ -221,6 +221,45 @@ final class C4LayoutEngineTest extends TestCase
         $this->assertStringContainsString('    Boundary(g, "Group") {', (new C4DiagramSerializer())->serialize($diagram));
     }
 
+    /**
+     * Mermaid's C4 renderer breaks every text at <br>: the element grows to
+     * hold its lines, each inside it and under the one before, and the
+     * Mermaid written back keeps the breaks.
+     */
+    public function testTextsBreakAtBrAndTheirBoxesHoldEveryLine(): void
+    {
+        $source = "C4Context\n    Boundary(b0, \"Bank<br/>boundary\") {\n        Person(customerD, \"Banking Customer D\", \"A customer of the bank, <br/> with personal bank accounts.\")\n    }\n    System_Ext(core, \"Mainframe<br>Banking\", \"Stores the core banking information <BR /> about customers.\")\n    Rel(customerD, core, \"Uses<br/>daily\", \"XML<br/>HTTPS\")\n";
+        $diagram = (new C4DiagramParser())->parse($source);
+        $scene = (new C4LayoutEngine())->layout($diagram, Theme::default());
+
+        foreach ($scene->nodes as $node) {
+            if ($node instanceof TextNode) {
+                $this->assertStringNotContainsStringIgnoringCase('<br', $node->text);
+            }
+        }
+        foreach ([['A customer of the bank,', 'with personal bank accounts.'], ['Mainframe', 'Banking'], ['Stores the core banking information', 'about customers.']] as [$first, $second]) {
+            $box = self::boxOf($scene, $first);
+            $above = self::textFrame($scene, $first);
+            $below = self::textFrame($scene, $second);
+            $this->assertGreaterThanOrEqual($above->bottom() - 0.01, $below->y, "{$second} sits under {$first}");
+            foreach ([$above, $below] as $line) {
+                $this->assertGreaterThanOrEqual($box->x, $line->x);
+                $this->assertLessThanOrEqual($box->right(), $line->right());
+                $this->assertGreaterThan($box->y, $line->y);
+                $this->assertLessThan($box->bottom(), $line->bottom());
+            }
+        }
+        $this->assertGreaterThan(self::textFrame($scene, 'Bank')->bottom() - 0.01, self::textFrame($scene, 'boundary')->y);
+        $this->assertGreaterThanOrEqual(self::textFrame($scene, 'boundary')->bottom() - 0.01, self::textFrame($scene, '[system]')->y);
+        $this->assertTextNodeExists($scene->nodes, 'Uses');
+        $this->assertTextNodeExists($scene->nodes, 'daily / XML');
+
+        $mermaid = (new C4DiagramSerializer())->serialize($diagram);
+        $this->assertStringContainsString('Person(customerD, "Banking Customer D", "A customer of the bank,<br/>with personal bank accounts.")', $mermaid);
+        $this->assertStringContainsString('Rel(customerD, core, "Uses<br/>daily", "XML<br/>HTTPS")', $mermaid);
+        $this->assertSame($mermaid, (new C4DiagramSerializer())->serialize((new C4DiagramParser())->parse($mermaid)));
+    }
+
     public function testALabelInABoundaryTakesTheBoundarysFill(): void
     {
         $diagram = (new C4DiagramParser())->parse("C4Container\n    Person(u, \"User\")\n    Container_Boundary(c, \"Core\") {\n        Container(a, \"A\")\n        Container(b, \"B\")\n    }\n    System_Ext(e, \"Mail\")\n    Rel(u, a, \"uses\")\n    Rel(u, e, \"outside\")\n    Rel(a, b, \"inside\")\n");

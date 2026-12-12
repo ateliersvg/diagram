@@ -73,7 +73,7 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
             }
 
             $args = $this->parseArguments($line, $match->get(2), 2, 2, 'C4 boundary');
-            $builder->boundary($args[0], $args[1], C4BoundaryKind::fromMacro($match->get(1)));
+            $builder->boundary($args[0], ParserValues::lineBreaks($args[1]), C4BoundaryKind::fromMacro($match->get(1)));
             $this->openBoundaryLine = $line;
 
             return;
@@ -102,7 +102,7 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
     private function parseCall(C4DiagramBuilder $builder, Line $line, string $macro, string $source): void
     {
         if ('Rel' === $macro) {
-            $args = $this->parseArguments($line, $source, 3, 4, 'C4 relationship');
+            $args = $this->texts($this->parseArguments($line, $source, 3, 4, 'C4 relationship'), 2);
             $builder->relationship($args[0], $args[1], $args[2], $args[3] ?? null);
 
             return;
@@ -113,10 +113,10 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
         }
 
         $kind = C4ElementKind::fromMacro($macro);
-        $args = match ($kind) {
+        $args = $this->texts(match ($kind) {
             C4ElementKind::Person, C4ElementKind::PersonExternal, C4ElementKind::System, C4ElementKind::SystemExternal => $this->parseArguments($line, $source, 2, 3, 'C4 element'),
             default => $this->parseArguments($line, $source, 2, 4, 'C4 element'),
-        };
+        }, 1);
 
         if (C4ElementKind::Person === $kind || C4ElementKind::PersonExternal === $kind || C4ElementKind::System === $kind || C4ElementKind::SystemExternal === $kind) {
             $builder->element($kind, $args[0], $args[1], null, $args[2] ?? null);
@@ -125,6 +125,25 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
         }
 
         $builder->element($kind, $args[0], $args[1], $args[2] ?? null, $args[3] ?? null);
+    }
+
+    /**
+     * The arguments from $first on are text: Mermaid breaks a line at each
+     * `<br>` in them, as everywhere in a C4 diagram.
+     *
+     * @param list<string> $args
+     *
+     * @return list<string>
+     */
+    private function texts(array $args, int $first): array
+    {
+        foreach ($args as $index => $arg) {
+            if ($index >= $first) {
+                $args[$index] = ParserValues::lineBreaks($arg);
+            }
+        }
+
+        return $args;
     }
 
     /**

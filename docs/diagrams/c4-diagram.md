@@ -93,11 +93,11 @@ Header: `C4Context`, `C4Container` or `C4Component`.
 | `Rel(web, api, "calls", "HTTPS")` | relationship; the technology is optional |
 
 - Element and boundary ids match `[A-Za-z_][A-Za-z0-9_]*`. An id is used once.
-- Text arguments are in double quotes, or bare. They hold no double quote and no line break.
+- Text arguments are in double quotes, or bare. They hold no double quote.
 - Boundaries do not nest: `{` ends the boundary line, `}` stands alone.
 - A relationship names elements declared above it.
 - A frontmatter `title:` is read as the title.
-- `<br>` stays text. See [line breaks](../reference/mermaid.md#line-breaks).
+- `<br>` breaks a label, technology or description, as in Mermaid, and the shape grows to hold the lines. See [line breaks](../reference/mermaid.md#line-breaks).
 - A statement takes no `;`.
 
 **Not supported.** Mermaid's documentation has 6 C4 examples, and all 6 are rejected.
@@ -269,7 +269,7 @@ C4Container
 - The boundaries come first, each with its elements, then the elements outside any boundary, then the relationships. Here `Person(buyer, …)` moves below the boundary.
 - Every text argument is quoted. A frontmatter title becomes a `title` line.
 - What lenient mode drops is lost.
-- `toMermaid()` rejects a model it cannot write: an id that is not an id, a text that holds a double quote or a line break.
+- `toMermaid()` rejects a model it cannot write: an id that is not an id, a text that holds a double quote (a line break is written as `<br/>`).
 
 ## Errors
 

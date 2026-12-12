@@ -69,11 +69,11 @@ final class C4DiagramSerializerTest extends TestCase
         $diagram = new C4Diagram(
             C4View::Context,
             [],
-            [new C4Element('app', C4ElementKind::System, new Label("App\nName"))],
+            [new C4Element('app', C4ElementKind::System, new Label('App "Name"'))],
         );
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Cannot render C4 diagram to Mermaid: label of element "app" contains unsupported control characters.');
+        $this->expectExceptionMessage('Cannot render C4 diagram to Mermaid: label of element "app" contains a double quote.');
 
         (new C4DiagramSerializer())->serialize($diagram);
     }

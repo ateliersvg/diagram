@@ -51,4 +51,5 @@ return [
     'class-breaks' => Atelier\Diagram\ClassDiagram\ClassDiagram::class,
     'er-breaks' => Atelier\Diagram\Er\ErDiagram::class,
     'kanban-breaks' => Atelier\Diagram\Kanban\KanbanDiagram::class,
+    'c4-breaks' => Atelier\Diagram\C4\C4Diagram::class,
 ];

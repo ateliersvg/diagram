@@ -129,8 +129,9 @@ Other settings (`themeVariables`, `look`, `layout`, `flowchart`, a `%%{wrap}%%` 
 | mindmap | node labels |
 | kanban | card labels |
 | block | block, group and link labels |
+| C4 | element labels, technologies and descriptions, boundary labels, relationship labels and technologies |
 
-Anywhere else, `<br>` is text: titles, journey sections and tasks, class members, and the pie, gantt, git graph, requirement, architecture and C4 grammars.
+Anywhere else, `<br>` is text: titles, journey sections and tasks, class members, and the pie, gantt, git graph, requirement and architecture grammars.
 
 Long labels also wrap: flowchart nodes at `25 * spacingUnit` (200px on the default theme, as Mermaid wraps them) and diamonds at `16 * spacingUnit`, never more than 2.4 times as wide as tall, mindmap nodes at `25 * spacingUnit`, timeline events at `24 * spacingUnit`, and sequence messages at the distance between their lifelines, at most `24 * spacingUnit`.
 

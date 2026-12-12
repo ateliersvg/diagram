@@ -84,6 +84,7 @@ Entries marked **Breaking** can need a change to code, to Mermaid sources or to 
 
 ### Fixed
 
+- A `<br>` in a C4 element, boundary or relationship text was drawn as text; it breaks the line, as Mermaid's C4 renderer breaks it, the element grows to hold its lines, and `toMermaid()` writes it back as `<br/>` (a C4 text built with `"\n"` used to be rejected)
 - Branch names over the lanes of a top to bottom or bottom to top git graph stood two spacing units apart and looked run together with eight branches; neighbouring names now keep three units between them
 - A gantt chart with fine ticks, such as `tickInterval 1hour` over a week, drew a grid line at every tick, a hatch behind the bars; ticks under two spacing units apart keep only the lines of their labels, and the dates of an axis without a format go on midnights, not on the hour the chart starts
 - `toMermaid()` wrote `accTitle` / `accDescr` into block diagrams and mindmaps, which Mermaid rejects, and into kanban boards, where Mermaid reads them as a card; these three grammars have none in Mermaid, so they are left out there, a strict parse rejects them with a hint and a lenient one drops them with a warning
