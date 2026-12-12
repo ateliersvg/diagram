@@ -206,6 +206,20 @@ final readonly class GraphClusters
             }
         }
         $edges = array_values(array_filter($edges, static fn (array $edge): bool => $edge[0] !== $edge[1]));
+        // What does not change from sweep to sweep: each node's neighbours
+        // and the nodes outside each cluster its edges reach, in edge order.
+        $neighbours = [];
+        $beyond = array_fill_keys(array_map(strval(...), array_keys($this->members)), []);
+        foreach ($edges as [$from, $to]) {
+            $neighbours[$from][] = $to;
+            $neighbours[$to][] = $from;
+            foreach ([[$from, $to], [$to, $from]] as [$near, $far]) {
+                foreach (array_diff($this->paths[$near] ?? [], $this->paths[$far] ?? []) as $cluster) {
+                    $beyond[$cluster][] = $far;
+                }
+            }
+        }
+        $beyond = array_map(array_values(...), $beyond);
         $best = $ranks;
         $bestCost = $this->orderCost($ranks, $edges, $rankOf);
         for ($sweep = 0; $sweep < self::ORDER_SWEEPS && $bestCost > 0; ++$sweep) {
@@ -214,13 +228,7 @@ final readonly class GraphClusters
             // that they keep one order in every rank they span.
             $keys = [];
             foreach ($this->members as $cluster => $nodes) {
-                $inside = array_flip($nodes);
-                $around = [];
-                foreach ($edges as [$from, $to]) {
-                    if (isset($inside[$from]) !== isset($inside[$to])) {
-                        $around[] = $position[isset($inside[$from]) ? $to : $from];
-                    }
-                }
+                $around = array_map(static fn (string $id): float => $position[$id], $beyond[(string) $cluster]);
                 $keys["\0".$cluster] = [] === $around
                     ? array_sum(array_map(static fn (string $id): float => $position[$id], $nodes)) / \count($nodes)
                     : array_sum($around) / \count($around);
@@ -230,11 +238,9 @@ final readonly class GraphClusters
             foreach (1 === $step ? array_keys($ranks) : array_reverse(array_keys($ranks)) as $rank) {
                 foreach ($ranks[$rank] as $id) {
                     $around = [];
-                    foreach ($edges as [$from, $to]) {
-                        foreach ([[$from, $to], [$to, $from]] as [$near, $far]) {
-                            if ($near === $id && $rankOf[$far] === $rank - $step) {
-                                $around[] = $position[$far];
-                            }
+                    foreach ($neighbours[$id] ?? [] as $far) {
+                        if ($rankOf[$far] === $rank - $step) {
+                            $around[] = $position[$far];
                         }
                     }
                     $keys[$id] = [] === $around ? $position[$id] : array_sum($around) / \count($around);
@@ -320,33 +326,73 @@ final readonly class GraphClusters
             }
         }
         $cost = 0;
-        $short = array_values(array_filter($edges, static fn (array $edge): bool => 1 === abs($rankOf[$edge[0]] - $rankOf[$edge[1]])));
-        foreach ($short as $a => [$from, $to]) {
-            [$upper, $lower] = $rankOf[$from] < $rankOf[$to] ? [$from, $to] : [$to, $from];
-            foreach (\array_slice($short, $a + 1) as [$otherFrom, $otherTo]) {
-                [$otherUpper, $otherLower] = $rankOf[$otherFrom] < $rankOf[$otherTo] ? [$otherFrom, $otherTo] : [$otherTo, $otherFrom];
-                if ($rankOf[$upper] === $rankOf[$otherUpper] && ($index[$upper] - $index[$otherUpper]) * ($index[$lower] - $index[$otherLower]) < 0) {
-                    ++$cost;
-                }
+        // Edges between neighbouring ranks, by the upper rank: two cross
+        // when their ends come in opposite orders in the two ranks.
+        $between = [];
+        foreach ($edges as [$from, $to]) {
+            if (1 === abs($rankOf[$from] - $rankOf[$to])) {
+                [$upper, $lower] = $rankOf[$from] < $rankOf[$to] ? [$from, $to] : [$to, $from];
+                $between[$rankOf[$upper]][] = [$index[$upper], $index[$lower]];
             }
         }
-        foreach ($edges as [$from, $to]) {
-            [$low, $high] = [min($place[$from], $place[$to]), max($place[$from], $place[$to])];
-            [$first, $last] = [min($rankOf[$from], $rankOf[$to]), max($rankOf[$from], $rankOf[$to])];
-            foreach ($this->members as $cluster => $nodes) {
-                if (\in_array($cluster, $this->paths[$from], true) || \in_array($cluster, $this->paths[$to], true)) {
-                    continue;
-                }
-                foreach ($nodes as $node) {
-                    if ($rankOf[$node] >= $first && $rankOf[$node] <= $last && $place[$node] > $low && $place[$node] < $high) {
-                        $cost += 2;
-                        break;
+        foreach ($between as $pairs) {
+            foreach ($pairs as $a => [$upper, $lower]) {
+                for ($b = $a + 1, $count = \count($pairs); $b < $count; ++$b) {
+                    if (($upper - $pairs[$b][0]) * ($lower - $pairs[$b][1]) < 0) {
+                        ++$cost;
                     }
                 }
             }
         }
+        // Each cluster's places in each rank, in order.
+        $spread = [];
+        foreach ($this->members as $cluster => $nodes) {
+            foreach ($nodes as $node) {
+                $spread[$rankOf[$node]][$cluster][] = $place[$node];
+            }
+        }
+        foreach ($spread as $rank => $clusters) {
+            foreach ($clusters as $cluster => $places) {
+                sort($places);
+                $spread[$rank][$cluster] = $places;
+            }
+        }
+        foreach ($edges as [$from, $to]) {
+            [$low, $high] = [min($place[$from], $place[$to]), max($place[$from], $place[$to])];
+            $holding = array_flip([...$this->paths[$from] ?? [], ...$this->paths[$to] ?? []]);
+            $passed = [];
+            for ($rank = min($rankOf[$from], $rankOf[$to]), $last = max($rankOf[$from], $rankOf[$to]); $rank <= $last; ++$rank) {
+                foreach ($spread[$rank] ?? [] as $cluster => $places) {
+                    if (!isset($holding[$cluster]) && !isset($passed[$cluster]) && self::anyBetween($places, $low, $high)) {
+                        $passed[$cluster] = true;
+                    }
+                }
+            }
+            $cost += 2 * \count($passed);
+        }
 
         return $cost;
+    }
+
+    /**
+     * Whether one of the sorted $places lies strictly between $low and $high.
+     *
+     * @param non-empty-list<float> $places
+     */
+    private static function anyBetween(array $places, float $low, float $high): bool
+    {
+        // The first place past $low.
+        [$start, $end] = [0, \count($places)];
+        while ($start < $end) {
+            $middle = intdiv($start + $end, 2);
+            if ($places[$middle] > $low) {
+                $end = $middle;
+            } else {
+                $start = $middle + 1;
+            }
+        }
+
+        return $start < \count($places) && $places[$start] < $high;
     }
 
     /**
