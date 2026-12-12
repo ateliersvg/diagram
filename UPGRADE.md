@@ -84,14 +84,18 @@ Sections are now optional, and one period can carry several events: `2026-03 : B
 
 Every SVG changes. The layouts of flowchart, state, class, ER, requirement and C4 diagrams are new, and so are the drawings of block, architecture, mindmap, journey, timeline, gantt, git and kanban diagrams. Regenerate stored SVGs and compare them by eye. The changes most likely to matter:
 
-- **Preset colours.** Every preset meets WCAG contrast; accents are reordered for colour-blind readers. `neutral()` draws its edges in `#655e53`, which does not follow `withNodeStrokeColor()`; call `withEdgeColor(null)` to make them follow it again. `dark()` takes the default font size and spacing.
+- **Preset colours.** Accents are reordered for colour-blind readers, and text on a coloured fill takes the theme colour that contrasts most with it (`Theme::inkOn()`). `neutral()` draws its edges in `#655e53`, which does not follow `withNodeStrokeColor()`; call `withEdgeColor(null)` to make them follow it again. `dark()` takes the default font size and spacing.
 - **Requirement relationships** are labelled `<<satisfies>>`, as in Mermaid, where 0.8.0 wrote `satisfies`.
 - **ER cardinalities** are crow's-foot markers instead of `||` / `o{` text.
 - **Kanban cards** no longer show their id; a card shows its ticket.
 - **Minimum canvases** of 420 by 260 (mindmap) and 680 by 220 (timeline) are gone: those drawings fit their content.
 - **Block diagrams** follow Mermaid's grid: one row without `columns`, blocks in source order (0.8.0 swapped the first two), no id under the label.
 
-### Builders that now refuse
+### Builders and serialization
 
 - `BlockDiagramBuilder::relationship()` to a group id links to the group, where 0.8.0 made a new block of that id. A block and a group may not share an id.
 - `MindmapShape::fromDelimiters()` reads delimiters as Mermaid does, the opening one deciding: it returns a shape for pairs it refused with null, such as `[` closed by `)`.
+- `toMermaid()` throws `Exception\InvalidArgumentException` for a model Mermaid would misread, where 0.8.0 wrote it:
+  - a mindmap label that reads as a shaped node, such as `f(x)`: `Cannot render mindmap to Mermaid: node label reads as a shaped node; give the node that shape.`
+  - a block id that is a Mermaid keyword: `Cannot render block diagram to Mermaid: block id "end" is a Mermaid keyword.`
+  - a requirement field holding a double quote or a line break: `Cannot render requirement diagram to Mermaid: field "text" of node "a" contains a line break or a double quote.`
