@@ -96,8 +96,9 @@ final class TimelineLayoutEngine
 
         // A timeline without named sections has nothing to print in the gutter.
         $leftGutter = 0.0 === $sectionTitleWidth ? 3.0 * $su : max(16.0 * $su, $sectionTitleWidth + 5.0 * $su);
+        // The cards keep 1.5 units from the lane's right end.
         $width = max(
-            $margin * 2.0 + $leftGutter + $laneWidth,
+            $margin * 2.0 + $leftGutter + $laneWidth + 1.5 * $su,
             null === $diagram->title ? 0.0 : $this->titles->measure($diagram->title, $theme)->width + 2.0 * $margin,
         );
 
@@ -111,28 +112,33 @@ final class TimelineLayoutEngine
         $laneStartX = $margin + $leftGutter;
         $axisGap = self::AXIS_GAP_UNITS * $su;
         $laneTop = $margin + $this->titles->blockHeight($diagram->title, $theme);
-        $colors = SeriesColors::of($theme, \count($lanes));
+        // As in Mermaid, a timeline without sections gives each period a color of its own, sections one each.
+        $multicolor = [] === array_filter($sectionTitles);
+        $colors = SeriesColors::of($theme, $multicolor ? array_sum(array_map(\count(...), $lanes)) : \count($lanes));
+        $colorIndex = 0;
         foreach ($lanes as $sectionIndex => $periods) {
             // Periods alternate above and below the axis, each side as deep as its deepest card.
             [$above, $below] = [0.0, 0.0];
             foreach ($periods as $index => $period) {
                 0 === $index % 2 ? $above = max($above, $period['height']) : $below = max($below, $period['height']);
             }
-            $laneHeight = $above + $below + 7.0 * $su;
-            $axisY = $laneTop + 1.4 * $su + $above + $axisGap;
-            $accent = $colors[$sectionIndex];
-            $dateStyle = new TextStyle($theme->fontFamily, $dateSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($accent));
+            // The cards, and the section title centred on the axis, keep 1.2 units inside the lane.
+            $title = $sectionTitles[$sectionIndex];
+            $halfTitle = null === $title ? 0.0 : $title->height / 2.0;
+            $axisY = $laneTop + 2.4 * $su + max($above + $axisGap, $halfTitle);
+            $laneHeight = $axisY - $laneTop + max($axisGap + $below, $halfTitle) + 2.4 * $su;
 
             $nodes[] = new RectNode($margin, $laneTop + 1.2 * $su, $width - 2.0 * $margin, $laneHeight - 2.4 * $su, $laneStyle, 7.0);
             $nodes[] = new LineNode($laneStartX, $axisY, $width - $margin, $axisY, $axisStyle);
 
-            $title = $sectionTitles[$sectionIndex];
             if (null !== $title) {
                 $nodes = [...$nodes, ...$title->nodes($laneStartX - 2.0 * $su, $axisY - $title->height / 2.0, $sectionStyle)];
             }
 
             $cardX = $laneStartX;
             foreach ($periods as $index => $period) {
+                $accent = $colors[$multicolor ? $colorIndex++ : $sectionIndex];
+                $dateStyle = new TextStyle($theme->fontFamily, $dateSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($accent));
                 $x = $cardX + $period['width'] / 2.0;
                 $cardY = 0 === $index % 2 ? $axisY - $axisGap - $period['height'] : $axisY + $axisGap;
                 $connectorEndY = 0 === $index % 2 ? $cardY + $period['height'] : $cardY;

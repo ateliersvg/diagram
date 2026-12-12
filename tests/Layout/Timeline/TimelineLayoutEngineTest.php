@@ -135,6 +135,42 @@ final class TimelineLayoutEngineTest extends TestCase
         $this->assertSame(TextAnchor::End, $this->text($scene, 'days')->style->anchor);
     }
 
+    public function testATallSectionTitleStaysInItsLane(): void
+    {
+        $theme = Theme::default();
+        $scene = $this->scene("timeline\n    section One<br>two<br>three<br>four<br>five\n        2024 : Short\n    section Next\n        2025 : Other\n", $theme);
+        [$first, $second] = $this->lanes($scene);
+
+        foreach (['One', 'two', 'three', 'four', 'five'] as $line) {
+            $text = $this->text($scene, $line);
+            $this->assertGreaterThan($first->y, $text->y - 0.75 * $text->style->fontSize, $line);
+            $this->assertLessThan($first->y + $first->height, $text->y + 0.25 * $text->style->fontSize, $line);
+        }
+        $this->assertGreaterThanOrEqual($first->y + $first->height, $second->y);
+    }
+
+    public function testCardsKeepClearOfTheirLaneEdges(): void
+    {
+        $theme = Theme::default();
+        $scene = $this->scene("timeline\n    section Plan\n        2023 : Kick-off\n        2024 : Build : Ship : Celebrate\n        2025 : Review\n", $theme);
+        [$lane] = $this->lanes($scene);
+
+        foreach ($this->cards($scene) as $card) {
+            $this->assertGreaterThanOrEqual(1.2 * $theme->spacingUnit - 0.01, $card->y - $lane->y);
+            $this->assertGreaterThanOrEqual(1.2 * $theme->spacingUnit - 0.01, $lane->y + $lane->height - ($card->y + $card->height));
+            $this->assertGreaterThanOrEqual(1.5 * $theme->spacingUnit - 0.01, $lane->x + $lane->width - ($card->x + $card->width));
+        }
+    }
+
+    public function testATimelineWithoutSectionsGivesEachPeriodAColorOfItsOwnAsMermaidDoes(): void
+    {
+        $theme = Theme::default();
+        $pills = static fn (Scene $scene): array => array_map(static fn (RectNode $pill): ?string => $pill->style->fill, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 999.0 === $node->cornerRadius)));
+
+        $this->assertSame(\array_slice($theme->accentColors, 0, 3), $pills($this->scene("timeline\n    2023 : One\n    2024 : Two\n    2025 : Three\n", $theme)));
+        $this->assertSame([$theme->accentColors[0], $theme->accentColors[0], $theme->accentColors[1]], $pills($this->scene("timeline\n    section A\n        2023 : One\n        2024 : Two\n    section B\n        2025 : Three\n", $theme)));
+    }
+
     private function scene(string $source, Theme $theme): Scene
     {
         $diagram = Diagram::fromMermaid($source)->getModel();
@@ -149,6 +185,14 @@ final class TimelineLayoutEngineTest extends TestCase
     private function cards(Scene $scene): array
     {
         return array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 6.0 === $node->cornerRadius));
+    }
+
+    /**
+     * @return list<RectNode>
+     */
+    private function lanes(Scene $scene): array
+    {
+        return array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 7.0 === $node->cornerRadius));
     }
 
     private function text(Scene $scene, string $text): TextNode
