@@ -119,8 +119,9 @@ final readonly class GraphRouter
         usort($long, static fn (int $a, int $b): int => [abs($rankOf[$edges[$a][1]] - $rankOf[$edges[$a][0]]), $a] <=> [abs($rankOf[$edges[$b][1]] - $rankOf[$edges[$b][0]]), $b]);
         // Each rank's nodes, as spans across the flow.
         $nodeSpans = [];
+        $spanOf = [];
         foreach ($rects as $id => $rect) {
-            $nodeSpans[$rankOf[$id]][] = [$rect->x, $rect->x + $rect->width + ($trails[$id] ?? 0.0)];
+            $nodeSpans[$rankOf[$id]][] = $spanOf[$rankOf[$id]][(string) $id] = [$rect->x, $rect->x + $rect->width + ($trails[$id] ?? 0.0)];
         }
         $free = new RankChannels(\count($rankSpans), $nodeSpans, $clusters, self::CHANNEL_PITCH * $su);
         $channelOf = [];
@@ -130,7 +131,11 @@ final readonly class GraphRouter
             $high = max($rankOf[$from], $rankOf[$to]) - 1;
             // A label sits on the channel, so the channel keeps room for it.
             $half = ($labels[$index][1] ?? 0.0) / 2.0;
-            $channel = $free->nearest((self::centre($rects[$from]) + self::centre($rects[$to])) / 2.0, $low, $high, max(self::CHANNEL_MARGIN * $su, $half), $half, $from, $to);
+            // The legs into the gaps at either end run beside the nodes of
+            // the ranks there: the channel keeps clear of those it does
+            // not join, or it would run on into their edges.
+            $nextTo = array_values(array_diff_key(($spanOf[$low - 1] ?? []) + ($spanOf[$high + 1] ?? []), [$from => true, $to => true]));
+            $channel = $free->nearest((self::centre($rects[$from]) + self::centre($rects[$to])) / 2.0, $low, $high, max(self::CHANNEL_MARGIN * $su, $half), $half, $from, $to, $nextTo);
             $free->claim($channel, $low, $high, $half);
             $channelOf[$index] = $channel;
         }
@@ -144,7 +149,7 @@ final readonly class GraphRouter
             $routes[$index] = ['down' => true, 'channel' => null, 'under' => true];
         }
 
-        $ports = $this->ports($edges, $routes, $rects, $su, $pitch);
+        $ports = $this->ports($edges, $routes, $rects, $rankOf, $su, $pitch);
         [$levels, $slots, $gaps] = self::levels($edges, $routes, $ports, $rankOf, $labels, $su, $stub);
         // Where a level lies in its gap: levels share what the gap leaves
         // around their slots evenly, past the stubs at either end. Past the
@@ -219,10 +224,11 @@ final readonly class GraphRouter
      * @param list<array{0: string, 1: string}>                            $edges
      * @param array<int, array{down: bool, channel: ?float, under?: true}> $routes
      * @param array<string, Rect>                                          $rects
+     * @param array<string, int>                                           $rankOf
      *
      * @return array<int, array{0: float, 1: float}> [start, end] by edge
      */
-    private function ports(array $edges, array $routes, array $rects, float $su, float $portPitch): array
+    private function ports(array $edges, array $routes, array $rects, array $rankOf, float $su, float $portPitch): array
     {
         /** @var array<string, list<array{0: float, 1: int, 2: int}>> $sides side key => [heading, edge, end] */
         $sides = [];
@@ -296,7 +302,64 @@ final readonly class GraphRouter
             $ends[$index] = [$ports[$index][0], $ports[$index][1]];
         }
 
-        return $ends;
+        return self::apart($ends, $edges, $routes, $rects, $rankOf, $su, $portPitch);
+    }
+
+    /**
+     * Ports facing each other across a gap never line up: an edge leaving
+     * a node above and one reaching a node below at the same point would
+     * read as one line. The port below moves a pitch aside, with the other
+     * ends sharing it, to the nearest point its side still holds clear of
+     * the other ports.
+     *
+     * @param array<int, array{0: float, 1: float}>                        $ports
+     * @param list<array{0: string, 1: string}>                            $edges
+     * @param array<int, array{down: bool, channel: ?float, under?: true}> $routes
+     * @param array<string, Rect>                                          $rects
+     * @param array<string, int>                                           $rankOf
+     *
+     * @return array<int, array{0: float, 1: float}>
+     */
+    private static function apart(array $ports, array $edges, array $routes, array $rects, array $rankOf, float $su, float $portPitch): array
+    {
+        /** @var array<int, array{upper: list<array{0: int, 1: int}>, lower: list<array{0: int, 1: int}>}> $facing gap => ends above it, ends below it */
+        $facing = [];
+        foreach ($routes as $index => $route) {
+            [$from, $to] = $edges[$index];
+            if (isset($route['under'])) {
+                continue;
+            }
+            $facing[$route['down'] ? $rankOf[$from] : $rankOf[$from] - 1][$route['down'] ? 'upper' : 'lower'][] = [$index, 0];
+            $facing[$route['down'] ? $rankOf[$to] - 1 : $rankOf[$to]][$route['down'] ? 'lower' : 'upper'][] = [$index, 1];
+        }
+        $step = max(self::PORT_MIN_PITCH, $portPitch) * $su;
+        $clear = self::PORT_MIN_PITCH * $su / 2.0;
+        foreach ($facing as $sides) {
+            $upper = $sides['upper'] ?? [];
+            foreach ($sides['lower'] ?? [] as [$index, $end]) {
+                $at = $ports[$index][$end];
+                $facingIt = array_filter($upper, static fn (array $other): bool => $other[0] !== $index && abs($ports[$other[0]][$other[1]] - $at) < $clear);
+                if ([] === $facingIt) {
+                    continue;
+                }
+                $rect = $rects[$edges[$index][$end]];
+                $taken = array_map(static fn (array $other): float => $ports[$other[0]][$other[1]], [...$upper, ...array_filter($sides['lower'], static fn (array $other): bool => abs($ports[$other[0]][$other[1]] - $at) >= 0.01)]);
+                foreach ([1, -1, 2, -2] as $k) {
+                    $moved = $at + $k * $step * (self::centre($rect) >= $at ? 1.0 : -1.0);
+                    if (abs($moved - self::centre($rect)) <= $rect->width / 2.0 - $su && [] === array_filter($taken, static fn (float $other): bool => abs($other - $moved) < $clear)) {
+                        // Every end sharing the port moves with it.
+                        foreach ($sides['lower'] as [$other, $otherEnd]) {
+                            if (abs($ports[$other][$otherEnd] - $at) < 0.01) {
+                                $ports[$other] = 0 === $otherEnd ? [$moved, $ports[$other][1]] : [$ports[$other][0], $moved];
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $ports;
     }
 
     /**

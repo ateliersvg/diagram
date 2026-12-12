@@ -53,7 +53,7 @@ final class RankChannels
      * @param list<array{0: float, 1: float, 2: int, 3: int, 4: array<string, true>}> $clusters where each cluster spans across the flow, its first and last rank, its nodes
      * @param float                                                                   $pitch    room kept on each side of a channel
      */
-    public function __construct(int $ranks, array $nodes, private readonly array $clusters, private readonly float $pitch)
+    public function __construct(private readonly int $ranks, array $nodes, private readonly array $clusters, private readonly float $pitch)
     {
         while ($this->leaves < $ranks) {
             $this->leaves *= 2;
@@ -69,10 +69,13 @@ final class RankChannels
     /**
      * The free point nearest to the ideal one for a channel through ranks
      * $low to $high, kept $margin from the nodes and clusters and $half
-     * plus the pitch from other channels; of two free points within a
-     * pixel of each other, the one further along.
+     * plus the pitch from other channels, and $margin from the $beside
+     * spans as well; of two free points within a pixel of each other, the
+     * one further along.
+     *
+     * @param list<array{0: float, 1: float}> $beside other spans to keep clear of, such as the nodes of the ranks next to the channel
      */
-    public function nearest(float $ideal, int $low, int $high, float $margin, float $half, string $from, string $to): float
+    public function nearest(float $ideal, int $low, int $high, float $margin, float $half, string $from, string $to, array $beside = []): float
     {
         $lists = [];
         foreach ($this->parts($low, $high) as $part) {
@@ -90,6 +93,7 @@ final class RankChannels
             }
         }
         $lists[] = [self::merged($clusters), 0.0];
+        $lists[] = [self::merged($beside), $margin];
 
         $right = $ideal;
         while (null !== $span = $this->blocking($right, $lists, true)) {
@@ -108,13 +112,14 @@ final class RankChannels
 
     /**
      * Takes a channel at $at through ranks $low to $high, with room $half
-     * on each side for its label.
+     * on each side for its label. The channel holds the ranks on either
+     * side as well: its legs run there, into the gaps up to its ends.
      */
     public function claim(float $at, int $low, int $high, float $half): void
     {
         $span = [$at - $half - $this->pitch, $at + $half + $this->pitch];
         $parts = [];
-        for ($rank = $low; $rank <= $high; ++$rank) {
+        for ($rank = max(0, $low - 1); $rank <= min($this->ranks - 1, $high + 1); ++$rank) {
             for ($part = $this->leaves + $rank; $part >= 1 && !isset($parts[$part]); $part = intdiv($part, 2)) {
                 $parts[$part] = true;
             }

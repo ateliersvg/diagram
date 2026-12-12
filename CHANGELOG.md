@@ -94,6 +94,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 ### Fixed
 
 - Flowchart edges leave and enter their nodes along the flow, bend at levels of their own between ranks, end on the shape's outline and run beside the ranks they skip, so they no longer cross nodes or end in sideways arrowheads; edge labels get room of their own; subgraphs are laid out with their nodes, keeping non-members out, nested frames inset and each title clear, and a node listed in two subgraphs goes to the first to close, as in Mermaid
+- Two edges of a ranked diagram could run on one line: an edge going back along a channel next to a forward edge's last stretch, as on the "revise" transition of a state machine drawn left to right, or an edge leaving a node right across a gap from where another reaches the next rank, which read as one line through both; a channel now keeps clear of the nodes beside the ranks it passes, and a port facing another across a gap moves a pitch aside
 - A flowchart edge sent around a node in its way ran along the borders of its source and target, and ended in a sideways arrowhead
 - A flowchart edge label could sit over the segments of another edge, as on the far exit of a decision with a long label
 - A flowchart edge to a subgraph id drew a new node named after the subgraph; it now ends on the cluster's frame, as in Mermaid, and reads back the same

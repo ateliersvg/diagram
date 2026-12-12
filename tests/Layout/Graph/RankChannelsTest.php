@@ -52,9 +52,20 @@ final class RankChannelsTest extends TestCase
 
         // The two channels pile up into [46, 58] on ranks 2 and 3.
         $this->assertSame(58.0, $channels->nearest(52.0, 2, 2, 0.0, 0.0, 'a', 'b'));
-        $this->assertSame(54.0, $channels->nearest(52.0, 0, 1, 0.0, 0.0, 'a', 'b'));
+        $this->assertSame(54.0, $channels->nearest(52.0, 0, 0, 0.0, 0.0, 'a', 'b'));
+        // A channel holds the rank before its first as well: its leg runs
+        // into the gap there.
+        $this->assertSame(58.0, $channels->nearest(52.0, 0, 1, 0.0, 0.0, 'a', 'b'));
         // A label of half width 3 keeps 3 more from both.
         $this->assertSame(61.0, $channels->nearest(52.0, 2, 2, 0.0, 3.0, 'a', 'b'));
+    }
+
+    public function testAChannelKeepsTheMarginFromTheSpansBesideIt(): void
+    {
+        $channels = new RankChannels(3, [], [], 4.0);
+
+        $this->assertSame(73.0, $channels->nearest(60.0, 1, 1, 3.0, 0.0, 'a', 'b', [[50.0, 70.0], [10.0, 20.0]]));
+        $this->assertSame(60.0, $channels->nearest(60.0, 1, 1, 3.0, 0.0, 'a', 'b'));
     }
 
     public function testAClusterBlocksTheEdgesThatDoNotJoinTwoOfItsNodes(): void

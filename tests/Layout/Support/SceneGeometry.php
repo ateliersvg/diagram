@@ -20,13 +20,14 @@ use Atelier\Layout\Geometry\Rect;
 trait SceneGeometry
 {
     /**
-     * Points of an orthogonal path drawn as `M x y L x y …`.
+     * Points of an orthogonal path drawn as `M x y L x y …`, a corner
+     * rounded with `Q` read as the corner itself.
      *
      * @return list<array{0: float, 1: float}>
      */
     private static function pathPoints(PathNode $path): array
     {
-        preg_match_all('/[ML] (-?[\d.]+) (-?[\d.]+)/', $path->data, $matches, \PREG_SET_ORDER);
+        preg_match_all('/[MLQ] (-?[\d.]+) (-?[\d.]+)/', $path->data, $matches, \PREG_SET_ORDER);
 
         return array_map(static fn (array $match): array => [(float) $match[1], (float) $match[2]], $matches);
     }
@@ -128,8 +129,9 @@ trait SceneGeometry
     }
 
     /**
-     * No two paths run along the same stretch: collinear segments of two
-     * paths overlap by no more than a point.
+     * No two paths run along the same stretch: segments of two paths
+     * closer than a stroke's width side by side overlap by no more than a
+     * point.
      *
      * @param list<PathNode> $paths
      */
@@ -147,8 +149,8 @@ trait SceneGeometry
                 if ($b <= $a || $pathA === $pathB) {
                     continue;
                 }
-                $vertical = abs($ax1 - $ax2) < 0.01 && abs($bx1 - $bx2) < 0.01 && abs($ax1 - $bx1) < 0.01;
-                $horizontal = abs($ay1 - $ay2) < 0.01 && abs($by1 - $by2) < 0.01 && abs($ay1 - $by1) < 0.01;
+                $vertical = abs($ax1 - $ax2) < 0.01 && abs($bx1 - $bx2) < 0.01 && abs($ax1 - $bx1) < 1.5;
+                $horizontal = abs($ay1 - $ay2) < 0.01 && abs($by1 - $by2) < 0.01 && abs($ay1 - $by1) < 1.5;
                 $shared = $vertical
                     ? min(max($ay1, $ay2), max($by1, $by2)) - max(min($ay1, $ay2), min($by1, $by2))
                     : ($horizontal ? min(max($ax1, $ax2), max($bx1, $bx2)) - max(min($ax1, $ax2), min($bx1, $bx2)) : 0.0);
