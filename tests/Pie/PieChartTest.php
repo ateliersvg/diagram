@@ -178,7 +178,7 @@ final class PieChartTest extends TestCase
         yield 'dark' => [Theme::dark(), 12];
         yield 'blueprint' => [Theme::blueprint(), 12];
         yield 'neutral' => [Theme::neutral(), 12];
-        yield 'mono' => [Theme::mono(), 8];
+        yield 'mono' => [Theme::mono(), 6];
     }
 
     #[DataProvider('presets')]
@@ -212,6 +212,51 @@ final class PieChartTest extends TestCase
         foreach ($labels as $index => $label) {
             $this->assertGreaterThanOrEqual(4.5, Contrast::ratio($label->style->fill, $fills[$index]), 'The share reads on its slice.');
         }
+
+        // Past the palette, a color comes back hatched, so slice and swatch still pair up.
+        $marks = static fn (array $nodes): array => array_map(static fn (PathNode|RectNode $node): string => $node->style->fill.' '.$node->style->hatch.' '.$node->style->hatchAngle, $nodes);
+        $slices = $marks(array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode)));
+        $this->assertSame($slices, $marks(array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode))));
+        $this->assertCount(13, array_unique($slices));
+        $derived = static fn (string $color): bool => !\in_array($color, $theme->accentColors, true);
+        foreach ($fills as $index => $fill) {
+            $this->assertGreaterThanOrEqual(3.0, Contrast::ratio($fill, $theme->backgroundColor), $fill.' fades into the background.');
+            if ($index > 0 && $derived($fill) && $derived($fills[$index - 1])) {
+                $this->assertGreaterThanOrEqual(25.0, Contrast::distance($fill, $fills[$index - 1]), 'Neighbouring derived colors differ clearly.');
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{Theme, list<int>}>
+     */
+    public static function piesWithAnEmptySlice(): iterable
+    {
+        yield 'mono, an empty first slice' => [Theme::mono(), [0, 1, 1, 1, 1, 1, 1, 1, 1]];
+        yield 'default, an empty first slice of 29' => [Theme::default(), [0, ...array_fill(0, 28, 1)]];
+        yield 'default, empty slices in the middle' => [Theme::default(), [1, 1, 0, 1, 1, 1, 1, 0, 1]];
+    }
+
+    /**
+     * @param list<int> $values
+     */
+    #[DataProvider('piesWithAnEmptySlice')]
+    public function testTheColorsGoRoundTheDrawnSlicesOnly(Theme $theme, array $values): void
+    {
+        $builder = new PieChartBuilder();
+        foreach ($values as $index => $value) {
+            $builder->slice('S'.$index, $value);
+        }
+        $scene = (new PieLayoutEngine())->layout($builder->build(), $theme);
+        $mark = static fn (PathNode|RectNode $node): string => $node->style->fill.' '.$node->style->hatch.' '.$node->style->hatchAngle;
+        $slices = array_map($mark, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode)));
+        $swatches = array_map($mark, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode)));
+
+        $this->assertCount(\count(array_filter($values)), $slices);
+        foreach ($slices as $index => $slice) {
+            $this->assertNotSame($slice, $slices[($index + 1) % \count($slices)], 'Neighbouring slices, the last and the first too, differ.');
+        }
+        $this->assertCount(\count($values), array_unique($swatches));
     }
 
     private function layout(PieChartBuilder $builder): Scene

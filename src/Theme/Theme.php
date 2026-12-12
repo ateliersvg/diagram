@@ -166,7 +166,7 @@ final readonly class Theme
             nodeStrokeColor: '#111111',
             textColor: '#111111',
             mutedTextColor: '#4b5563',
-            accentColors: ['#4b5563', '#8b919a', '#111111', '#6b7280', '#262a30', '#374151'],
+            accentColors: ['#4b5563', '#8b919a', '#262a30', '#6b7280', '#374151', '#111111'],
             fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
             fontSize: 14.0,
             spacingUnit: 8.0,

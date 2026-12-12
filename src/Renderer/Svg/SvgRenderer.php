@@ -41,6 +41,9 @@ use Atelier\Svg\Element\Shape\RectElement;
  */
 final class SvgRenderer implements RendererInterface
 {
+    /** @var array<string, true> the hatch patterns already in the document's defs */
+    private array $hatches = [];
+
     public function render(Scene $scene): string
     {
         return (new CompactXmlDumper())->dump($this->renderToDocument($scene));
@@ -48,6 +51,7 @@ final class SvgRenderer implements RendererInterface
 
     public function renderToDocument(Scene $scene): Document
     {
+        $this->hatches = [];
         $builder = new Builder();
         $builder->svg($this->round($scene->width), $this->round($scene->height));
         $builder->attr('viewBox', \sprintf('0 0 %s %s', $this->format($scene->width), $this->format($scene->height)));
@@ -138,6 +142,33 @@ final class SvgRenderer implements RendererInterface
         if (null !== $opacity) {
             $shape->setAttribute('opacity', $this->format($opacity));
         }
+    }
+
+    /**
+     * The id of a pattern of $fill under lines of $hatch at $angle degrees,
+     * added to the defs the first time it is asked for.
+     */
+    private function hatch(Document $document, string $fill, string $hatch, float $angle): string
+    {
+        $id = 'adi-hatch-'.substr(hash('sha1', $fill.'|'.$hatch.'|'.$this->format($angle)), 0, 10);
+        if (!isset($this->hatches[$id])) {
+            $background = new RectElement();
+            $background->setX('0')->setY('0')->setWidth('8')->setHeight('8');
+            $background->setAttribute('fill', $fill);
+            $line = new RectElement();
+            $line->setX('0')->setY('0')->setWidth('1')->setHeight('8');
+            $line->setAttribute('fill', $hatch);
+            PatternBuilder::create($document, $id)
+                ->size(8, 8)
+                ->units('userSpaceOnUse')
+                ->transform(\sprintf('rotate(%s)', $this->format($angle)))
+                ->addElement($background)
+                ->addElement($line)
+                ->addToDefs();
+            $this->hatches[$id] = true;
+        }
+
+        return $id;
     }
 
     private function fillCanvasWithPattern(Builder $builder, float $width, float $height, string $id): void
@@ -232,7 +263,7 @@ final class SvgRenderer implements RendererInterface
 
     private function applyShapeStyle(Builder $builder, ShapeStyle $style): void
     {
-        $builder->attr('fill', $style->fill ?? 'none');
+        $builder->attr('fill', null !== $style->fill && null !== $style->hatch ? \sprintf('url(#%s)', $this->hatch($builder->getDocument(), $style->fill, $style->hatch, $style->hatchAngle)) : ($style->fill ?? 'none'));
 
         if (null !== $style->stroke) {
             $builder->attr('stroke', $style->stroke);

@@ -54,7 +54,7 @@ Colors are plain strings: `#rrggbb` or CSS named colors. The constructor throws 
 | `default()` | `#ffffff` | `#f1f5f9` | `#334155` | outline | `#1e293b` | `#5b6577` | `#2563eb #d97706 #db2777 #dc2626 #0f766e #15803d` |
 | `dark()` | `#020617` | `#111827` | `#67e8f9` | outline | `#f8fafc` | `#94a3b8` | `#22d3ee #fbbf24 #34d399 #a78bfa #fb7185 #f97316` |
 | `blueprint()` | `#06182b` | `#08243d` | `#e6fbff` | outline | `#ffffff` | `#bae6fd` | `#67e8f9 #f472b6 #818cf8 #86efac #fcd34d #fdba74` |
-| `mono()` | `#ffffff` | `#ffffff` | `#111111` | outline | `#111111` | `#4b5563` | `#4b5563 #8b919a #111111 #6b7280 #262a30 #374151` |
+| `mono()` | `#ffffff` | `#ffffff` | `#111111` | outline | `#111111` | `#4b5563` | `#4b5563 #8b919a #262a30 #6b7280 #374151 #111111` |
 | `neutral()` | `#f5f3ef` | `#e4ded4` | `#7d7567` | `#655e53` | `#201f1c` | `#5f594f` | `#9a4f2e #3f5f7f #7a8f72 #74466a #ac8017 #3d6b66` |
 
 One state machine, five presets. Same model, same call: only the argument to `toSvg()` changed. A preset also sets the font, its size, the spacing unit and the stroke width, so the drawing can change size with it.
@@ -85,7 +85,7 @@ Every preset meets these ratios:
 | each accent on background | 3 | 3.16 (neutral `#7a8f72`) |
 | `inkOn(accent)` on each accent | 4.5 | 4.59 (default `#d97706`, with dark text) |
 
-Neighbouring accents stay apart under deuteranopia and protanopia as well as for normal vision, and so does the first accent from every other, since a pie's last slice meets its first: at least 20 (CIE76) on the colored presets, so adjacent pie slices and sections differ. The first accent, the one a single series takes, is never the text or outline color; on `mono()` the ink itself comes third. Past the accents, pie slices, gantt, timeline and journey sections and kanban columns take lighter, then darker versions of them, as Mermaid derives its twelve pie colors from three, each kept only when it stands apart from the colors before it and from the background, and when `inkOn()` text reads on it at 4.5:1. When none is left (about eight grays on `mono()`), colors repeat, never on two neighbours, the last and the first included. For a palette of your own, give at least six accents, each 3:1 on the background and with `textColor` or `backgroundColor` at 4.5:1 on it.
+Neighbouring accents stay apart under deuteranopia and protanopia as well as for normal vision, and so does the first accent from every other, since a pie's last slice meets its first: at least 20 (CIE76) on the colored presets, so adjacent pie slices and sections differ; neighbouring `mono()` grays, the last and the first included, stay 18 apart. The first accent, the one a single series takes, is never the text or outline color; on `mono()` the ink itself comes last. Past the accents, pie slices, gantt, timeline and journey sections and kanban columns take lighter, then darker versions of them, as Mermaid derives its twelve pie colors from three, each kept only when it stands apart from the colors before it and from the background, reaches 3:1 against the background, and when `inkOn()` text reads on it at 4.5:1; a derived color follows one it differs from by 25 or more when one is left to choose. When none is left (`mono()` has its six grays only), colors repeat, never on two neighbours, the last and the first included; a pie hatches a repeated slice and its legend swatch, at 45 degrees the first time round and -45 after, so each slice still pairs with its swatch. For a palette of your own, give at least six accents, each 3:1 on the background and with `textColor` or `backgroundColor` at 4.5:1 on it.
 
 ## A custom theme
 
@@ -160,4 +160,4 @@ $theme = new Theme(/* ...palette... */, backgroundPattern: $grid);
 
 `PatternKind::Dots` draws one dot per cell (`lineWidth` is the dot radius) instead of grid lines. `Theme::blueprint()` ships a minor/major grid out of the box.
 
-Low-level `Scene\Style\ShapeStyle` also carries renderer-agnostic stroke details such as line caps and joins. `ShapeStyle::stroked()` defaults to rounded caps and joins so common routes and connector paths render softly without every layout engine repeating that policy.
+Low-level `Scene\Style\ShapeStyle` also carries renderer-agnostic stroke details such as line caps and joins, and an optional `hatch` color and `hatchAngle` that draw lines over the fill (an SVG `<pattern>`). `ShapeStyle::stroked()` defaults to rounded caps and joins so common routes and connector paths render softly without every layout engine repeating that policy.

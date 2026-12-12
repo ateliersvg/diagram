@@ -120,6 +120,19 @@ final class ThemeTest extends TestCase
     }
 
     /**
+     * Grays look the same to every reader: their plain distance is what
+     * holds, between neighbours and between the last and the first.
+     */
+    public function testNeighbouringMonoGraysStayApart(): void
+    {
+        $accents = Theme::mono()->accentColors;
+        foreach ($accents as $index => $accent) {
+            $next = $accents[($index + 1) % \count($accents)];
+            $this->assertGreaterThanOrEqual(18.0, Contrast::distance($accent, $next), $accent.' and '.$next);
+        }
+    }
+
+    /**
      * @param list<list<float>>|null $matrix applied to linear RGB
      */
     private static function seenWith(string $color, ?array $matrix): string

@@ -62,11 +62,32 @@ final class PieLayoutEngine
         $radius = self::RADIUS_UNITS * $su;
         $total = $chart->total();
 
-        $colors = SeriesColors::of($theme, \count($chart->slices));
+        // The drawn slices take the series colors in turn, so the last meets the first as the series
+        // expects; slices of no value, listed in the legend only, take the colors after them.
+        $order = [];
+        foreach ($chart->slices as $index => $slice) {
+            if ($slice->value > 0.0) {
+                $order[] = $index;
+            }
+        }
+        foreach ($chart->slices as $index => $slice) {
+            if (0.0 === $slice->value) {
+                $order[] = $index;
+            }
+        }
+        $drawn = \count(array_filter($chart->slices, static fn ($slice): bool => $slice->value > 0.0));
+        $series = [...SeriesColors::of($theme, $drawn), ...\array_slice(SeriesColors::of($theme, \count($order)), $drawn)];
+        $marks = [...SeriesColors::hatches($theme, $drawn), ...\array_slice(SeriesColors::hatches($theme, \count($order)), $drawn)];
+        $colors = [];
+        $hatches = [];
+        foreach ($order as $position => $index) {
+            $colors[$index] = $series[$position];
+            $hatches[$index] = $marks[$position];
+        }
         $entries = [];
         foreach ($chart->slices as $index => $slice) {
             $label = $chart->showData ? \sprintf('%s [%s]', $slice->label, Decimal::exact($slice->value)) : $slice->label;
-            $entries[] = new LegendEntry($label, $colors[$index]);
+            $entries[] = new LegendEntry($label, $colors[$index], $hatches[$index][0] ?? null, $hatches[$index][1] ?? 45.0);
         }
         $legend = new Legend($entries);
         [$legendWidth, $legendHeight] = $this->legends->measure($legend, $theme);
@@ -97,7 +118,7 @@ final class PieLayoutEngine
                 continue;
             }
             $color = $colors[$index];
-            $style = new ShapeStyle($color, $theme->backgroundColor, $theme->strokeWidth);
+            $style = new ShapeStyle($color, $theme->backgroundColor, $theme->strokeWidth, hatch: $hatches[$index][0] ?? null, hatchAngle: $hatches[$index][1] ?? 45.0);
             $end = $start + $share;
             if ($share >= 1.0) {
                 // A whole pie has no edge to draw an arc between.

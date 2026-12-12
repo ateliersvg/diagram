@@ -13,6 +13,8 @@ use Atelier\Diagram\Model\LineStyle;
  * Colors are plain CSS color strings. Dash patterns are derived from
  * lineStyle by renderers (Dashed -> "6 4", Dotted -> "2 3", scaled by
  * strokeWidth). Stroke caps and joins stay renderer-agnostic style intent.
+ * A hatch color draws lines of that color over the fill, at hatchAngle
+ * degrees, so two shapes of one fill still tell apart.
  */
 final readonly class ShapeStyle
 {
@@ -24,6 +26,8 @@ final readonly class ShapeStyle
      * @param float|null          $opacity        0.0 to 1.0, null for opaque
      * @param StrokeLineCap|null  $strokeLineCap  stroke endpoint style, null for renderer default
      * @param StrokeLineJoin|null $strokeLineJoin stroke corner style, null for renderer default
+     * @param string|null         $hatch          color of lines over the fill, null for none
+     * @param float               $hatchAngle     angle of those lines, degrees clockwise from vertical
      */
     public function __construct(
         public ?string $fill = null,
@@ -33,6 +37,8 @@ final readonly class ShapeStyle
         public ?float $opacity = null,
         public ?StrokeLineCap $strokeLineCap = null,
         public ?StrokeLineJoin $strokeLineJoin = null,
+        public ?string $hatch = null,
+        public float $hatchAngle = 45.0,
     ) {
         if ($strokeWidth < 0.0) {
             throw new InvalidArgumentException(\sprintf('ShapeStyle strokeWidth must not be negative, got %s.', $strokeWidth));
