@@ -17,6 +17,7 @@ use Atelier\Diagram\Scene\Style\ShapeStyle;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\Theme\Contrast;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Alignment;
 use Atelier\Layout\Element\TextBlock;
@@ -34,6 +35,15 @@ final class KanbanLayoutEngine
 
     /** Mermaid's priority colors; Medium, like any other value, has none. */
     private const array PRIORITY_COLORS = ['Very High' => '#dc2626', 'High' => '#f97316', 'Low' => '#2563eb', 'Very Low' => '#7dd3fc'];
+
+    /** On a gray theme, how much of the ink each priority's gray holds: the higher, the darker. */
+    private const array PRIORITY_INK = ['Very High' => 1.0, 'High' => 0.8, 'Low' => 0.62, 'Very Low' => 0.45];
+
+    /** How far apart the channels of a gray may lie. */
+    private const int GRAY_SPREAD = 32;
+
+    /** A rule is a graphical object: 3:1 against the card it sits on (WCAG 1.4.11). */
+    private const float PRIORITY_CONTRAST = 3.0;
 
     private readonly TitleArtist $titles;
 
@@ -91,6 +101,7 @@ final class KanbanLayoutEngine
         // Cards in the background color stand out from their column in the node fill.
         $columnStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth);
         $cardStyle = new ShapeStyle($theme->backgroundColor, $theme->nodeStrokeColor, $theme->strokeWidth);
+        $priorities = $this->priorityColors($theme);
         $columnTextStyle = new TextStyle($theme->fontFamily, 1.0 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->textColor);
         $countStyle = new TextStyle($theme->fontFamily, 0.86 * $theme->fontSize, FontWeight::Bold, TextAnchor::End, $theme->mutedTextColor);
         $idStyle = new TextStyle($theme->fontFamily, 0.78 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor);
@@ -122,7 +133,7 @@ final class KanbanLayoutEngine
             $cardY = $lane->bodyFrame->y + 1.4 * $su;
             foreach ($column->cards as $card) {
                 $cardHeight = $cardHeights[$card->id];
-                $nodes = [...$nodes, ...$this->cardNodes($card, $lane->frame->x + 1.25 * $su, $cardY, $lane->frame->width - 2.5 * $su, $cardHeight, $cardPadding, $lineHeight, $cardStyle, $idStyle, $labelStyle, $context)];
+                $nodes = [...$nodes, ...$this->cardNodes($card, $lane->frame->x + 1.25 * $su, $cardY, $lane->frame->width - 2.5 * $su, $cardHeight, $cardPadding, $lineHeight, $cardStyle, $idStyle, $labelStyle, $context, $priorities)];
                 $cardY += $cardHeight + $cardGap;
             }
         }
@@ -131,15 +142,17 @@ final class KanbanLayoutEngine
     }
 
     /**
+     * @param array<string, string> $priorities
+     *
      * @return list<NodeInterface>
      */
-    private function cardNodes(KanbanCard $card, float $x, float $y, float $width, float $height, float $padding, float $lineHeight, ShapeStyle $cardStyle, TextStyle $idStyle, TextStyle $labelStyle, LayoutContext $context): array
+    private function cardNodes(KanbanCard $card, float $x, float $y, float $width, float $height, float $padding, float $lineHeight, ShapeStyle $cardStyle, TextStyle $idStyle, TextStyle $labelStyle, LayoutContext $context, array $priorities): array
     {
         $nodes = [
             new RectNode($x, $y, $width, $height, $cardStyle, self::CARD_RADIUS),
         ];
         // As Mermaid marks it: a colored rule inside the left edge.
-        $priority = self::PRIORITY_COLORS[$card->priority ?? ''] ?? null;
+        $priority = $priorities[$card->priority ?? ''] ?? null;
         if (null !== $priority) {
             $nodes[] = new LineNode($x + 2.0, $y + self::CARD_RADIUS / 2.0, $x + 2.0, $y + $height - self::CARD_RADIUS / 2.0, new ShapeStyle(null, $priority, 4.0));
         }
@@ -223,5 +236,31 @@ final class KanbanLayoutEngine
         }
 
         return $pack->place(new Rect($x, $y, $width, $height));
+    }
+
+    /**
+     * Mermaid's priority colors, grays of decreasing ink on a gray theme, each
+     * moved towards the text color until it stands out from the card.
+     *
+     * @return array<string, string>
+     */
+    private function priorityColors(Theme $theme): array
+    {
+        // A theme is gray when its accents all are, slate grays included: their channels lie close together.
+        $gray = [] === array_filter($theme->accentColors, static function (string $color): bool {
+            $channels = 1 === preg_match('/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i', $color, $hex) ? [hexdec($hex[1]), hexdec($hex[2]), hexdec($hex[3])] : [0, 255];
+
+            return max($channels) - min($channels) > self::GRAY_SPREAD;
+        });
+        $colors = [];
+        foreach (self::PRIORITY_COLORS as $priority => $color) {
+            $color = $gray ? Contrast::over($theme->textColor, self::PRIORITY_INK[$priority], $theme->backgroundColor) : $color;
+            for ($step = 0; $step < 10 && (Contrast::ratio($color, $theme->backgroundColor) ?? self::PRIORITY_CONTRAST) < self::PRIORITY_CONTRAST; ++$step) {
+                $color = Contrast::over($theme->textColor, 0.1, $color);
+            }
+            $colors[$priority] = $color;
+        }
+
+        return $colors;
     }
 }

@@ -155,6 +155,41 @@ final class KanbanLayoutEngineTest extends TestCase
         $this->assertContains('Very High', array_map(static fn (TextNode $node): string => $node->text, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode))), 'The priority is still written.');
     }
 
+    /**
+     * @return iterable<string, array{Theme}>
+     */
+    public static function presets(): iterable
+    {
+        yield 'default' => [Theme::default()];
+        yield 'dark' => [Theme::dark()];
+        yield 'neutral' => [Theme::neutral()];
+        yield 'mono' => [Theme::mono()];
+        yield 'blueprint' => [Theme::blueprint()];
+        yield 'colors it cannot read' => [Theme::default()->withAccentColors(['var(--a)', 'var(--b)'])->withBackgroundColor('var(--card)')];
+    }
+
+    #[DataProvider('presets')]
+    public function testEachPriorityRuleStandsOutFromTheCardAndFromTheOthers(Theme $theme): void
+    {
+        $scene = $this->scene("kanban\n  todo[Todo]\n    a[One]@{ priority: 'Very High' }\n    b[Two]@{ priority: 'High' }\n    c[Three]@{ priority: 'Low' }\n    d[Four]@{ priority: 'Very Low' }\n", $theme);
+        $rules = array_map(static fn (LineNode $rule): ?string => $rule->style->stroke, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode)));
+
+        $this->assertCount(4, array_unique($rules));
+        foreach ($rules as $index => $rule) {
+            \assert(null !== $rule);
+            $this->assertGreaterThanOrEqual(3.0, Contrast::ratio($rule, $theme->backgroundColor) ?? 3.0, $rule);
+            if ($index > 0) {
+                $this->assertGreaterThanOrEqual(15.0, Contrast::distance($rule, (string) $rules[$index - 1]) ?? 15.0, $rule);
+            }
+        }
+        if ('mono' === $this->dataName()) {
+            $luminances = array_map(static fn (?string $rule): float => (float) Contrast::luminance((string) $rule), $rules);
+            $sorted = $luminances;
+            sort($sorted);
+            $this->assertSame($sorted, $luminances, 'On a gray theme, the higher the priority, the darker its gray.');
+        }
+    }
+
     public function testATitleWiderThanTheBoardWidensTheCanvas(): void
     {
         foreach ([Theme::default(), Theme::blueprint()] as $theme) {

@@ -91,7 +91,7 @@ Diagram::of($diagram)->saveSvg('kanban.svg');
   | `$label` | `string` | Card label. |
   | `$ticket` | `?string` | Reference shown on the card, e.g. `MC-2037`; the id itself is never shown, as in Mermaid. |
   | `$assigned` | `?string` | Who works on the card. |
-  | `$priority` | `?string` | Free text, written on the card; `Very High`, `High`, `Low` and `Very Low` also draw a red, orange, blue or light blue rule inside the card's left edge, as in Mermaid. |
+  | `$priority` | `?string` | Free text, written on the card; `Very High`, `High`, `Low` and `Very Low` also draw a red, orange, blue or light blue rule inside the card's left edge, as in Mermaid, each moved towards `textColor` until it reaches 3:1 against the card; on a gray theme such as `mono()` the rules are grays, darker for a higher priority. |
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
