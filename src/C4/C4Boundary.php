@@ -12,6 +12,7 @@ final readonly class C4Boundary
     public function __construct(
         public string $id,
         public Label $label,
+        public C4BoundaryKind $kind = C4BoundaryKind::System,
     ) {
         if ('' === trim($id)) {
             throw new InvalidArgumentException('C4 boundary id must be non-empty.');

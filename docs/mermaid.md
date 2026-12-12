@@ -410,7 +410,7 @@ Headers: `C4Context`, `C4Container`, or `C4Component`. Then:
 | `Person_Ext(auditor, "Auditor", "Reviews exports")` | external person with optional description |
 | `System(shop, "Shop Platform")` | software system |
 | `System_Ext(stripe, "Stripe", "Payment provider")` | external system |
-| `System_Boundary(shop, "Shop Platform") {` ... `}` | one-level boundary |
+| `System_Boundary(shop, "Shop Platform") {` ... `}` | one-level boundary; `Container_Boundary` and `Boundary` too, each drawn with its type under the label |
 | `Container(web, "Web App", "Symfony", "Checkout UI")` | container with optional technology and description |
 | `ContainerDb(db, "Orders DB", "PostgreSQL")` | container database |
 | `Component(api, "Orders", "PHP")` | component |

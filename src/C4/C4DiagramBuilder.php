@@ -72,7 +72,7 @@ final class C4DiagramBuilder
         return $this;
     }
 
-    public function boundary(string $id, ?string $label = null): self
+    public function boundary(string $id, ?string $label = null, C4BoundaryKind $kind = C4BoundaryKind::System): self
     {
         $this->assertIdentifier($id, 'C4 boundary id');
         if (isset($this->boundaries[$id])) {
@@ -82,7 +82,7 @@ final class C4DiagramBuilder
             $this->assertText($label, \sprintf('C4 boundary "%s" label', $id));
         }
 
-        $this->boundaries[$id] = new C4Boundary($id, new Label($label ?? $id));
+        $this->boundaries[$id] = new C4Boundary($id, new Label($label ?? $id), $kind);
         $this->boundaryOrder[] = $id;
         $this->currentBoundary = $id;
 

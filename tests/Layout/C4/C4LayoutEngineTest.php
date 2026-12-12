@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Layout\C4;
 
+use Atelier\Diagram\C4\C4BoundaryKind;
 use Atelier\Diagram\C4\C4DiagramBuilder;
 use Atelier\Diagram\Layout\C4\C4LayoutEngine;
 use Atelier\Diagram\Model\LineStyle;
+use Atelier\Diagram\Parser\C4DiagramParser;
+use Atelier\Diagram\Renderer\Markdown\C4DiagramSerializer;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\TextNode;
@@ -16,6 +19,7 @@ use Atelier\Layout\Geometry\Rect;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(C4BoundaryKind::class)]
 #[CoversClass(C4LayoutEngine::class)]
 final class C4LayoutEngineTest extends TestCase
 {
@@ -49,7 +53,8 @@ final class C4LayoutEngineTest extends TestCase
         $this->assertGreaterThan(0.0, $scene->width);
         $this->assertGreaterThan(0.0, $scene->height);
         $this->assertNotEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode));
-        $this->assertTextNodeExists($scene->nodes, 'System Boundary: Shop Platform');
+        $this->assertTextNodeExists($scene->nodes, 'Shop Platform');
+        $this->assertTextNodeExists($scene->nodes, '[SYSTEM]');
         $this->assertTextNodeExists($scene->nodes, '[Person]');
         $this->assertTextNodeExists($scene->nodes, '[External Person]');
         $this->assertTextNodeExists($scene->nodes, '[Software System]');
@@ -160,7 +165,7 @@ final class C4LayoutEngineTest extends TestCase
         $this->assertCount(10, $edges);
         self::assertPathsClearOf($edges, $boxes);
 
-        $title = self::textFrame($scene, 'System Boundary: Internet Banking');
+        $title = self::textFrame($scene, 'Internet Banking');
         foreach ($scene->nodes as $node) {
             if ($node instanceof TextNode && str_contains($node->text, '/') || $node instanceof TextNode && \in_array($node->text, ['Uses', 'Delivers', 'Sends e-mails to'], true)) {
                 $label = self::boxOf($scene, $node->text);
@@ -198,5 +203,21 @@ final class C4LayoutEngineTest extends TestCase
             array_filter($nodes, static fn ($node): bool => $node instanceof TextNode && $text === $node->text),
             \sprintf('Expected text node "%s".', $text),
         );
+    }
+
+    public function testABoundaryShowsItsLabelThenItsKindAsMermaidDoes(): void
+    {
+        $diagram = (new C4DiagramParser())->parse("C4Context\n    System_Boundary(s, \"Shop\") {\n        System(a, \"A\")\n    }\n    Container_Boundary(c, \"Core\") {\n        Container(b, \"B\")\n    }\n    Boundary(g, \"Group\") {\n        System(d, \"D\")\n    }\n");
+        $scene = (new C4LayoutEngine())->layout($diagram, Theme::default());
+
+        foreach (['Shop' => '[SYSTEM]', 'Core' => '[CONTAINER]', 'Group' => '[system]'] as $label => $type) {
+            $title = self::textFrame($scene, $label);
+            $kind = self::textFrame($scene, $type);
+            $this->assertEqualsWithDelta($title->x, $kind->x, 0.01, "{$type} lines up under {$label}");
+            $this->assertGreaterThanOrEqual($title->bottom(), $kind->y, "{$type} sits under {$label}");
+        }
+        $this->assertSame([C4BoundaryKind::System, C4BoundaryKind::Container, C4BoundaryKind::Generic], array_map(static fn ($boundary) => $boundary->kind, $diagram->boundaries));
+        $this->assertStringContainsString('    Container_Boundary(c, "Core") {', (new C4DiagramSerializer())->serialize($diagram));
+        $this->assertStringContainsString('    Boundary(g, "Group") {', (new C4DiagramSerializer())->serialize($diagram));
     }
 }

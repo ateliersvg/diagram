@@ -21,7 +21,7 @@ A C4 diagram models software architecture as people, systems, containers, and co
 
 ## Overview
 
-The model lives in `Atelier\Diagram\C4\`: `C4Diagram`, `C4Element` (`id`, `kind`, `label`, optional `technology` and `description`, optional `boundaryId`), `C4Boundary` (`id`, `label`), and `C4Relationship` (`from`, `to`, `label`, optional `technology`). Element kinds are the `C4ElementKind` enum (person, system, container, component, each with an external variant, plus container and component databases); the view level is the `C4View` enum (`Context`, `Container`, `Component`). All model classes are immutable.
+The model lives in `Atelier\Diagram\C4\`: `C4Diagram`, `C4Element` (`id`, `kind`, `label`, optional `technology` and `description`, optional `boundaryId`), `C4Boundary` (`id`, `label`, `kind`, the `C4BoundaryKind` enum: `System`, `Container` or a plain `Generic` boundary), and `C4Relationship` (`from`, `to`, `label`, optional `technology`). Element kinds are the `C4ElementKind` enum (person, system, container, component, each with an external variant, plus container and component databases); the view level is the `C4View` enum (`Context`, `Container`, `Component`). All model classes are immutable.
 
 Reach for it to document a system in the C4 style: who uses it, which systems it talks to, and how it decomposes into containers and components. This is a documentation-oriented subset, not full Mermaid C4 parity: one-level boundaries, relationship and technology labels, strict parsing, deterministic SVG. Nested boundaries, deployment nodes, dynamic views, sprites, tags, and styling macros are rejected, not skipped.
 
@@ -90,6 +90,7 @@ Diagram::of($diagram)->saveSvg('out.svg');
   |---|---|---|
   | `$id` | `string` | Unique boundary identifier. |
   | `$label` | `?string` | Display label; defaults to `$id`. |
+  | `$kind` | `C4BoundaryKind` | `System` by default, `Container` or `Generic`; drawn under the label as Mermaid draws it, `[SYSTEM]`, `[CONTAINER]` or `[system]`. |
 
 `endBoundary()`
 : Closes the current boundary. Throws if none is open.

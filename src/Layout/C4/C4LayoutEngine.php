@@ -104,8 +104,10 @@ final class C4LayoutEngine
         foreach ($diagram->boundaries as $boundary) {
             $members = array_values(array_map(static fn (C4Element $element): string => $element->id, array_filter($diagram->elements, static fn (C4Element $element): bool => $element->boundaryId === $boundary->id)));
             $clusters[] = ['id' => $boundary->id, 'label' => $boundary->label->text, 'parent' => null, 'nodes' => $members];
-            $metrics = $this->measurer->measureLine(self::boundaryLabel($boundary), $theme->fontSize, FontWeight::Bold);
-            $titles[$boundary->id] = new Size($metrics->width, $metrics->height);
+            // As in Mermaid, the label, then the type under it.
+            $metrics = $this->measurer->measureLine($boundary->label->text, $theme->fontSize, FontWeight::Bold);
+            $type = $this->measurer->measureLine($boundary->kind->typeLine(), 0.76 * $theme->fontSize);
+            $titles[$boundary->id] = new Size(max($metrics->width, $type->width), $metrics->height + 0.25 * $su + $type->height);
         }
         $placed = $this->graphs->arrange(
             new Graph($sizes, $edges, labels: $labelRoom, clusters: GraphClusters::of(array_keys($sizes), $clusters), titles: $titles, nodeGap: 6.0 * $su, rankGap: 8.0 * $su),
@@ -129,7 +131,7 @@ final class C4LayoutEngine
         $space = LabelSpace::of($elementFrames, 8.0 * $su)->within(new Rect(0.0, 0.0, $width, $height));
         foreach ($diagram->boundaries as $boundary) {
             if (isset($placed->clusters[$boundary->id])) {
-                $nodes = [...$nodes, ...$this->boundaryNodes($placed->clusters[$boundary->id], $placed->clusterTitles[$boundary->id], self::boundaryLabel($boundary), $theme, $boundaryStyle)];
+                $nodes = [...$nodes, ...$this->boundaryNodes($placed->clusters[$boundary->id], $placed->clusterTitles[$boundary->id], $boundary, $theme, $boundaryStyle)];
                 $space->add($placed->clusterTitles[$boundary->id]);
             }
         }
@@ -156,11 +158,6 @@ final class C4LayoutEngine
         return new Scene($width, $height, $theme->backgroundColor, [...$nodes, ...$relationshipLabelNodes], title: $diagram->title?->text);
     }
 
-    private static function boundaryLabel(C4Boundary $boundary): string
-    {
-        return 'System Boundary: '.$boundary->label->text;
-    }
-
     /**
      * Description, then technology, as Mermaid writes them.
      */
@@ -179,19 +176,22 @@ final class C4LayoutEngine
      *
      * @return list<NodeInterface>
      */
-    private function boundaryNodes(Rect $frame, Rect $title, string $label, Theme $theme, TextStyle $textStyle): array
+    private function boundaryNodes(Rect $frame, Rect $title, C4Boundary $boundary, Theme $theme, TextStyle $textStyle): array
     {
         $style = new ShapeStyle($theme->nodeFillColor, $this->c4Blue($theme), 1.15 * $theme->strokeWidth, LineStyle::Dashed, opacity: 0.92);
         $headerStyle = new ShapeStyle($this->c4Blue($theme), null, 0.0, opacity: 0.16);
         $separatorStyle = ShapeStyle::stroked($theme->nodeStrokeColor, 0.75 * $theme->strokeWidth);
-        $metrics = $this->measurer->measureLine($label, $theme->fontSize, FontWeight::Bold);
+        $metrics = $this->measurer->measureLine($boundary->label->text, $theme->fontSize, FontWeight::Bold);
+        $typeStyle = new TextStyle($theme->fontFamily, 0.76 * $theme->fontSize, FontWeight::Normal, TextAnchor::Start, $theme->mutedTextColor);
+        $type = $this->measurer->measureLine($boundary->kind->typeLine(), $typeStyle->fontSize);
         $headerHeight = $title->bottom() - $frame->y + 0.25 * $theme->spacingUnit;
 
         return [
             new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $style, 2.0),
             new RectNode($frame->x, $frame->y, $frame->width, $headerHeight, $headerStyle, 2.0),
             new LineNode($frame->x, $frame->y + $headerHeight, $frame->right(), $frame->y + $headerHeight, $separatorStyle),
-            new TextNode($title->x, $title->y + $metrics->ascent, $label, $textStyle),
+            new TextNode($title->x, $title->y + $metrics->ascent, $boundary->label->text, $textStyle),
+            new TextNode($title->x, $title->bottom() - $type->height + $type->ascent, $boundary->kind->typeLine(), $typeStyle),
         ];
     }
 
