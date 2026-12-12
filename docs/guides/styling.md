@@ -102,4 +102,4 @@ A style the drawing cannot honour is rejected rather than half drawn. In strict 
 | `classDef default fill:#f96` in a block diagram | `A block diagram takes no "default" class: Mermaid applies it only to the blocks with no class; it only changes the look: parse with strict: false to drop it` |
 | `style A fill:#f96` in a sequence diagram | `Unsupported sequence diagram syntax`, in both modes |
 
-For a colour in `rgb()` form, write its hex value.
+For a colour in `rgb()` form, write its hex value. See [Troubleshooting](troubleshooting.md).

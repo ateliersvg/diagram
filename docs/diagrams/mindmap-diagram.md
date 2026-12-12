@@ -208,6 +208,8 @@ See [Theming](../guides/theming.md).
 
 The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 3: "  Other"`. Every message carries a code, such as `parser.semantic_error` or `parser.indentation_tabs`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
+[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+
 ## Model
 
 `Atelier\Diagram\Mindmap\`, all `final readonly` except the enum:

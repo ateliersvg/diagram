@@ -214,6 +214,8 @@ The message predates Mermaid's `venn-beta`; what it means is that this package w
 
 The set and region errors are `Exception\InvalidDiagramException`; the target size, padding and `toMermaid()` errors are `Exception\InvalidArgumentException`. There is no parser, so no parser diagnostic applies.
 
+[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+
 ## Model
 
 `Atelier\Diagram\Venn\`, all `final readonly`:

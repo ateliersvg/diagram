@@ -100,7 +100,7 @@ What surrounds a diagram body is read the same way for every grammar, whether th
 
 Line numbers in diagnostics always count from the first line of the source as written.
 
-`Diagram::describedAs(title:, description:)` sets the accessible name and description of a diagram built in PHP. `toMermaid()` writes them back as `accTitle` and `accDescr` after the header; a description on several lines becomes an `accDescr { }` block, so it cannot hold `}`.
+`Diagram::describedAs(title:, description:)` sets the accessible name and description of a diagram built in PHP. `toMermaid()` writes them back as `accTitle` and `accDescr` after the header; a description on several lines becomes an `accDescr { }` block, so it cannot hold `}`. See [Accessibility](../guides/accessibility.md).
 
 ## Theme
 
@@ -171,7 +171,7 @@ Ignored presentation statement [parser.ignored_statement] at line 3
 | gantt | `click`, `topAxis`, and a `todayMarker` other than `off` |
 | C4 | the `Update*()` macros |
 
-A grammar missing from the table drops nothing. The styles a grammar reads are drawn in both modes; a style statement is dropped whole, not property by property. A statement that would change the structure fails in either mode.
+A grammar missing from the table drops nothing. The styles a grammar reads are drawn in both modes; a style statement is dropped whole, not property by property. A statement that would change the structure fails in either mode. See [Untrusted input](../guides/untrusted-input.md) for when to use which mode.
 
 ## Diagnostics
 
@@ -231,6 +231,8 @@ $parser = new MermaidParser(limits: new ParserInputLimits(maxSourceBytes: 250_00
 $model = $parser->parse($source);                                                     // the model, not a Diagram
 $model = $parser->parse($source, new ParserInputLimits(maxSourceBytes: 1_000_000));   // per call, wins
 ```
+
+See [Untrusted input](../guides/untrusted-input.md).
 
 ## Round-trip guarantees
 

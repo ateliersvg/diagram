@@ -46,7 +46,7 @@ try {
 
 **The layout is this package's own.** Nodes are ranked and links routed in PHP, not by dagre or ELK, so positions differ from Mermaid's. `layout: elk` and `look: handDrawn` are ignored, with a warning.
 
-**Text is measured, not rendered.** There is no browser to measure text, so widths come from a table of Helvetica's character widths, with a wider floor for a `monospace` font. Fonts are not embedded: the SVG names the font family, and the viewer draws it. A font much wider than Helvetica can overflow its boxes.
+**Text is measured, not rendered.** There is no browser to measure text, so widths come from a table of Helvetica's character widths, with a wider floor for a `monospace` font. Fonts are not embedded: the SVG names the font family, and the viewer draws it. A font much wider than Helvetica can overflow its boxes; see [Troubleshooting](guides/troubleshooting.md#the-drawing-looks-wrong).
 
 **Themes are presets.** Mermaid's `default`, `dark` and `neutral` themes select the presets of the same name; `forest` and `base` select none. `themeVariables` are not read. See [Themes and directives](#themes-and-directives).
 
@@ -94,7 +94,7 @@ diagrams/flow.mmd: Ignored setting look [parser.ignored_statement] at line 3
   | ^^^^^^^^^^^^^^^
 ```
 
-Then decide per source: rewrite what fails (the type pages list what to write instead), and keep `strict: false` if the dropped statements do not matter to you.
+Then decide per source: rewrite what fails (the type pages list what to write instead), and keep `strict: false` if the dropped statements do not matter to you. For sources from outside, see [Untrusted input](guides/untrusted-input.md).
 
 ## Themes and directives
 

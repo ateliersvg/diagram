@@ -183,6 +183,11 @@ and the [gallery](docs/gallery.md) for every type in every preset.
 - [Every diagram type](docs/diagrams/overview.md): the seventeen side by side.
 - [Theming](docs/guides/theming.md): presets and their values, your own theme, CSS variables.
 - [Gallery](docs/gallery.md): every diagram type in the five presets.
+- [Styling](docs/guides/styling.md): classDef, class, style and linkStyle, type by type.
+- [Embedding](docs/guides/embedding.md): inline SVG, images, files, dark mode, caching.
+- [Untrusted input](docs/guides/untrusted-input.md): drawing Mermaid that users write.
+- [Accessibility](docs/guides/accessibility.md): names, descriptions, alt text and contrast.
+- [Troubleshooting](docs/guides/troubleshooting.md): parse errors and drawings that look wrong.
 - [Renderers](docs/renderers.md): SVG, Markdown, and canonical Mermaid.
 - [Coming from Mermaid](docs/coming-from-mermaid.md): what reads the same, what differs, and how to check your sources.
 - [Mermaid reference](docs/reference/mermaid.md): detection, common syntax, lenient mode, diagnostics, and a compatibility matrix.

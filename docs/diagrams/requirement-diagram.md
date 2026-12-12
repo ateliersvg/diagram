@@ -260,6 +260,8 @@ requirementDiagram
 
 The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "functionalRequirement login {"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
+[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+
 ## Model
 
 `Atelier\Diagram\Requirement\`, all `final readonly`:

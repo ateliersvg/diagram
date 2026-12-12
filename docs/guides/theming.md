@@ -214,7 +214,7 @@ echo Diagram::fromMermaid($source)->toSvg($theme);
 
 What to know:
 
-- The variables reach an SVG inlined in the page. An SVG in an `<img>` is a separate document: it always draws the fallbacks. For `<img>`, use two files and a `<picture>`.
+- The variables reach an SVG inlined in the page. An SVG in an `<img>` is a separate document: it always draws the fallbacks. For `<img>`, use two files and a `<picture>`; see [Embedding](embedding.md#dark-mode).
 - Edge labels sit on a halo of `backgroundColor`. Set it to a variable as well, or the halos stay the fallback colour on a page that changes its background.
 - Contrast checks and `inkOn()` read the fallback: choose fallbacks that read well together.
 - A tool that reads the SVG on its own, such as `rsvg-convert`, draws the fallbacks.
@@ -257,4 +257,4 @@ Every preset meets these ratios:
 | each accent on the background | 3 | 3.16 (neutral `#7a8f72`) |
 | `inkOn(accent)` on each accent | 4.5 | 4.59 (default `#d97706`, with dark text) |
 
-Neighbouring accents also stay apart for colour-blind readers: at least 20 apart (CIE76) under deuteranopia and protanopia on the coloured presets, the last and the first included, since a pie's last slice meets its first; 18 between neighbouring `mono()` grays.
+Neighbouring accents also stay apart for colour-blind readers: at least 20 apart (CIE76) under deuteranopia and protanopia on the coloured presets, the last and the first included, since a pie's last slice meets its first; 18 between neighbouring `mono()` grays. See [Accessibility](accessibility.md).
