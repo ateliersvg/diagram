@@ -57,6 +57,9 @@ final class GitLayoutEngine
     private const float SMALL_FONT_FACTOR = 0.75;
     private const float TURN_RADIUS_FACTOR = 1.25;
 
+    /** Least gap between two branch names side by side, in spacing units. */
+    private const float NAME_GAP_UNITS = 3.0;
+
     private readonly TitleArtist $titles;
     private readonly LegendArtist $legends;
 
@@ -126,8 +129,8 @@ final class GitLayoutEngine
         } else {
             // Ids sit right of their dots, tags left: each gap holds the ids
             // of the lane before it and the tags of the lane after it, and
-            // the halves of the two branch names over it, as Mermaid sizes
-            // each branch's step by its own name.
+            // the halves of the two branch names over it and a gap between
+            // them, as Mermaid sizes each branch's step by its own name.
             $idWidths = array_fill(0, \count($branches), 0.0);
             $badgeWidths = array_fill(0, \count($branches), 0.0);
             foreach ($graph->commits as $index => $commit) {
@@ -138,7 +141,7 @@ final class GitLayoutEngine
             for ($lane = 1; $lane < \count($branches); ++$lane) {
                 $laneAt[] = $laneAt[$lane - 1] + max(
                     7.0 * $unit,
-                    ($labelWidths[$lane - 1] + $labelWidths[$lane]) / 2.0 + 2.0 * $unit,
+                    ($labelWidths[$lane - 1] + $labelWidths[$lane]) / 2.0 + self::NAME_GAP_UNITS * $unit,
                     2.0 * $dotRadius + $idWidths[$lane - 1] + $unit + $badgeWidths[$lane],
                 );
             }
