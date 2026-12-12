@@ -28,6 +28,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Git graph: `CommitType` (`type: REVERSE`, `type: HIGHLIGHT`), `id`, `tag` and `type` on `merge`, `cherry-pick`; `cherryPick()`, and `merge()` taking an id, a tag and a type
 - Mindmap: `MindmapShape` (square, rounded, circle, hexagon), quoted labels, relative indentation
 - Kanban: card metadata (`ticket`, `assigned`, `priority`), items without an id
+- C4: `C4BoundaryKind` (system, container, plain boundary), `C4Boundary::$kind`, and a `kind` argument on `C4DiagramBuilder::boundary()`
 - Architecture: the Mermaid `architecture-beta` grammar, read and written
 - Block: the Mermaid `block-beta` grammar, read and written
 - `tools/mermaid`, a check that parses the canonical output and the docs with Mermaid itself; `composer mermaid`, and a `mermaid` CI job
