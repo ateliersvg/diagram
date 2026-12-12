@@ -24,6 +24,7 @@ use Atelier\Diagram\Tests\Layout\Support\SceneGeometry;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Geometry\Rect;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(StateLayoutEngine::class)]
@@ -226,19 +227,53 @@ final class StateLayoutEngineTest extends TestCase
     }
 
     /**
-     * The documentation figure: right of Idle, the note shares its rank with
-     * the composite, whose edge from Idle it cannot cross, and goes before
-     * it, where the back edge to Idle does not run between them.
+     * @return iterable<string, array{0: string, 1: list<array{0: string, 1: string, 2: bool}>, 2: list<string>}> source, [state, note text, left], all the states
      */
-    public function testANoteSharingItsRankWithItsStatesTargetGoesBeforeIt(): void
+    public static function provideNotesLeftToRight(): iterable
     {
-        $scene = (new StateLayoutEngine())->layout(Diagram::fromMermaid((string) file_get_contents(__DIR__.'/../../../docs/examples/state-diagram.mmd'))->getModel(), Theme::default());
+        yield 'documentation figure' => [(string) file_get_contents(__DIR__.'/../../../docs/examples/state-diagram.mmd'), [['Idle', 'Waits for a visitor', false]], ['Idle', 'Checking out', 'Shipped']];
+        yield 'notes on both sides' => ["stateDiagram-v2\n  direction LR\n  [*] --> Idle\n  Idle --> Running : start\n  Running --> Paused : pause\n  Paused --> Running : resume\n  Running --> Done : finish\n  Done --> [*]\n  note left of Idle : Waiting for a job\n  note right of Running : Busy processing the queue\n  note left of Paused : Held by the user\n  note right of Done : All done\n", [['Idle', 'Waiting for a job', true], ['Running', 'Busy processing the queue', false], ['Paused', 'Held by the user', true], ['Done', 'All done', false]], ['Idle', 'Running', 'Paused', 'Done']];
+        yield 'a branch' => ["stateDiagram-v2\n  direction LR\n  [*] --> A\n  A --> B\n  A --> C\n  B --> D\n  C --> D\n  D --> [*]\n  note right of B : right of B, a longer note\n  note left of C : left of C\n", [['B', 'right of B, a longer note', false], ['C', 'left of C', true]], ['A', 'B', 'C', 'D']];
+        yield 'right to left' => ["stateDiagram-v2\n  direction RL\n  [*] --> A\n  A --> B\n  B --> [*]\n  note right of A : right of A\n  note left of B : left of B\n", [['A', 'right of A', false], ['B', 'left of B', true]], ['A', 'B']];
+    }
 
-        $note = self::boxOf($scene, 'Waits for a visitor');
-        $this->assertGreaterThanOrEqual(self::boxOf($scene, 'Idle')->right(), $note->x);
-        $this->assertLessThanOrEqual(self::boxOf($scene, 'Checking out')->y, $note->bottom());
+    /**
+     * Left to right, a note sits level with its state on the side asked,
+     * nearer it than any other state, joined by a short straight link that
+     * crosses no edge and no other link: the edges go round it.
+     *
+     * @param list<array{0: string, 1: string, 2: bool}> $notes
+     * @param list<string>                               $states
+     */
+    #[DataProvider('provideNotesLeftToRight')]
+    public function testANoteSitsLevelWithItsStateOnItsSide(string $source, array $notes, array $states): void
+    {
+        $theme = Theme::default();
+        $su = $theme->spacingUnit;
+        $scene = (new StateLayoutEngine())->layout(Diagram::fromMermaid($source)->getModel(), $theme);
+        $edges = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => !str_ends_with($path->data, 'Z')));
         $links = self::noteLinks($scene);
-        $this->assertCount(1, $links);
+        $this->assertCount(\count($notes), $links);
+
+        $distance = static fn (Rect $a, Rect $b): float => hypot(max(0.0, $a->x - $b->right(), $b->x - $a->right()), max(0.0, $a->y - $b->bottom(), $b->y - $a->bottom()));
+        foreach ($notes as [$state, $text, $left]) {
+            $owner = self::boxOf($scene, $state);
+            $note = self::boxOf($scene, $text);
+            $this->assertTrue($left ? $note->right() <= $owner->x : $note->x >= $owner->right(), "{$text} is on its side of {$state}");
+            $this->assertEqualsWithDelta($owner->y + $owner->height / 2.0, $note->y + $note->height / 2.0, 0.5, "{$text} is level with {$state}");
+            $this->assertLessThanOrEqual(4.0 * $su, $distance($owner, $note), "{$text} is near {$state}");
+            foreach ($states as $other) {
+                if ($other !== $state) {
+                    $this->assertLessThan($distance(self::boxOf($scene, $other), $note), $distance($owner, $note), "{$text} is nearer {$state} than {$other}");
+                }
+            }
+        }
+        foreach ($links as $index => $link) {
+            $this->assertCount(2, self::pathPoints($link), 'a link is straight');
+            foreach ([...$edges, ...\array_slice($links, $index + 1)] as $other) {
+                $this->assertFalse(self::pathsCross($link, $other), 'a link crosses an edge or another link');
+            }
+        }
     }
 
     /**

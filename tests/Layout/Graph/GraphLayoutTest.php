@@ -8,6 +8,7 @@ use Atelier\Diagram\Layout\Graph\Graph;
 use Atelier\Diagram\Layout\Graph\GraphArrangement;
 use Atelier\Diagram\Layout\Graph\GraphClusters;
 use Atelier\Diagram\Layout\Graph\GraphLayout;
+use Atelier\Diagram\Layout\Graph\GraphRouter;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Layout\Geometry\Size;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -16,6 +17,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(GraphLayout::class)]
 #[CoversClass(GraphArrangement::class)]
 #[CoversClass(GraphClusters::class)]
+#[CoversClass(GraphRouter::class)]
 final class GraphLayoutTest extends TestCase
 {
     public function testPartsNoEdgeJoinsFillRowsOfAboutFourNodesInSourceOrder(): void
@@ -67,5 +69,18 @@ final class GraphLayoutTest extends TestCase
         $this->assertEqualsWithDelta($f['p']->y, $f['s']->y, 1.0, 's stays level with its parent');
         $this->assertGreaterThanOrEqual($f['p']->bottom(), $f['n']->y, 'the note makes way');
         $this->assertLessThan($f['s']->x, $f['n']->right());
+    }
+
+    public function testANodeAttachedInTheNextRankStaysCloseWhileEdgesGoRoundIt(): void
+    {
+        // Left to right, n is a note in a rank of its own after a, which
+        // the labelled edge from a to b goes round.
+        $sizes = ['a' => new Size(60.0, 40.0), 'n' => new Size(80.0, 30.0), 'b' => new Size(60.0, 120.0)];
+        $placed = (new GraphLayout())->arrange(new Graph($sizes, [['a', 'b'], ['a', 'n']], Direction::LeftToRight, [0 => new Size(120.0, 20.0)], layers: [['a'], ['n'], ['b']], nodeGap: 32.0, rankGap: 48.0, attached: [['n', 'a']]), 8.0, 32.0, 32.0);
+        $f = $placed->frames;
+
+        $this->assertEqualsWithDelta($f['a']->y + 20.0, $f['n']->y + 15.0, 1.0, 'n stays level with a');
+        $this->assertLessThan(48.0, $f['n']->x - $f['a']->right(), 'n is closer to a than ranks usually are, the label of the edge going round it elsewhere');
+        $this->assertLessThan($f['b']->x - $f['n']->right(), $f['n']->x - $f['a']->right(), 'n is nearer a than b');
     }
 }

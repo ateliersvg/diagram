@@ -240,6 +240,13 @@ final readonly class GraphLayout
             $thickness[$rank] = max([0.0, ...array_map(static fn (string $id): float => $along[$id], $ids)]);
         }
         $gaps = array_fill(0, \count($ranked) - 1, $graph->rankGap);
+        // A node attached to one of the next rank stays near it: their gap
+        // starts at half the others.
+        foreach ($leaders as $one => $other) {
+            if (1 === abs($rankOf[$one] - $rankOf[$other])) {
+                $gaps[min($rankOf[$one], $rankOf[$other])] = $graph->rankGap / 2.0;
+            }
+        }
 
         // Each cluster keeps its title above its contents and a padding on
         // the other sides, [left, top, right, bottom], and is at least wide

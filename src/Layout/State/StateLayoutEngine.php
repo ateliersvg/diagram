@@ -139,10 +139,11 @@ final class StateLayoutEngine
 
         // 3. Rank, then order within ranks; a reversed flow is the same
         // ranks backwards. Top to bottom, a note joins the rank of its
-        // state, right beside it. Left to right, the side of a state is the
-        // rank before or after it, as in Mermaid, which links the note to
-        // its state by an edge: the note goes there, next to the nodes
-        // joined to the state's neighbours in its own rank.
+        // state, right beside it. Left to right, the side of a state is
+        // before or after its rank, as in Mermaid, which links the note to
+        // its state by an edge: the notes on one side of a rank get a rank
+        // of their own there, level with their states, which edges go
+        // round.
         $graph = LayeredGraph::of($count, $edges);
         if ($diagram->direction->isReversed()) {
             $graph = $graph->reversed();
@@ -156,8 +157,8 @@ final class StateLayoutEngine
         }
         /** @var array<int, StateNote> $notes vertex index => note */
         $notes = [];
-        // What joins two neighbouring ranks: the transitions, and the links of the notes put so far.
-        $links = array_map(static fn (array $edge): array => [$edge[0], $edge[1]], $edges);
+        /** @var array<int, array<int, list<array{0: int, 1: int}>>> $beside rank => side (0 before, 1 after) => [note vertex, state vertex] */
+        $beside = [];
         foreach ($diagram->notes as $note) {
             $owner = $index[$note->state] ?? null;
             if (null === $owner) {
@@ -173,17 +174,24 @@ final class StateLayoutEngine
                 $rankOf[$vertex] = $rankOf[$owner];
                 continue;
             }
-            $rank = $rankOf[$owner] + ($note->left ? -1 : 1);
-            if ($rank < 0) {
-                array_unshift($layers, []);
-                $rankOf = array_map(static fn (int $r): int => $r + 1, $rankOf);
-                $rank = 0;
-            } elseif ($rank === \count($layers)) {
-                $layers[] = [];
+            $beside[$rankOf[$owner]][$note->left ? 0 : 1][] = [$vertex, $owner];
+        }
+        if ([] !== $beside) {
+            $spread = [];
+            foreach ($layers as $r => $layer) {
+                foreach ([0, 1] as $side) {
+                    if (1 === $side) {
+                        $spread[] = $layer;
+                    }
+                    if (isset($beside[$r][$side])) {
+                        $place = array_flip($layer);
+                        $group = $beside[$r][$side];
+                        usort($group, static fn (array $a, array $b): int => $place[$a[1]] <=> $place[$b[1]]);
+                        $spread[] = array_map(static fn (array $pair): int => $pair[0], $group);
+                    }
+                }
             }
-            $layers[$rank] = self::besideRank($layers[$rank], $layers[$rankOf[$owner]], $owner, $vertex, $links);
-            $rankOf[$vertex] = $rank;
-            $links[] = [$vertex, $owner];
+            $layers = $spread;
         }
 
         // 4. Size vertices.
@@ -461,60 +469,5 @@ final class StateLayoutEngine
         }
 
         return [new Point($owner->right(), $owner->y + 0.2 * $owner->height), new Point($note->x, $note->y + 0.3 * $note->height)];
-    }
-
-    /**
-     * $layer with the note $vertex of $owner, a node of $ownerLayer, put in
-     * it where its link crosses the fewest of the $links between the two
-     * ranks; of those places, the one before the first node whose
-     * neighbours in $ownerLayer sit further along it than $owner.
-     *
-     * @param list<int>                   $layer
-     * @param list<int>                   $ownerLayer
-     * @param list<array{0: int, 1: int}> $links
-     *
-     * @return list<int>
-     */
-    private static function besideRank(array $layer, array $ownerLayer, int $owner, int $vertex, array $links): array
-    {
-        $position = array_flip($ownerLayer);
-        $here = array_flip($layer);
-        // Each link between the two ranks, as [place in $layer, place in $ownerLayer].
-        $between = [];
-        $neighbours = [];
-        foreach ($links as [$from, $to]) {
-            foreach ([[$from, $to], [$to, $from]] as [$near, $far]) {
-                if (isset($here[$near], $position[$far])) {
-                    $between[] = [$here[$near], $position[$far]];
-                    $neighbours[$here[$near]][] = $position[$far];
-                }
-            }
-        }
-        $preferred = \count($layer);
-        foreach ($layer as $slot => $_node) {
-            $along = isset($neighbours[$slot]) ? array_sum($neighbours[$slot]) / \count($neighbours[$slot]) : $slot * \count($ownerLayer) / \count($layer);
-            if ($along >= $position[$owner]) {
-                $preferred = $slot;
-                break;
-            }
-        }
-        $best = null;
-        $at = $preferred;
-        for ($slot = 0; $slot <= \count($layer); ++$slot) {
-            $crossings = 0;
-            foreach ($between as [$near, $far]) {
-                // Put at $slot, the note comes before the node now there.
-                if (($near - $slot + 0.5) * ($far - $position[$owner]) < 0) {
-                    ++$crossings;
-                }
-            }
-            $score = [$crossings, abs($slot - $preferred)];
-            if (null === $best || $score < $best) {
-                [$best, $at] = [$score, $slot];
-            }
-        }
-        array_splice($layer, $at, 0, [$vertex]);
-
-        return $layer;
     }
 }
