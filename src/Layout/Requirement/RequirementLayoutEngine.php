@@ -68,7 +68,7 @@ final class RequirementLayoutEngine
         }
 
         // Ranked from each relationship's source to its target, as in
-        // Mermaid, with the kind as a «label».
+        // Mermaid, with the kind as a <<label>>.
         $edges = [];
         $labelRoom = [];
         $labelStyle = new TextStyle($theme->fontFamily, 0.8 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
@@ -248,11 +248,12 @@ final class RequirementLayoutEngine
     }
 
     /**
-     * The kind between guillemets, as Mermaid writes it.
+     * The kind between double angle brackets, `<<satisfies>>`, as Mermaid
+     * labels a relationship.
      */
     private static function label(RequirementRelationship $relationship): string
     {
-        return '«'.$relationship->kind->value.'»';
+        return '<<'.$relationship->kind->value.'>>';
     }
 
     /**

@@ -120,7 +120,7 @@ This type has no direction or title knob: relationships run top to bottom, from 
 - **Field-value width**: field values wrap to a measured cap (`20 * Theme::spacingUnit`), so long text stacks into extra rows rather than widening a box.
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Requirement\RequirementLayoutEngine` sizes each box to its title, kind band, and key/value rows, then ranks and routes them as a graph (`Layout\Graph\GraphLayout`), each relationship from its source down to its target, around the boxes, with the kind as a `«label»` over a halo. As in Mermaid, `contains` is a solid line from a circled cross on the container, and every other kind a dashed line ending in an open arrowhead.
+`Layout\Requirement\RequirementLayoutEngine` sizes each box to its title, kind band, and key/value rows, then ranks and routes them as a graph (`Layout\Graph\GraphLayout`), each relationship from its source down to its target, around the boxes, with the kind as a `<<label>>` over a halo. As in Mermaid, `contains` is a solid line from a circled cross on the container, and every other kind a dashed line ending in an open arrowhead.
 
 ## Themes
 

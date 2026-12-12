@@ -66,7 +66,7 @@ final class RequirementLayoutEngineTest extends TestCase
         self::assertPathsClearOf($edges, $boxes);
         self::assertNoSharedStretch($edges);
         foreach (['satisfies', 'traces', 'contains', 'derives', 'verifies'] as $kind) {
-            self::assertClearOf(self::boxOf($scene, '«'.$kind.'»'), $boxes);
+            self::assertClearOf(self::boxOf($scene, '<<'.$kind.'>>'), $boxes);
         }
 
         // Every kind but contains is dashed and ends in an open arrowhead on its target.
