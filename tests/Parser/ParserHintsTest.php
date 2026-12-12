@@ -51,6 +51,7 @@ final class ParserHintsTest extends TestCase
         yield 'autonumber with three decimals' => ["sequenceDiagram\n    autonumber 1.125\n    A->>B: hi\n", 'Unsupported sequence diagram syntax at line 2'];
         yield 'a semicolon right after an autonumber number' => ["sequenceDiagram\n    autonumber 10;\n    A->>B: hi\n", 'Mermaid reads no ";" right after an autonumber number'];
         yield 'a semicolon right after an autonumber step' => ["sequenceDiagram\n    autonumber 10 5;\n    A->>B: hi\n", 'Mermaid reads no ";" right after an autonumber number'];
+        yield 'a group span before its label' => ["block-beta\n    block:g:2[\"Label\"]\n        a\n    end\n", 'Mermaid reads the span after the label, as in "block:id[\\"Label\\"]:2"'];
         yield 'an order in a branch name' => ["gitGraph\n    branch \"my order: 1\"\n", 'Unsupported gitGraph syntax at line 2'];
     }
 

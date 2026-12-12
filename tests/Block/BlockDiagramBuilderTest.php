@@ -282,4 +282,43 @@ final class BlockDiagramBuilderTest extends TestCase
             }
         }
     }
+
+    public function testARelationshipMayEndAtAGroupWithoutMakingABlock(): void
+    {
+        $diagram = (new BlockDiagramBuilder())
+            ->beginGroup('g')->block('a')->endGroup()
+            ->relationship('g', 'c')
+            ->build();
+
+        $this->assertSame(['a', 'c'], array_map(static fn (BlockNode $node): string => $node->id, $diagram->nodes));
+        $this->assertSame('g', $diagram->relationships[0]->from);
+    }
+
+    public function testABlockAndAGroupShareNoId(): void
+    {
+        foreach ([
+            static fn () => (new BlockDiagramBuilder())->beginGroup('g')->block('a')->endGroup()->block('g'),
+            static fn () => (new BlockDiagramBuilder())->block('g')->beginGroup('g'),
+            static fn () => new BlockDiagram([new BlockNode('g', 'g', 'g')], [new BlockGroup('g', 'g', ['g'])]),
+        ] as $build) {
+            try {
+                $build();
+                $this->fail('A shared id was accepted.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('"g"', $exception->getMessage());
+            }
+        }
+    }
+
+    public function testAGroupTakesThePlaceOfTheBlockALinkMadeOfItsId(): void
+    {
+        $diagram = (new BlockDiagramBuilder())
+            ->block('a')
+            ->relationship('a', 'g')
+            ->beginGroup('g')->block('h')->endGroup()
+            ->build();
+
+        $this->assertSame(['a', 'h'], array_map(static fn (BlockNode $node): string => $node->id, $diagram->nodes));
+        $this->assertSame(['a', 'g'], $diagram->items());
+    }
 }

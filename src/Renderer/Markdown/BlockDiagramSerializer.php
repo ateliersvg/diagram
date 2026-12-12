@@ -31,11 +31,11 @@ final class BlockDiagramSerializer
         foreach ($diagram->items() as $item) {
             if (\is_int($item)) {
                 $lines[] = '    '.self::space($item);
-            } elseif (isset($nodes[$item])) {
+            } elseif (!isset($groups[$item])) {
                 $lines[] = '    '.$this->blockToken($item, $nodes[$item]->label, 'block', $nodes[$item]->width);
             } else {
                 $group = $groups[$item];
-                $lines[] = '    block:'.$this->blockToken($group->id, $group->label, 'block group', $group->width, true);
+                $lines[] = '    block:'.$this->blockToken($group->id, $group->label, 'block group', $group->width);
                 if (null !== $group->columns) {
                     $lines[] = '        columns '.$group->columns;
                 }
@@ -66,16 +66,17 @@ final class BlockDiagramSerializer
     }
 
     /**
-     * `id["Label"]:2`, or `id:2["Label"]` for a group, as Mermaid reads them.
+     * `id["Label"]:2`, the label before the span, as Mermaid reads a block
+     * and a group alike.
      */
-    private function blockToken(string $id, string $label, string $what, int $width, bool $group = false): string
+    private function blockToken(string $id, string $label, string $what, int $width): string
     {
         $this->assertSerializableId($id, $what.' id');
         $this->assertSerializableText($label, $what.' label');
         $span = 1 === $width ? '' : ':'.$width;
         $text = '["'.MermaidSerializable::lineBreaks($label).'"]';
 
-        return $group ? $id.$span.$text : $id.$text.$span;
+        return $id.$text.$span;
     }
 
     private static function space(int $width): string

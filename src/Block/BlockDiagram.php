@@ -51,7 +51,7 @@ final readonly class BlockDiagram implements DiagramModel
 
         $knownGroups = [];
         foreach ($groups as $group) {
-            if (isset($knownGroups[$group->id])) {
+            if (isset($knownGroups[$group->id]) || isset($knownNodes[$group->id])) {
                 throw new InvalidArgumentException(\sprintf('Duplicate block group id "%s".', $group->id));
             }
             $knownGroups[$group->id] = true;
@@ -69,10 +69,10 @@ final readonly class BlockDiagram implements DiagramModel
         }
 
         foreach ($relationships as $relationship) {
-            if (!isset($knownNodes[$relationship->from])) {
+            if (!isset($knownNodes[$relationship->from]) && !isset($knownGroups[$relationship->from])) {
                 throw new InvalidArgumentException(\sprintf('Block relationship references unknown block "%s".', $relationship->from));
             }
-            if (!isset($knownNodes[$relationship->to])) {
+            if (!isset($knownNodes[$relationship->to]) && !isset($knownGroups[$relationship->to])) {
                 throw new InvalidArgumentException(\sprintf('Block relationship references unknown block "%s".', $relationship->to));
             }
         }

@@ -34,18 +34,20 @@ Reach for it for generic composition sketches: architecture notes, package maps,
 title: Layout kernel
 ---
 block-beta
-    Solver["LayoutSolver"]
+    columns 3
     Grid["Grid"]
+    Solver["LayoutSolver"]
     Text["TextBlock"]
-    block:Primitives["Primitives"]
+    block:Primitives["Primitives"]:3
         Rect["Rect"]
         Insets["Insets"]
     end
     Solver --> Grid
     Solver -- "measures" --> Text
+    Grid --> Rect
 ```
 
-Ids match `[A-Za-z_][A-Za-z0-9_]*`. A block is `id`, `id["Label"]` or `id[Label]`, and several may share a line. `block:id ... end` frames a group, one level deep: nested groups are rejected, never skipped. `columns 3` sets the columns of the diagram, or of the group it stands in; without it, every block sits on one row, as in Mermaid. `space` and `space:2` leave cells empty, and `:2` after a block or a group id makes it span two columns. All of them are kept and written back. The title travels in the frontmatter. Relationship endpoints are declared on first use.
+Ids match `[A-Za-z_][A-Za-z0-9_]*`. A block is `id`, `id["Label"]` or `id[Label]`, and several may share a line. `block:id ... end` frames a group, one level deep: nested groups are rejected, never skipped. `columns 3` sets the columns of the diagram, or of the group it stands in; without it, every block sits on one row, as in Mermaid. `space` and `space:2` leave cells empty, and `:2` after a block (`id["Label"]:2`) or a group (`block:id["Label"]:2`, the span after the label) makes it span two columns. A relationship may end at a group. All of them are kept and written back. The title travels in the frontmatter. Relationship endpoints are declared on first use.
 
 The same grammar is read under the bare `block` header. With `block Solver [Solver]` and `group Core [Core]` lines, that header is the Atelier dialect of earlier releases, which still parses:
 
@@ -71,15 +73,17 @@ use Atelier\Diagram\Diagram;
 
 $diagram = Diagram::block()
     ->title('Layout kernel')
-    ->block('Solver', 'LayoutSolver')           // id + display label
-    ->block('Grid', 'Grid')
+    ->columns(3)
+    ->block('Grid', 'Grid')                     // id + display label
+    ->block('Solver', 'LayoutSolver')
     ->block('Text', 'TextBlock')
-    ->beginGroup('Primitives', 'Primitives')    // open a one-level group
+    ->beginGroup('Primitives', 'Primitives', 3) // a one-level group, three columns wide
         ->block('Rect', 'Rect')
         ->block('Insets', 'Insets')
     ->endGroup()
     ->relationship('Solver', 'Grid')            // directed connector
     ->relationship('Solver', 'Text', 'measures')
+    ->relationship('Grid', 'Rect')
     ->build();
 
 Diagram::of($diagram)->saveSvg('layout-kernel.svg');
@@ -128,7 +132,7 @@ Diagram::of($diagram)->saveSvg('layout-kernel.svg');
 : Closes the current group. Throws if none is open.
 
 `relationship()`
-: Adds a directed connector and auto-declares unknown endpoints with their id as label.
+: Adds a directed connector between blocks or groups, and auto-declares an unknown endpoint as a block with its id as label.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -161,7 +165,7 @@ Diagram::of($diagram)->saveSvg('layout-kernel.svg');
 
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Block\BlockLayoutEngine` follows Mermaid's grid: the blocks, groups and spaces fill `columns` cells row by row in source order, each spanning its width. A cell is as wide as the widest block per column and as tall as the tallest, so the blocks of a grid share one size; a group is a block with a grid of its own, under a header band for its label. A relationship is a straight line between the centres of its blocks, cut at their borders, or the shortest bent path through the gaps when another block stands in the way. Blocks render as rounded rectangles with their label in bold (Mermaid never shows the id); group frames are dashed and light; relationship labels sit over a background halo and are placed to avoid overlapping blocks and group labels.
+`Layout\Block\BlockLayoutEngine` follows Mermaid's grid: the blocks, groups and spaces fill `columns` cells row by row in source order, each spanning its width. A cell is as wide as the widest block per column and as tall as the tallest, so the blocks of a grid share one size, two spacing units apart, more where a relationship label stands between them; a group is a block with a grid of its own, under a header band for its label. A relationship is a straight line between the centres of its blocks (or of a group's frame), cut at their borders, or the shortest bent path through the gaps when another block stands in the way. Blocks render as rounded rectangles with their label in bold (Mermaid never shows the id); group frames are dashed and light; relationship labels sit over a background halo and are placed to avoid overlapping blocks and group labels.
 
 ## Themes
 

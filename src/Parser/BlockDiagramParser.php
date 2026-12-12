@@ -127,7 +127,7 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
             return;
         }
 
-        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_GROUP, '/^block(?::('.$id.'))?(?::(\d+))?'.$label.'$/'))) {
+        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_GROUP, '/^block(?::('.$id.'))?'.$label.'(?::(\d+))?$/'))) {
             if (null !== $groups->current()) {
                 throw ParseErrors::syntax($line, 'Nested block groups are not supported yet', ParserDiagnosticCode::NestedBlock);
             }
@@ -135,8 +135,8 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
             if (null === $groupId || '' === $groupId) {
                 throw ParseErrors::syntax($line, 'A block group needs an id, written "block:id"', ParserDiagnosticCode::UnsupportedSyntax);
             }
-            $text = self::firstFilled($match->optional(3), $match->optional(4));
-            $builder->beginGroup($groupId, $text, self::width($line, $match->optional(2)));
+            $text = self::firstFilled($match->optional(2), $match->optional(3));
+            $builder->beginGroup($groupId, $text, self::width($line, $match->optional(4)));
             $known[$groupId] = true;
             $groups->begin('group', $groupId, $text ?? $groupId, $line);
 

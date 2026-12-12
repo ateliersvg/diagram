@@ -92,8 +92,9 @@ final class BlockLayoutEngineTest extends TestCase
 
     public function testBlocksKeepTheirSourceOrderOnOneRowWithoutColumns(): void
     {
-        require_once dirname(__DIR__, 3).'/examples/block-diagram.php';
-        $scene = (new BlockLayoutEngine())->layout(buildBlockDiagram(), Theme::default());
+        $diagram = Diagram::fromMermaid("block-beta\n    Solver[\"LayoutSolver\"] Grid Text[\"TextBlock\"]\n    block:primitives[\"Primitives\"]\n        Rect\n        Insets\n    end\n    Solver -- \"solves\" --> Grid\n")->getModel();
+        $this->assertInstanceOf(BlockDiagram::class, $diagram);
+        $scene = (new BlockLayoutEngine())->layout($diagram, Theme::default());
         $texts = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode));
         $positions = [];
         foreach ($texts as $text) {
@@ -253,5 +254,104 @@ final class BlockLayoutEngineTest extends TestCase
         }
 
         return $boxes;
+    }
+
+    public function testGapsAreNarrowButWhereALabelStands(): void
+    {
+        $scene = self::scene("block-beta\n    columns 3\n    a b c\n    d e f\n    block:g\n        columns 2\n        h i j k\n    end\n    a -- \"a long link label\" --> b\n    b -- \"down\" --> e\n    h -- \"inside the group\" --> i\n");
+        $blocks = self::blocks($scene);
+        $su = Theme::default()->spacingUnit;
+
+        // Mermaid's few pixels between blocks no label stands between.
+        $this->assertEqualsWithDelta(2.0 * $su, $blocks['c'][0] - $blocks['b'][2], 0.01);
+        $this->assertEqualsWithDelta(3.5 * $su, $blocks['h'][1] - $blocks['d'][3], 0.01);
+        // The labels have room where they stand, and only there.
+        $this->assertGreaterThan(12.0 * $su, $blocks['b'][0] - $blocks['a'][2]);
+        $this->assertGreaterThan(4.0 * $su, $blocks['d'][1] - $blocks['a'][3]);
+        $this->assertGreaterThan(12.0 * $su, $blocks['i'][0] - $blocks['h'][2]);
+        $this->assertEqualsWithDelta($blocks['i'][0] - $blocks['h'][2], $blocks['k'][0] - $blocks['j'][2], 0.01);
+        $this->assertEqualsWithDelta(2.0 * $su, $blocks['j'][1] - $blocks['h'][3], 0.01);
+    }
+
+    public function testALabelStandsOnItsLinkBetweenTheBlocks(): void
+    {
+        $scene = self::scene("block-beta\n    columns 3\n    a space b\n    space c space\n    a -- \"across\" --> b\n    a -- \"slant\" --> c\n");
+        $blocks = self::blocks($scene);
+        $labels = [];
+        foreach ($scene->nodes as $node) {
+            if ($node instanceof TextNode && \in_array($node->text, ['across', 'slant'], true)) {
+                $labels[$node->text] = $node;
+            }
+        }
+
+        // On the straight link, half way between the blocks it joins.
+        $this->assertEqualsWithDelta(($blocks['a'][2] + $blocks['b'][0]) / 2.0, $labels['across']->x, 1.0);
+        $this->assertGreaterThan($blocks['a'][1], $labels['across']->y);
+        $this->assertLessThan($blocks['a'][3], $labels['across']->y);
+        // On the slanted one, between its blocks too, not at its start.
+        $this->assertGreaterThan($blocks['a'][2], $labels['slant']->x);
+        $this->assertLessThan($blocks['c'][0] + 0.01, $labels['slant']->x);
+        $this->assertGreaterThan($blocks['a'][3], $labels['slant']->y);
+        $this->assertLessThan($blocks['c'][1] + 16.0, $labels['slant']->y);
+    }
+
+    public function testALinkMayEndAtAGroup(): void
+    {
+        $scene = self::scene("block-beta\n    block:g\n        a\n    end\n    c\n    g --> c\n");
+        $frame = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && LineStyle::Dashed === $node->style->lineStyle))[0];
+        $line = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode))[0];
+        $blocks = self::blocks($scene);
+
+        $this->assertSame(['a', 'c'], array_keys($blocks));
+        $this->assertEqualsWithDelta($frame->x + $frame->width, $line->x1, 0.01);
+        $this->assertEqualsWithDelta($blocks['c'][0], $line->x2, 0.01);
+    }
+
+    public function testALinkOverTheRowKeepsClearOfTheTitle(): void
+    {
+        $scene = self::scene("---\ntitle: One row\n---\nblock-beta\n    a b c d\n    a --> d\n");
+        $title = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'One row' === $node->text))[0];
+        $path = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && !str_contains($node->data, 'Z')))[0];
+        preg_match_all('/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/', $path->data, $matches, \PREG_SET_ORDER);
+
+        foreach ($matches as $match) {
+            $this->assertGreaterThan($title->y + 2.0 * Theme::default()->spacingUnit, (float) $match[2]);
+        }
+    }
+
+    private static function scene(string $source): Scene
+    {
+        $diagram = Diagram::fromMermaid($source)->getModel();
+        self::assertInstanceOf(BlockDiagram::class, $diagram);
+
+        return (new BlockLayoutEngine())->layout($diagram, Theme::default());
+    }
+
+    public function testTwoLinksRoundTheRowTakeDifferentGaps(): void
+    {
+        $scene = self::scene("block-beta\n    a b c d\n    a --> c\n    b --> d\n");
+        $blocks = self::blocks($scene);
+        $sides = [];
+        foreach ($scene->nodes as $node) {
+            if ($node instanceof PathNode && !str_contains($node->data, 'Z')) {
+                preg_match_all('/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/', $node->data, $matches, \PREG_SET_ORDER);
+                $sides[] = (float) $matches[1][2] < $blocks['a'][1] ? 'above' : 'below';
+            }
+        }
+
+        $this->assertSame(['above', 'below'], $sides);
+    }
+
+    public function testATallBlockIsLeftByTheShortestWayRound(): void
+    {
+        // Going out left and back would cross the block itself: the link goes over or under it.
+        $scene = self::scene("block-beta\n    a[\"one<br>two<br>three<br>four<br>five\"] b c\n    a --> c\n    block:g\n        h\n    end\n    h -- \"in\" --> g\n");
+        $blocks = self::blocks($scene);
+        $path = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && !str_contains($node->data, 'Z')))[0];
+        preg_match_all('/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/', $path->data, $matches, \PREG_SET_ORDER);
+
+        foreach ($matches as $match) {
+            $this->assertGreaterThan($blocks['one'][0], (float) $match[1]);
+        }
     }
 }

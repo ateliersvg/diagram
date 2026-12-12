@@ -40,6 +40,11 @@ final class BlockDiagramBuilder
     private ?string $currentGroupId = null;
 
     /**
+     * @var array<string, true> the blocks a relationship declared, which a group of the same id replaces
+     */
+    private array $implicit = [];
+
+    /**
      * @var array<string, Style>
      */
     private array $classDefs = [];
@@ -68,7 +73,7 @@ final class BlockDiagramBuilder
      */
     public function block(string $id, ?string $label = null, int $width = 1): self
     {
-        if (isset($this->nodes[$id])) {
+        if (isset($this->nodes[$id]) || isset($this->groups[$id])) {
             throw new InvalidArgumentException(\sprintf('Duplicate block id "%s".', $id));
         }
         $this->nodes[$id] = new BlockNode($id, $label ?? $id, $this->currentGroupId, $width);
@@ -125,7 +130,7 @@ final class BlockDiagramBuilder
     }
 
     /**
-     * Opens a group, as Mermaid's `block:id:2["Label"]`.
+     * Opens a group, as Mermaid's `block:id["Label"]:2`.
      *
      * @param int $width the columns it spans
      */
@@ -134,7 +139,12 @@ final class BlockDiagramBuilder
         if (null !== $this->currentGroupId) {
             throw new InvalidArgumentException('Nested block groups are not supported yet.');
         }
-        if (isset($this->groups[$id])) {
+        // A link written before the group made a block of its id: the group takes its place, as in Mermaid.
+        if (isset($this->implicit[$id]) && null === $this->nodes[$id]->groupId) {
+            unset($this->nodes[$id], $this->implicit[$id]);
+            $this->order = array_values(array_filter($this->order, static fn (string|int $item): bool => $item !== $id));
+        }
+        if (isset($this->groups[$id]) || isset($this->nodes[$id])) {
             throw new InvalidArgumentException(\sprintf('Duplicate block group id "%s".', $id));
         }
 
@@ -162,11 +172,12 @@ final class BlockDiagramBuilder
 
     public function relationship(string $from, string $to, ?string $label = null): self
     {
-        if (!isset($this->nodes[$from])) {
-            $this->block($from);
-        }
-        if (!isset($this->nodes[$to])) {
-            $this->block($to);
+        // A link may end at a group, as in Mermaid; any other id becomes a block.
+        foreach ([$from, $to] as $id) {
+            if (!isset($this->nodes[$id]) && !isset($this->groups[$id])) {
+                $this->block($id);
+                $this->implicit[$id] = true;
+            }
         }
 
         $this->relationships[] = new BlockRelationship($from, $to, null !== $label ? new Label($label) : null);

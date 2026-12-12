@@ -39,6 +39,7 @@ final class SyntaxHints
         ],
         'block diagram' => [
             '/<\[/' => 'block arrows are not supported',
+            '/^block:\w+:\d+\[/' => 'Mermaid reads the span after the label, as in "block:id[\"Label\"]:2"',
         ],
     ];
 

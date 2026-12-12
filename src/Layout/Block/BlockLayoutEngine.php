@@ -6,12 +6,13 @@ namespace Atelier\Diagram\Layout\Block;
 
 use Atelier\Diagram\Block\BlockDiagram;
 use Atelier\Diagram\Block\BlockGroup;
-use Atelier\Diagram\Block\BlockRelationship;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
+use Atelier\Diagram\Layout\Support\Channels;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\ElementStyle;
 use Atelier\Diagram\Layout\Support\LabelLines;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\RectBuckets;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
@@ -67,57 +68,105 @@ final class BlockLayoutEngine
     {
         $su = $theme->spacingUnit;
         $margin = 4.0 * $su;
-        $hasRelationshipLabels = [] !== array_filter($diagram->relationships, static fn (BlockRelationship $relationship): bool => null !== $relationship->label);
-        $gap = ($hasRelationshipLabels ? 12.0 : 5.0) * $su;
         $padding = 1.5 * $su;
         $titleHeight = $this->titles->blockHeight($diagram->title, $theme);
         $groupTextStyle = new TextStyle($theme->fontFamily, 0.82 * $theme->fontSize, FontWeight::Normal, TextAnchor::Start, $theme->mutedTextColor);
+        $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
 
         /** @var array<string, array{float, float}> $sizes natural width and height of each block and group */
         $sizes = [];
-        $labels = [];
-        foreach ($diagram->nodes as $node) {
-            $labels[$node->id] = LabelLines::of($this->measurer, $node->label, new TextStyle($theme->fontFamily, $theme->fontSize, ElementStyle::weight($diagram->styles->forElement($node->id), FontWeight::Bold)));
-            $sizes[$node->id] = [max(10.0 * $su, $labels[$node->id]->width + 4.0 * $su), $labels[$node->id]->height + 3.2 * $su];
-        }
+        /** @var array<string, int> $widths */
         $widths = [];
+        /** @var array<string, string|null> $groupOf */
+        $groupOf = [];
         foreach ($diagram->nodes as $node) {
+            $label = LabelLines::of($this->measurer, $node->label, new TextStyle($theme->fontFamily, $theme->fontSize, ElementStyle::weight($diagram->styles->forElement($node->id), FontWeight::Bold)));
+            $sizes[$node->id] = [max(10.0 * $su, $label->width + 4.0 * $su), $label->height + 3.2 * $su];
             $widths[$node->id] = $node->width;
+            $groupOf[$node->id] = $node->groupId;
         }
         /** @var array<string, BlockGroup> $groups */
         $groups = [];
         $headers = [];
+        /** @var array<string, array{items: list<string|int>, cells: array<string, array{int, int, int}>, columns: int, rows: int}> $grids the root's grid, keyed '', and each group's */
+        $grids = [];
         foreach ($diagram->groups as $group) {
             $groups[$group->id] = $group;
             $widths[$group->id] = $group->width;
+            $groupOf[$group->id] = null;
             // A group shows its label when it has one of its own, as in Mermaid.
             $headers[$group->id] = $group->label === $group->id ? null : LabelLines::of($this->measurer, $group->label, $groupTextStyle);
-            $header = null === $headers[$group->id] ? 0.0 : $headers[$group->id]->height + $su;
-            [$cellWidth, $cellHeight, $columns, $rows] = $this->grid($group->items(), $group->columns, $sizes, $widths, $gap);
-            $sizes[$group->id] = [
-                $columns * $cellWidth + ($columns - 1) * $gap + 2.0 * $padding,
-                $rows * $cellHeight + ($rows - 1) * $gap + 2.0 * $padding + $header,
-            ];
+            $grids[$group->id] = $this->cells($group->items(), $group->columns, $widths);
+        }
+        $grids[''] = $this->cells($diagram->items(), $diagram->columns, $widths);
+
+        // Gaps are Mermaid's few pixels, widened where a link label stands in one.
+        /** @var array<string, array<int, float>> $columnGaps */
+        $columnGaps = [];
+        /** @var array<string, array<int, float>> $rowGaps */
+        $rowGaps = [];
+        foreach ($grids as $key => $grid) {
+            $columnGaps[$key] = array_fill(0, $grid['columns'] - 1, 2.0 * $su);
+            $rowGaps[$key] = array_fill(0, $grid['rows'] - 1, 2.0 * $su);
+        }
+        foreach ($diagram->relationships as $relationship) {
+            if (null === $relationship->label) {
+                continue;
+            }
+            $shared = $this->sharedGrid($relationship->from, $relationship->to, $groupOf, $grids);
+            if (null === $shared) {
+                continue;
+            }
+            [$key, [$fromColumn, $fromRow, $fromSpan], [$toColumn, $toRow, $toSpan]] = $shared;
+            $room = $this->connectionLabels->room($relationship->label->text, $theme, $labelStyle);
+            if ($fromRow === $toRow) {
+                // Side by side, the label stands in the column gap between them.
+                $gap = $fromColumn < $toColumn ? $fromColumn + $fromSpan - 1 : $toColumn + $toSpan - 1;
+                if ($gap + 1 === max($fromColumn, $toColumn)) {
+                    $columnGaps[$key][$gap] = max($columnGaps[$key][$gap], $room->width + 1.5 * $su);
+                }
+            } elseif (1 === abs($fromRow - $toRow)) {
+                // One row apart, straight or slanted, it stands in the row gap.
+                $gap = min($fromRow, $toRow);
+                $rowGaps[$key][$gap] = max($rowGaps[$key][$gap], $room->height + 1.5 * $su);
+            }
         }
 
-        [$cellWidth, $cellHeight, $columns, $rows] = $this->grid($diagram->items(), $diagram->columns, $sizes, $widths, $gap);
+        /** @var array<string, array{float, float}> $cellSizes */
+        $cellSizes = [];
+        foreach ($groups as $id => $group) {
+            $cellSizes[$id] = self::cellSize($grids[$id], $sizes, $columnGaps[$id]);
+            $header = null === $headers[$id] ? 0.0 : $headers[$id]->height + $su;
+            $sizes[$id] = [
+                $grids[$id]['columns'] * $cellSizes[$id][0] + array_sum($columnGaps[$id]) + 2.0 * $padding,
+                $grids[$id]['rows'] * $cellSizes[$id][1] + array_sum($rowGaps[$id]) + 2.0 * $padding + $header,
+            ];
+        }
+        [$cellWidth, $cellHeight] = self::cellSize($grids[''], $sizes, $columnGaps['']);
+        $gridWidth = $grids['']['columns'] * $cellWidth + array_sum($columnGaps['']);
+        $gridHeight = $grids['']['rows'] * $cellHeight + array_sum($rowGaps['']);
+        $gaps = [];
+        foreach ($grids as $key => $grid) {
+            $gaps[$key] = [$columnGaps[$key], $rowGaps[$key]];
+        }
         $origin = new Point($margin, $margin + $titleHeight);
 
         // Links that bend round the outer blocks may pass the grid's edge:
         // the grid moves over to keep them off the title and the margin.
-        $frames = $this->frames($diagram, $groups, $headers, $sizes, $widths, $origin, $cellWidth, $cellHeight, $columns, $gap, $padding, $su);
-        $connections = $this->connections($diagram, $frames, $gap, $su);
+        $frames = $this->frames($grids, $gaps, $groups, $headers, $origin, $cellWidth, $cellHeight, $padding, $su);
+        $connections = $this->connections($diagram, $frames, $groupOf, $su);
         [$left, $top, $right, $bottom] = self::extent($connections);
-        $shift = new Point(max(0.0, $origin->x - 1.5 * $su - $left), max(0.0, $origin->y - 1.5 * $su - $top));
+        $room = null === $diagram->title ? 1.5 * $su : 0.0;
+        $shift = new Point(max(0.0, $origin->x - 1.5 * $su - $left), max(0.0, $origin->y - $room - $top));
         if ($shift->x > 0.0 || $shift->y > 0.0) {
             $origin = new Point($origin->x + $shift->x, $origin->y + $shift->y);
-            $frames = $this->frames($diagram, $groups, $headers, $sizes, $widths, $origin, $cellWidth, $cellHeight, $columns, $gap, $padding, $su);
-            $connections = $this->connections($diagram, $frames, $gap, $su);
+            $frames = $this->frames($grids, $gaps, $groups, $headers, $origin, $cellWidth, $cellHeight, $padding, $su);
+            $connections = $this->connections($diagram, $frames, $groupOf, $su);
             [, , $right, $bottom] = self::extent($connections);
         }
 
-        $width = max($origin->x + $columns * $cellWidth + ($columns - 1) * $gap + $margin, $right + $margin, null === $diagram->title ? 0.0 : $this->titles->measure($diagram->title, $theme)->width + 2.0 * $margin);
-        $height = max($origin->y + $rows * $cellHeight + ($rows - 1) * $gap + $margin, $bottom + $margin);
+        $width = max($origin->x + $gridWidth + $margin, $right + $margin, null === $diagram->title ? 0.0 : $this->titles->measure($diagram->title, $theme)->width + 2.0 * $margin);
+        $height = max($origin->y + $gridHeight + $margin, $bottom + $margin);
 
         /** @var list<NodeInterface> $nodes */
         $nodes = [];
@@ -126,12 +175,11 @@ final class BlockLayoutEngine
         }
 
         $clusterStyle = new ShapeStyle($theme->nodeFillColor, $theme->mutedTextColor, 0.8 * $theme->strokeWidth, LineStyle::Dashed, opacity: 0.7);
-        /** @var array<string, Rect> $blocks */
-        $blocks = [];
+        /** @var array<string, Rect> $labelAvoidRects */
+        $labelAvoidRects = [];
         foreach ($diagram->nodes as $node) {
-            $blocks[$node->id] = $frames[$node->id];
+            $labelAvoidRects[$node->id] = $frames[$node->id];
         }
-        $labelAvoidRects = $blocks;
         foreach ($diagram->groups as $group) {
             $frame = $frames[$group->id];
             $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, $clusterStyle, 6.0);
@@ -148,7 +196,6 @@ final class BlockLayoutEngine
         /** @var list<NodeInterface> $relationshipLabelNodes */
         $relationshipLabelNodes = [];
         $style = ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth);
-        $labelStyle = new TextStyle($theme->fontFamily, 0.85 * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->textColor);
         foreach ($diagram->relationships as $index => $relationship) {
             $connection = $connections[$index];
             $start = $connection->startPoint();
@@ -165,7 +212,7 @@ final class BlockLayoutEngine
         $blockStyle = new ShapeStyle($theme->nodeFillColor, $theme->mutedTextColor, 0.85 * $theme->strokeWidth);
         $textStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
         foreach ($diagram->nodes as $node) {
-            $frame = $blocks[$node->id];
+            $frame = $frames[$node->id];
             // The theme, then the block's classes and style on top.
             $styled = $diagram->styles->forElement($node->id);
             $ownLabel = ElementStyle::text($styled, $textStyle, $theme);
@@ -178,31 +225,47 @@ final class BlockLayoutEngine
     }
 
     /**
+     * The grid two link ends share, the group's when both stand in one,
+     * else the root's, and where each end stands in it: column, row, span.
+     * Null for a group and a block of its own.
+     *
+     * @param array<string, string|null>                                                                                         $groupOf
+     * @param array<string, array{items: list<string|int>, cells: array<string, array{int, int, int}>, columns: int, rows: int}> $grids
+     *
+     * @return array{string, array{int, int, int}, array{int, int, int}}|null
+     */
+    private function sharedGrid(string $from, string $to, array $groupOf, array $grids): ?array
+    {
+        if (null !== $groupOf[$from] && $groupOf[$from] === $groupOf[$to]) {
+            return [$groupOf[$from], $grids[$groupOf[$from]]['cells'][$from], $grids[$groupOf[$from]]['cells'][$to]];
+        }
+        $fromItem = $groupOf[$from] ?? $from;
+        $toItem = $groupOf[$to] ?? $to;
+
+        return $fromItem === $toItem ? null : ['', $grids['']['cells'][$fromItem], $grids['']['cells'][$toItem]];
+    }
+
+    /**
      * The frame of every block and group, the grid starting at $origin.
      *
-     * @param array<string, BlockGroup>          $groups
-     * @param array<string, LabelLines|null>     $headers
-     * @param array<string, array{float, float}> $sizes
-     * @param array<string, int>                 $widths
+     * @param array<string, array{items: list<string|int>, cells: array<string, array{int, int, int}>, columns: int, rows: int}> $grids
+     * @param array<string, array{array<int, float>, array<int, float>}>                                                         $gaps
+     * @param array<string, BlockGroup>                                                                                          $groups
+     * @param array<string, LabelLines|null>                                                                                     $headers
      *
      * @return array<string, Rect>
      */
-    private function frames(BlockDiagram $diagram, array $groups, array $headers, array $sizes, array $widths, Point $origin, float $cellWidth, float $cellHeight, int $columns, float $gap, float $padding, float $su): array
+    private function frames(array $grids, array $gaps, array $groups, array $headers, Point $origin, float $cellWidth, float $cellHeight, float $padding, float $su): array
     {
-        $frames = [];
-        foreach ($this->place($diagram->items(), $columns, $widths, $origin, $cellWidth, $cellHeight, $gap) as $id => $frame) {
-            $frames[$id] = $frame;
-            if (!isset($groups[$id])) {
-                continue;
-            }
+        $frames = self::place($grids[''], $gaps[''], $origin, $cellWidth, $cellHeight);
+        foreach ($groups as $id => $group) {
             // A group fills its cells: its own cells grow to fill it.
-            $group = $groups[$id];
+            $frame = $frames[$id];
+            $grid = $grids[$id];
             $header = null === $headers[$id] ? 0.0 : $headers[$id]->height + $su;
-            [, , $innerColumns, $innerRows] = $this->grid($group->items(), $group->columns, $sizes, $widths, $gap);
-            $innerWidth = ($frame->width - 2.0 * $padding - ($innerColumns - 1) * $gap) / $innerColumns;
-            $innerHeight = ($frame->height - 2.0 * $padding - $header - ($innerRows - 1) * $gap) / $innerRows;
-            $inner = new Point($frame->x + $padding, $frame->y + $padding + $header);
-            $frames = [...$frames, ...$this->place($group->items(), $innerColumns, $widths, $inner, $innerWidth, $innerHeight, $gap)];
+            $innerWidth = ($frame->width - 2.0 * $padding - array_sum($gaps[$id][0])) / $grid['columns'];
+            $innerHeight = ($frame->height - 2.0 * $padding - $header - array_sum($gaps[$id][1])) / $grid['rows'];
+            $frames = [...$frames, ...self::place($grid, $gaps[$id], new Point($frame->x + $padding, $frame->y + $padding + $header), $innerWidth, $innerHeight)];
         }
 
         return $frames;
@@ -212,22 +275,42 @@ final class BlockLayoutEngine
      * One connection per relationship, each kept off the lines of those
      * before it where it can be.
      *
-     * @param array<string, Rect> $frames
+     * @param array<string, Rect>        $frames
+     * @param array<string, string|null> $groupOf
      *
      * @return list<OrthogonalConnection>
      */
-    private function connections(BlockDiagram $diagram, array $frames, float $gap, float $su): array
+    private function connections(BlockDiagram $diagram, array $frames, array $groupOf, float $su): array
     {
         $blocks = [];
         foreach ($diagram->nodes as $node) {
             $blocks[$node->id] = $frames[$node->id];
         }
+        $index = RectBuckets::of($blocks, 10.0 * $su);
+        // Bent paths run through the gaps, beside every block and group.
+        $xs = [];
+        $ys = [];
+        foreach ($frames as $frame) {
+            $xs[] = $frame->x - $su;
+            $xs[] = $frame->x + $frame->width + $su;
+            $ys[] = $frame->y - $su;
+            $ys[] = $frame->y + $frame->height + $su;
+        }
+        $channels = [array_values(array_unique($xs)), array_values(array_unique($ys))];
         $connections = [];
-        $used = [];
+        $used = ['h' => [], 'v' => []];
         foreach ($diagram->relationships as $relationship) {
-            $connection = $this->connect($relationship->from, $relationship->to, $blocks, $used, $gap, $su);
+            // A link to a group passes over the blocks inside it.
+            $skip = array_fill_keys([$relationship->from, $relationship->to], true);
+            foreach ($groupOf as $id => $group) {
+                if (null !== $group && ($group === $relationship->from || $group === $relationship->to)) {
+                    $skip[$id] = true;
+                }
+            }
+            $outer = [$frames[$groupOf[$relationship->from] ?? $relationship->from], $frames[$groupOf[$relationship->to] ?? $relationship->to]];
+            $connection = $this->connect($frames[$relationship->from], $frames[$relationship->to], $outer, $index, $skip, $channels, $used, $su);
             for ($i = 1; $i < \count($connection->points); ++$i) {
-                $used[] = [$connection->points[$i - 1], $connection->points[$i]];
+                $used = self::used($used, $connection->points[$i - 1], $connection->points[$i]);
             }
             $connections[] = $connection;
         }
@@ -255,80 +338,78 @@ final class BlockLayoutEngine
     }
 
     /**
-     * The cell size, columns and rows of a grid: a cell as wide as the
-     * widest item per column it spans, as tall as the tallest item.
+     * Where each item of a grid stands, filled row by row as Mermaid fills
+     * it, and the grid's columns and rows: every item on one row without
+     * columns.
      *
-     * @param list<string|int>                   $items
-     * @param array<string, array{float, float}> $sizes
-     * @param array<string, int>                 $widths
+     * @param list<string|int>   $items
+     * @param array<string, int> $widths
      *
-     * @return array{float, float, int, int}
+     * @return array{items: list<string|int>, cells: array<string, array{int, int, int}>, columns: int, rows: int}
      */
-    private function grid(array $items, ?int $columns, array $sizes, array $widths, float $gap): array
+    private function cells(array $items, ?int $columns, array $widths): array
     {
-        $spans = array_map(static fn (string|int $item): int => \is_int($item) ? $item : $widths[$item], $items);
-        $columns ??= array_sum($spans);
-        $cellWidth = 0.0;
-        $cellHeight = 0.0;
-        foreach ($items as $index => $item) {
-            if (\is_string($item)) {
-                $span = min($spans[$index], $columns);
-                $cellWidth = max($cellWidth, ($sizes[$item][0] - ($span - 1) * $gap) / $span);
-                $cellHeight = max($cellHeight, $sizes[$item][1]);
-            }
-        }
-
-        return [$cellWidth, $cellHeight, $columns, $this->rows($spans, $columns)];
-    }
-
-    /**
-     * @param list<int> $spans
-     */
-    private function rows(array $spans, int $columns): int
-    {
+        $columns ??= max(1, array_sum(array_map(static fn (string|int $item): int => \is_int($item) ? $item : $widths[$item], $items)));
+        $cells = [];
         $row = 0;
         $column = 0;
-        foreach ($spans as $span) {
-            $span = min($span, $columns);
+        foreach ($items as $item) {
+            $span = min(\is_int($item) ? $item : $widths[$item], $columns);
             // An item that does not fit what is left of a row starts the next.
             if ($column > 0 && $column + $span > $columns) {
                 ++$row;
                 $column = 0;
             }
+            if (\is_string($item)) {
+                $cells[$item] = [$column, $row, $span];
+            }
             $column += $span;
         }
 
-        return $row + 1;
+        return ['items' => $items, 'cells' => $cells, 'columns' => $columns, 'rows' => $row + 1];
     }
 
     /**
-     * The frame of each block and group of a grid, filled row by row.
+     * A cell as wide as the widest item per column it spans, the gaps it
+     * spans taken off, and as tall as the tallest item.
      *
-     * @param list<string|int>   $items
-     * @param array<string, int> $widths
+     * @param array{items: list<string|int>, cells: array<string, array{int, int, int}>, columns: int, rows: int} $grid
+     * @param array<string, array{float, float}>                                                                  $sizes
+     * @param array<int, float>                                                                                   $columnGaps
+     *
+     * @return array{float, float}
+     */
+    private static function cellSize(array $grid, array $sizes, array $columnGaps): array
+    {
+        $width = 0.0;
+        $height = 0.0;
+        foreach ($grid['cells'] as $id => [$column, , $span]) {
+            $spanned = array_sum(\array_slice($columnGaps, $column, $span - 1));
+            $width = max($width, ($sizes[$id][0] - $spanned) / $span);
+            $height = max($height, $sizes[$id][1]);
+        }
+
+        return [$width, $height];
+    }
+
+    /**
+     * The frame of each block and group of a grid.
+     *
+     * @param array{items: list<string|int>, cells: array<string, array{int, int, int}>, columns: int, rows: int} $grid
+     * @param array{array<int, float>, array<int, float>}                                                         $gaps
      *
      * @return array<string, Rect>
      */
-    private function place(array $items, int $columns, array $widths, Point $origin, float $cellWidth, float $cellHeight, float $gap): array
+    private static function place(array $grid, array $gaps, Point $origin, float $cellWidth, float $cellHeight): array
     {
         $frames = [];
-        $row = 0;
-        $column = 0;
-        foreach ($items as $item) {
-            $span = min(\is_int($item) ? $item : $widths[$item], $columns);
-            if ($column > 0 && $column + $span > $columns) {
-                ++$row;
-                $column = 0;
-            }
-            if (\is_string($item)) {
-                $frames[$item] = new Rect(
-                    $origin->x + $column * ($cellWidth + $gap),
-                    $origin->y + $row * ($cellHeight + $gap),
-                    $span * $cellWidth + ($span - 1) * $gap,
-                    $cellHeight,
-                );
-            }
-            $column += $span;
+        foreach ($grid['cells'] as $id => [$column, $row, $span]) {
+            $frames[$id] = new Rect(
+                $origin->x + $column * $cellWidth + array_sum(\array_slice($gaps[0], 0, $column)),
+                $origin->y + $row * $cellHeight + array_sum(\array_slice($gaps[1], 0, $row)),
+                $span * $cellWidth + array_sum(\array_slice($gaps[0], $column, $span - 1)),
+                $cellHeight,
+            );
         }
 
         return $frames;
@@ -337,16 +418,17 @@ final class BlockLayoutEngine
     /**
      * Straight from centre to centre, cut at the borders, as in Mermaid;
      * when another block is in the way, the shortest path through the gaps
-     * that misses every block.
+     * that misses every block. Candidates are tried shortest first, and
+     * none longer than the best found.
      *
-     * @param array<string, Rect>       $blocks
-     * @param list<array{Point, Point}> $used   the segments of the links drawn before
+     * @param array{Rect, Rect}                                                                                       $outer    the frames of the items of the root grid holding either end
+     * @param array<string, true>                                                                                     $skip     the blocks the link may pass over: its ends and what they hold
+     * @param array{list<float>, list<float>}                                                                         $channels the x of the vertical gaps and the y of the horizontal ones
+     * @param array{h: array<int, list<array{float, float, float}>>, v: array<int, list<array{float, float, float}>>} $used     the square segments of the links drawn before
      */
-    private function connect(string $from, string $to, array $blocks, array $used, float $gap, float $su): OrthogonalConnection
+    private function connect(Rect $source, Rect $target, array $outer, RectBuckets $blocks, array $skip, array $channels, array $used, float $su): OrthogonalConnection
     {
-        $source = $blocks[$from];
-        $target = $blocks[$to];
-        $others = array_values(array_filter($blocks, static fn (string $id): bool => $id !== $from && $id !== $to, \ARRAY_FILTER_USE_KEY));
+        $bend = 5.0 * $su;
         $s = self::centre($source);
         $t = self::centre($target);
 
@@ -364,36 +446,31 @@ final class BlockLayoutEngine
             $t = new Point($s->x, $t->y);
         }
 
-        $candidates = [[$s, $t]];
+        $candidates = [[$s, $t], [$s, new Point($t->x, $s->y), $t], [$s, new Point($s->x, $t->y), $t]];
         // Bent paths through the gaps: out of one side, along a gap, into the other.
-        $xs = [];
-        $ys = [];
-        foreach ($blocks as $block) {
-            $xs[] = $block->x - $gap / 2.0;
-            $xs[] = $block->x + $block->width + $gap / 2.0;
-            $ys[] = $block->y - $gap / 2.0;
-            $ys[] = $block->y + $block->height + $gap / 2.0;
-        }
-        foreach (array_unique($ys) as $y) {
+        foreach (Channels::between($channels[1], $s->y, $t->y) as $y) {
             $candidates[] = [$s, new Point($s->x, $y), new Point($t->x, $y), $t];
         }
-        foreach (array_unique($xs) as $x) {
+        foreach (Channels::between($channels[0], $s->x, $t->x) as $x) {
             $candidates[] = [$s, new Point($x, $s->y), new Point($x, $t->y), $t];
         }
-        $candidates[] = [$s, new Point($t->x, $s->y), $t];
-        $candidates[] = [$s, new Point($s->x, $t->y), $t];
+        $costs = array_map(static fn (array $points): float => self::length($points) + (\count($points) - 2) * $bend, $candidates);
+        asort($costs);
 
         $best = null;
-        $bestLength = \INF;
-        foreach ($candidates as $points) {
-            $points = self::clipped($points, $source, $target);
-            if (null === $points || !self::clear($points, $others, 0.25 * $su)) {
+        $bestCost = \INF;
+        foreach ($costs as $index => $cost) {
+            if ($cost >= $bestCost - 0.01) {
+                break;
+            }
+            $points = self::clipped($candidates[$index], $source, $target);
+            if (null === $points || !self::clear($points, $blocks, $skip, 0.25 * $su)) {
                 continue;
             }
-            $length = self::length($points) + (\count($points) - 2) * $gap + self::overlaps($points, $used) * 4.0 * $gap;
-            if ($length < $bestLength - 0.01) {
+            $cost += self::overlaps($points, $used) * 4.0 * $bend;
+            if ($cost < $bestCost - 0.01) {
                 $best = $points;
-                $bestLength = $length;
+                $bestCost = $cost;
             }
         }
         $points = $best ?? self::clipped([$s, $t], $source, $target) ?? [$s, $t];
@@ -404,8 +481,16 @@ final class BlockLayoutEngine
         $length = hypot($end->x - $last->x, $end->y - $last->y);
         $tangent = $length > 0.0 ? new Point(($end->x - $last->x) / $length, ($end->y - $last->y) / $length) : new Point(0.0, 1.0);
         $middle = intdiv($count - 1, 2);
-        $label = new Point(($points[$middle]->x + $points[$middle + 1]->x) / 2.0, ($points[$middle]->y + $points[$middle + 1]->y) / 2.0);
-        $segments = 2 === $count ? OrthogonalConnection::segmentsForPoints([$points[0], new Point($points[0]->x, $points[1]->y)]) : OrthogonalConnection::segmentsForPoints($points);
+        [$from, $to] = [$points[$middle], $points[$middle + 1]];
+        if (2 === $count) {
+            // A line out of a group or into one: its label stands between the group and the other end.
+            $from = self::inside($outer[0], $from) ? self::exit($outer[0], $from, $to) ?? $from : $from;
+            $to = self::inside($outer[1], $to) ? self::exit($outer[1], $to, $from) ?? $to : $to;
+        }
+        $label = new Point(($from->x + $to->x) / 2.0, ($from->y + $to->y) / 2.0);
+        // A slanted line has no square segment: the label sits on a short one at its middle.
+        $slanted = 2 === $count && abs($points[0]->x - $points[1]->x) > 0.01 && abs($points[0]->y - $points[1]->y) > 0.01;
+        $segments = OrthogonalConnection::segmentsForPoints($slanted ? [new Point($label->x, $label->y - 0.5), new Point($label->x, $label->y + 0.5)] : (2 === $count ? [$from, $to] : $points));
 
         return new OrthogonalConnection(new Port($points[0], PortSide::Bottom), new Port($end, PortSide::Top), $points, $segments, $label, $tangent);
     }
@@ -464,14 +549,16 @@ final class BlockLayoutEngine
     }
 
     /**
-     * @param list<Point> $points
-     * @param list<Rect>  $blocks
+     * Whether the path keeps $clearance off every block but those of $skip.
+     *
+     * @param list<Point>         $points
+     * @param array<string, true> $skip
      */
-    private static function clear(array $points, array $blocks, float $clearance): bool
+    private static function clear(array $points, RectBuckets $blocks, array $skip, float $clearance): bool
     {
         for ($i = 1; $i < \count($points); ++$i) {
-            foreach ($blocks as $block) {
-                if (self::crosses($points[$i - 1], $points[$i], $block, $clearance)) {
+            foreach ($blocks->near($points[$i - 1], $points[$i], $clearance) as $id) {
+                if (!isset($skip[$id]) && self::crosses($points[$i - 1], $points[$i], $blocks->rect($id), $clearance)) {
                     return false;
                 }
             }
@@ -515,23 +602,47 @@ final class BlockLayoutEngine
     }
 
     /**
+     * $used with the segment $a $b: a horizontal one by its rounded y, a
+     * vertical one by its rounded x, as low end, high end and line.
+     *
+     * @param array{h: array<int, list<array{float, float, float}>>, v: array<int, list<array{float, float, float}>>} $used
+     *
+     * @return array{h: array<int, list<array{float, float, float}>>, v: array<int, list<array{float, float, float}>>}
+     */
+    private static function used(array $used, Point $a, Point $b): array
+    {
+        if (abs($a->y - $b->y) < 0.5) {
+            $used['h'][(int) round($a->y)][] = [min($a->x, $b->x), max($a->x, $b->x), $a->y];
+        } elseif (abs($a->x - $b->x) < 0.5) {
+            $used['v'][(int) round($a->x)][] = [min($a->y, $b->y), max($a->y, $b->y), $a->x];
+        }
+
+        return $used;
+    }
+
+    /**
      * How many segments of $points run along a segment of $used.
      *
-     * @param list<Point>               $points
-     * @param list<array{Point, Point}> $used
+     * @param list<Point>                                                                                             $points
+     * @param array{h: array<int, list<array{float, float, float}>>, v: array<int, list<array{float, float, float}>>} $used
      */
     private static function overlaps(array $points, array $used): int
     {
         $count = 0;
         for ($i = 1; $i < \count($points); ++$i) {
             [$a, $b] = [$points[$i - 1], $points[$i]];
-            foreach ($used as [$c, $d]) {
-                $horizontal = abs($a->y - $b->y) < 0.5 && abs($c->y - $d->y) < 0.5 && abs($a->y - $c->y) < 0.5
-                    && min(max($a->x, $b->x), max($c->x, $d->x)) - max(min($a->x, $b->x), min($c->x, $d->x)) > 1.0;
-                $vertical = abs($a->x - $b->x) < 0.5 && abs($c->x - $d->x) < 0.5 && abs($a->x - $c->x) < 0.5
-                    && min(max($a->y, $b->y), max($c->y, $d->y)) - max(min($a->y, $b->y), min($c->y, $d->y)) > 1.0;
-                if ($horizontal || $vertical) {
-                    ++$count;
+            if (abs($a->y - $b->y) < 0.5) {
+                [$kind, $at, $low, $high] = ['h', $a->y, min($a->x, $b->x), max($a->x, $b->x)];
+            } elseif (abs($a->x - $b->x) < 0.5) {
+                [$kind, $at, $low, $high] = ['v', $a->x, min($a->y, $b->y), max($a->y, $b->y)];
+            } else {
+                continue;
+            }
+            for ($key = (int) round($at) - 1; $key <= (int) round($at) + 1; ++$key) {
+                foreach ($used[$kind][$key] ?? [] as [$from, $to, $line]) {
+                    if (abs($line - $at) < 0.5 && min($high, $to) - max($low, $from) > 1.0) {
+                        ++$count;
+                    }
                 }
             }
         }
