@@ -118,7 +118,7 @@ Diagram::of($diagram)->saveSvg('skills.svg');
 
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Venn\VennLayoutEngine` uses fixed schematic geometry: 2 sets as equal circles side by side, 3 sets on an equilateral triangle. Set labels sit outside the circles, A and B above, each over its circle's outer half and wrapped to fit, C below, with the cardinality in a smaller muted line under the name; region labels sit at approximate region centroids. A `targetSize()` diagram keeps the set labels outside too and shrinks the circles to leave them room. The radius grows automatically when a region label is wider than the default circle.
+`Layout\Venn\VennLayoutEngine` uses fixed schematic geometry: 2 sets as equal circles side by side, 3 sets on an equilateral triangle. Set labels sit outside the circles, A and B above, each over its circle's outer half and wrapped to fit, C below, with the cardinality in a smaller muted line under the name; region labels sit at approximate region centroids, wrapped inside the largest circle that fits their region (0.95 of it, as Mermaid sizes them), so they never cross an outline. The radius grows, up to 20 spacing units, until every region label fits; past that a label is written a size smaller, then cut short with an ellipsis. A `targetSize()` diagram keeps the set labels outside too and shrinks the circles to leave them room; when that would leave the circles less than half the room they have without names, the names drop their cardinality, then take a smaller font, then are left out.
 
 <img src="../images/venn-diagram-two-sets.svg" alt="Two overlapping sets with labelled regions">
 

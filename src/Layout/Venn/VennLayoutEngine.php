@@ -20,12 +20,9 @@ use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Contrast;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Diagram\Venn\VennDiagram;
-use Atelier\Layout\Alignment;
-use Atelier\Layout\Element\TextBlock;
 use Atelier\Layout\Geometry\BoxModel;
 use Atelier\Layout\Geometry\Insets;
 use Atelier\Layout\Geometry\Rect;
-use Atelier\Layout\LayoutContext;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
@@ -39,13 +36,17 @@ use Atelier\Layout\Text\TextMeasurerInterface;
  * accent colors at 0.3 opacity so intersections read visually. Set names,
  * with their cardinality below them when given, sit outside the circles
  * (above A/B, over each circle's outer half, below C); region labels sit
- * at approximate region centroids. When the diagram opts in, a set ->
+ * at approximate region centroids, wrapped inside 0.95 of the largest
+ * circle that fits their region, as Mermaid sizes them. When the diagram opts in, a set ->
  * color legend sits at the bottom left.
  */
 final class VennLayoutEngine
 {
     /** Circle radius, in theme spacing units (grown to fit wide region labels). */
     private const float RADIUS_UNITS = 10.0;
+
+    /** The radius region labels may grow the circles to, in theme spacing units. */
+    private const float MAX_RADIUS_UNITS = 20.0;
 
     /** Distance between circle centers, as a fraction of the radius. */
     private const float CENTER_DISTANCE_FACTOR = 1.2;
@@ -80,6 +81,15 @@ final class VennLayoutEngine
     /** Cardinality font size, as a factor of the theme font size. */
     private const float CARDINALITY_SCALE = 0.86;
 
+    /** Region label font size, as a factor of the theme font size. */
+    private const float REGION_SCALE = 0.86;
+
+    /** The step down a label takes when it does not fit at its size. */
+    private const float SMALLER = 0.78;
+
+    /** How much of the circle inscribed in its region a label's box spans, as in Mermaid. */
+    private const float REGION_FILL = 0.95;
+
     private readonly TitleArtist $titles;
     private readonly LegendArtist $legends;
 
@@ -99,39 +109,34 @@ final class VennLayoutEngine
         $unit = $theme->spacingUnit;
         $margin = self::MARGIN_UNITS * $unit;
         $labelGap = self::LABEL_GAP_UNITS * $unit;
-
-        // Radius from theme spacing, grown for label pressure without letting
-        // long prose turn the whole Venn into a text billboard.
-        $radius = self::RADIUS_UNITS * $unit;
-        foreach ($diagram->regionLabels as $label) {
-            $width = min(12.0 * $unit, $this->textMeasurer->measureLine($label->text, $theme->fontSize)->width);
-            $radius = max($radius, $width / 2.0 + $unit);
-        }
-
-        $distance = self::CENTER_DISTANCE_FACTOR * $radius;
         $isTriple = 3 === \count($diagram->sets);
-        $rowOffset = $distance * sqrt(3.0) / 2.0;
+        $regionFont = self::REGION_SCALE * $theme->fontSize;
 
-        // Relative coordinates: x = 0 at the arrangement center, y = 0 at the top of the circles.
-        $centers = [
-            'A' => [-$distance / 2.0, $radius],
-            'B' => [$distance / 2.0, $radius],
-        ];
-        if ($isTriple) {
-            $centers['C'] = [0.0, $radius + $rowOffset];
+        // The circles grow, up to a cap, until every region label fits its region at its size.
+        $sides = $this->regionSides($isTriple);
+        $radius = self::RADIUS_UNITS * $unit;
+        $fitsAll = function (float $radius) use ($diagram, $sides, $regionFont): bool {
+            foreach ($diagram->regionLabels as $region => $label) {
+                if (null === $this->fit($label->text, $regionFont, $sides[$region] * $radius)) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
+        while ($radius < self::MAX_RADIUS_UNITS * $unit && !$fitsAll($radius)) {
+            $radius = min(self::MAX_RADIUS_UNITS * $unit, $radius + $unit / 4.0);
         }
-        $circlesHeight = $isTriple ? 2.0 * $radius + $rowOffset : 2.0 * $radius;
-        $regionAnchors = $this->regionAnchors($centers, $radius);
-        [$setLabels, $topBand, $bottomBand] = $this->setLabels($diagram, $theme, $centers, $radius);
 
-        // Horizontal extent: circles plus anything text might overhang, all symmetric about x = 0.
-        $halfWidth = $distance / 2.0 + $radius;
+        $centers = $this->centers($isTriple, $radius);
+        $circlesHeight = $this->heightFactor($isTriple) * $radius;
+        $regionAnchors = $this->regionAnchors($centers, $radius);
+        [$setLabels, $topBand, $bottomBand] = $this->setLabels($diagram, $theme, $centers, $radius, 1.0, true);
+
+        // Horizontal extent: circles plus the names, all symmetric about x = 0; region labels stay inside.
+        $halfWidth = self::CENTER_DISTANCE_FACTOR * $radius / 2.0 + $radius;
         foreach ($setLabels as [$x, $name, $count]) {
             $halfWidth = max($halfWidth, abs($x) + max($name->width, $count->width ?? 0.0) / 2.0);
-        }
-        foreach ($diagram->regionLabels as $region => $label) {
-            $width = min($this->regionBoxWidth($isTriple, $radius, $unit), $this->textMeasurer->measureLine($label->text, 0.86 * $theme->fontSize)->width);
-            $halfWidth = max($halfWidth, abs($regionAnchors[$region][0]) + $width / 2.0);
         }
         if (null !== $diagram->title) {
             $halfWidth = max($halfWidth, $this->titles->measure($diagram->title, $theme)->width / 2.0);
@@ -173,19 +178,8 @@ final class VennLayoutEngine
         $canvasHeight = $contentBottom + $margin;
 
         $nodes = [...$nodes, ...$this->circles($diagram, $theme, $centers, $radius, $offsetX, $circlesTop, $theme->strokeWidth, null)];
-        $nodes = [...$nodes, ...$this->setLabelNodes($setLabels, $theme, $offsetX, $circlesTop - $labelGap, $circlesBottom + $labelGap)];
-
-        $regionFontSize = 0.86 * $theme->fontSize;
-        $regionBoxHeight = 3.4 * $this->textMeasurer->measureLine('M', $theme->fontSize)->height;
-        foreach (VennDiagram::REGIONS as $region) {
-            $label = $diagram->regionLabels[$region] ?? null;
-            if (null === $label) {
-                continue;
-            }
-            [$x, $y] = $regionAnchors[$region];
-            $boxWidth = $this->regionBoxWidth($isTriple, $radius, $unit);
-            $nodes = [...$nodes, ...$this->regionNodes($region, $label->text, $regionFontSize, new Rect($offsetX + $x - $boxWidth / 2.0, $circlesTop + $y - $regionBoxHeight / 2.0, $boxWidth, $regionBoxHeight), $diagram, $theme, false)];
-        }
+        $nodes = [...$nodes, ...$this->setLabelNodes($setLabels, $offsetX, $circlesTop - $labelGap, $circlesBottom + $labelGap)];
+        $nodes = [...$nodes, ...$this->regionLabelNodes($diagram, $theme, $regionAnchors, $sides, $radius, 1.0, $offsetX, $circlesTop)];
 
         if (null !== $legend) {
             $nodes = [...$nodes, ...$this->legends->nodes($legend, $theme, $margin, $legendTop)];
@@ -196,62 +190,193 @@ final class VennLayoutEngine
 
     /**
      * The schematic fitted to a fixed canvas: the set names keep their
-     * bands outside the circles, which shrink to leave them room.
+     * bands outside the circles, which shrink to leave them room. When the
+     * circles would shrink below 0.6 of the room they have without names,
+     * the names drop their cardinality, then take a smaller font, then go.
      */
     private function layoutTargeted(VennDiagram $diagram, Theme $theme, float $canvasWidth, float $canvasHeight): Scene
     {
         $outer = new Rect(0.0, 0.0, $canvasWidth, $canvasHeight);
         $content = (new BoxModel($outer, $this->percentInsets($canvasWidth, $canvasHeight, $diagram->paddingPercent)))->contentRect();
         $isTriple = 3 === \count($diagram->sets);
-        $distanceFactor = self::CENTER_DISTANCE_FACTOR;
-        // The circles are 2 + d wide and, for three sets, 2 + d * sqrt(3) / 2 high, in radii.
-        $heightFactor = $isTriple ? 2.0 + $distanceFactor * sqrt(3.0) / 2.0 : 2.0;
-        $labelGap = self::LABEL_GAP_UNITS * $theme->spacingUnit;
-        $fit = static fn (float $bands): float => max(0.0, min($content->width / (2.0 + $distanceFactor), ($content->height - $bands) / $heightFactor));
-        $relative = static function (float $radius) use ($distanceFactor, $isTriple): array {
-            $distance = $distanceFactor * $radius;
-            $centers = ['A' => [-$distance / 2.0, $radius], 'B' => [$distance / 2.0, $radius]];
-            if ($isTriple) {
-                $centers['C'] = [0.0, $radius + $distance * sqrt(3.0) / 2.0];
+        $unit = $theme->spacingUnit;
+        $labelGap = self::LABEL_GAP_UNITS * $unit;
+        $heightFactor = $this->heightFactor($isTriple);
+        $fit = static fn (float $bands): float => max(0.0, min($content->width / (2.0 + self::CENTER_DISTANCE_FACTOR), ($content->height - $bands) / $heightFactor));
+        $bands = static fn (float $top, float $bottom): float => $top + $labelGap + ($isTriple ? $bottom + $labelGap : 0.0);
+
+        // Each name keeps to its own half of the canvas, a spacing unit from its edge.
+        $maxWidth = $content->width / 2.0 - 2.0 * $unit;
+        $roomy = $fit(0.0);
+        $radius = $roomy;
+        $setLabels = [];
+        $topBand = 0.0;
+        $bottomBand = 0.0;
+        foreach ([[1.0, true], [1.0, false], [self::SMALLER, false]] as [$scale, $withCounts]) {
+            if ($maxWidth < 3.0 * $unit * $scale) {
+                break;
             }
+            // The bands depend on how the names wrap, which depends on the radius: measured at the
+            // radius without them, then again at the radius they leave.
+            [, $top, $bottom] = $this->setLabels($diagram, $theme, $this->centers($isTriple, $roomy), $roomy, $scale, $withCounts, $maxWidth);
+            $candidate = $fit($bands($top, $bottom));
+            [$labels, $top, $bottom] = $this->setLabels($diagram, $theme, $this->centers($isTriple, $candidate), $candidate, $scale, $withCounts, $maxWidth);
+            if ($candidate >= 0.5 * $roomy && $bands($top, $bottom) + $heightFactor * $candidate <= $content->height) {
+                [$radius, $setLabels, $topBand, $bottomBand] = [$candidate, $labels, $top, $bottom];
+                break;
+            }
+        }
 
-            return $centers;
-        };
-
-        // The bands depend on how the names wrap, which depends on the radius: measured at the radius
-        // without them, then again at the radius they leave.
-        $radius = $fit(0.0);
-        // Each name keeps to its own half of the canvas.
-        $maxWidth = $content->width / 2.0 - $theme->spacingUnit;
-        [, $topBand, $bottomBand] = $this->setLabels($diagram, $theme, $relative($radius), $radius, $maxWidth);
-        $radius = $fit($topBand + $labelGap + ($isTriple ? $bottomBand + $labelGap : 0.0));
-        $centers = $relative($radius);
-        [$setLabels, $topBand, $bottomBand] = $this->setLabels($diagram, $theme, $centers, $radius, $maxWidth);
-
+        $centers = $this->centers($isTriple, $radius);
         $circlesHeight = $heightFactor * $radius;
-        $used = $topBand + $labelGap + $circlesHeight + ($isTriple ? $labelGap + $bottomBand : 0.0);
-        $circlesTop = $content->y + ($content->height - $used) / 2.0 + $topBand + $labelGap;
+        $used = [] === $setLabels ? $circlesHeight : $bands($topBand, $bottomBand) + $circlesHeight;
+        $circlesTop = $content->y + ($content->height - $used) / 2.0 + ([] === $setLabels ? 0.0 : $topBand + $labelGap);
         $centerX = $content->x + $content->width / 2.0;
         $strokeWidth = $diagram->circleStrokeWidth > 0.0 ? $diagram->circleStrokeWidth : $theme->strokeWidth;
 
         $nodes = $this->circles($diagram, $theme, $centers, $radius, $centerX, $circlesTop, $strokeWidth, $diagram->circleStrokeWidth > 0.0 ? $theme->nodeStrokeColor : null);
-        $nodes = [...$nodes, ...$this->setLabelNodes($setLabels, $theme, $centerX, $circlesTop - $labelGap, $circlesTop + $circlesHeight + $labelGap)];
-
-        $regionAnchors = $this->regionAnchors($centers, $radius);
-        foreach (VennDiagram::REGIONS as $region) {
-            $label = $diagram->regionLabels[$region] ?? null;
-            if (null === $label || !isset($regionAnchors[$region])) {
-                continue;
-            }
-            [$x, $y] = $regionAnchors[$region];
-            $boxWidth = min($radius, $this->regionBoxWidth($isTriple, $radius, 1_000.0));
-            // Two sets leave a region as tall as the radius; three, half of it.
-            $boxHeight = $isTriple ? $radius / 2.0 : $radius;
-            $safe = $this->insetBy(new Rect($centerX + $x - $boxWidth / 2.0, $circlesTop + $y - $boxHeight / 2.0, $boxWidth, $boxHeight), $diagram->innerPaddingPercent);
-            $nodes = [...$nodes, ...$this->regionNodes($region, $label->text, $theme->fontSize, $safe, $diagram, $theme, true)];
-        }
+        $nodes = [...$nodes, ...$this->setLabelNodes($setLabels, $centerX, $circlesTop - $labelGap, $circlesTop + $circlesHeight + $labelGap)];
+        $inset = 1.0 - 2.0 * $diagram->innerPaddingPercent / 100.0;
+        $nodes = [...$nodes, ...$this->regionLabelNodes($diagram, $theme, $this->regionAnchors($centers, $radius), $this->regionSides($isTriple), $radius, $inset, $centerX, $circlesTop)];
 
         return new Scene($canvasWidth, $canvasHeight, $theme->backgroundColor, $nodes, title: $diagram->title?->text);
+    }
+
+    /**
+     * Circle centers relative to the arrangement: x = 0 at its center,
+     * y = 0 at the top of the circles.
+     *
+     * @return array<string, array{float, float}>
+     */
+    private function centers(bool $isTriple, float $radius): array
+    {
+        $distance = self::CENTER_DISTANCE_FACTOR * $radius;
+        $centers = ['A' => [-$distance / 2.0, $radius], 'B' => [$distance / 2.0, $radius]];
+        if ($isTriple) {
+            $centers['C'] = [0.0, $radius + $distance * sqrt(3.0) / 2.0];
+        }
+
+        return $centers;
+    }
+
+    /**
+     * The height of the circles, in radii: 2, or 2 + d * sqrt(3) / 2 for three sets.
+     */
+    private function heightFactor(bool $isTriple): float
+    {
+        return $isTriple ? 2.0 + self::CENTER_DISTANCE_FACTOR * sqrt(3.0) / 2.0 : 2.0;
+    }
+
+    /**
+     * The radius, in circle radii, of the circle each region's label fits
+     * in: as in Mermaid, 0.95 of the largest circle about the region's
+     * anchor that stays inside the region's circles (and, here, outside
+     * the others), so a label never crosses an outline.
+     *
+     * @return array<string, float>
+     */
+    private function regionSides(bool $isTriple): array
+    {
+        $centers = $this->centers($isTriple, 1.0);
+        $sides = [];
+        foreach ($this->regionAnchors($centers, 1.0) as $region => [$x, $y]) {
+            $inner = \PHP_FLOAT_MAX;
+            foreach ($centers as $id => [$cx, $cy]) {
+                $distance = hypot($x - $cx, $y - $cy);
+                $inner = min($inner, str_contains($region, $id) ? 1.0 - $distance : $distance - 1.0);
+            }
+            $sides[$region] = self::REGION_FILL * $inner;
+        }
+
+        return $sides;
+    }
+
+    /**
+     * The lines of $text as a block inscribed in a circle of radius
+     * $radius, the fewest lines first, or null when no block fits.
+     *
+     * @return list<string>|null
+     */
+    private function fit(string $text, float $fontSize, float $radius): ?array
+    {
+        $lineHeight = self::LINE_HEIGHT * $fontSize;
+        for ($count = 1; $count * $lineHeight < 2.0 * $radius; ++$count) {
+            $width = 2.0 * sqrt($radius ** 2 - ($count * $lineHeight / 2.0) ** 2);
+            $block = $this->textMeasurer->wrap($text, $width, $fontSize, self::LINE_HEIGHT);
+            if (\count($block->lines) <= $count && $block->width <= $width + 0.01) {
+                return $block->lines;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Every region label in its circle, at the region font size, a size
+     * smaller when it does not fit, and cut short with an ellipsis when it
+     * does not fit at that size either.
+     *
+     * @param array<string, array{float, float}> $anchors
+     * @param array<string, float>               $sides   in radii
+     *
+     * @return list<TextNode>
+     */
+    private function regionLabelNodes(VennDiagram $diagram, Theme $theme, array $anchors, array $sides, float $radius, float $inset, float $originX, float $originY): array
+    {
+        $nodes = [];
+        foreach (VennDiagram::REGIONS as $region) {
+            $label = $diagram->regionLabels[$region] ?? null;
+            if (null === $label || !isset($anchors[$region])) {
+                continue;
+            }
+            $room = max(0.0, $sides[$region] * $radius * $inset);
+            $fontSize = self::REGION_SCALE * $theme->fontSize;
+            $lines = $this->fit($label->text, $fontSize, $room);
+            if (null === $lines) {
+                $fontSize *= self::SMALLER;
+                $lines = $this->fit($label->text, $fontSize, $room) ?? $this->ellipsized($label->text, $fontSize, $room);
+            }
+            $style = new TextStyle($theme->fontFamily, $fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->inkOn($this->regionFill($region, $diagram, $theme)));
+            $lineHeight = self::LINE_HEIGHT * $fontSize;
+            [$x, $y] = $anchors[$region];
+            $top = $originY + $y - \count($lines) * $lineHeight / 2.0;
+            foreach ($lines as $index => $line) {
+                // Each baseline sits so the line's x-height is centred in its line box.
+                $nodes[] = new TextNode($originX + $x, $top + ($index + 0.5) * $lineHeight + 0.35 * $fontSize, $line, $style);
+            }
+        }
+
+        return $nodes;
+    }
+
+    /**
+     * The lines of a square-ish block inscribed in the circle, at least
+     * one, each cut with an ellipsis to the block's width, the last one too
+     * when lines were left out.
+     *
+     * @return list<string>
+     */
+    private function ellipsized(string $text, float $fontSize, float $radius): array
+    {
+        $lineHeight = self::LINE_HEIGHT * $fontSize;
+        $count = max(1, (int) floor(sqrt(2.0) * $radius / $lineHeight));
+        $width = 2.0 * sqrt(max(0.0, $radius ** 2 - ($count * $lineHeight / 2.0) ** 2));
+        $lines = $this->textMeasurer->wrap($text, $width, $fontSize, self::LINE_HEIGHT)->lines;
+        $kept = \array_slice($lines, 0, $count);
+        $last = \count($kept) - 1;
+        $result = [];
+        foreach ($kept as $index => $line) {
+            if (($index < $last || \count($kept) === \count($lines)) && $this->textMeasurer->measureLine($line, $fontSize)->width <= $width) {
+                $result[] = $line;
+                continue;
+            }
+            while ('' !== $line && $this->textMeasurer->measureLine($line.'…', $fontSize)->width > $width) {
+                $line = mb_substr($line, 0, -1);
+            }
+            $result[] = rtrim($line).'…';
+        }
+
+        return $result;
     }
 
     /**
@@ -277,33 +402,34 @@ final class VennLayoutEngine
 
     /**
      * Each set's name, wrapped over its circle's outer half (the whole
-     * circle for C), and its cardinality, with the x of their center and
-     * the depth of the band above and below the circles.
+     * circle for C), and its cardinality, with the x of their center, their
+     * styles and the depth of the band above and below the circles.
      *
      * @param array<string, array{float, float}> $centers
      *
-     * @return array{array<string, array{float, LabelLines, ?LabelLines}>, float, float}
+     * @return array{array<string, array{float, LabelLines, ?LabelLines, TextStyle, TextStyle}>, float, float}
      */
-    private function setLabels(VennDiagram $diagram, Theme $theme, array $centers, float $radius, float $maxWidth = \PHP_FLOAT_MAX): array
+    private function setLabels(VennDiagram $diagram, Theme $theme, array $centers, float $radius, float $scale, bool $withCounts, float $maxWidth = \PHP_FLOAT_MAX): array
     {
-        $nameStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
-        $countStyle = new TextStyle($theme->fontFamily, self::CARDINALITY_SCALE * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->mutedTextColor);
+        $nameStyle = new TextStyle($theme->fontFamily, $scale * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
+        $countStyle = new TextStyle($theme->fontFamily, $scale * self::CARDINALITY_SCALE * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->mutedTextColor);
         $labels = [];
         $bands = ['top' => 0.0, 'bottom' => 0.0];
         $gap = $theme->spacingUnit;
         foreach ($diagram->sets as $set) {
             // A and B share the band above: each name takes the outer side of the middle, at least the
             // outer half of its circle, and more, outward, up to the wrap width when it needs it.
-            $width = 'C' === $set->id ? 2.0 * $radius : max(1.6 * $radius - $gap, min(self::NAME_WRAP_UNITS * $theme->spacingUnit, $this->textMeasurer->measureLine($set->label, $theme->fontSize, FontWeight::Bold)->width));
-            $width = min($width, $maxWidth);
+            $width = 'C' === $set->id
+                ? min(max(2.0 * $radius, 6.0 * $theme->spacingUnit), 2.0 * $maxWidth)
+                : min($maxWidth, max(1.6 * $radius - $gap, min(self::NAME_WRAP_UNITS * $theme->spacingUnit, $this->textMeasurer->measureLine($set->label, $nameStyle->fontSize, FontWeight::Bold)->width)));
             $x = match ($set->id) {
                 'A' => -$gap - $width / 2.0,
                 'B' => $gap + $width / 2.0,
                 default => $centers['C'][0],
             };
             $name = LabelLines::of($this->textMeasurer, $set->label, $nameStyle, $width);
-            $count = null === $set->cardinality ? null : LabelLines::of($this->textMeasurer, '('.$set->cardinality.')', $countStyle);
-            $labels[$set->id] = [$x, $name, $count];
+            $count = null === $set->cardinality || !$withCounts ? null : LabelLines::of($this->textMeasurer, '('.$set->cardinality.')', $countStyle);
+            $labels[$set->id] = [$x, $name, $count, $nameStyle, $countStyle];
             $band = 'C' === $set->id ? 'bottom' : 'top';
             $bands[$band] = max($bands[$band], $name->height + ($count->height ?? 0.0));
         }
@@ -315,16 +441,14 @@ final class VennLayoutEngine
      * The set names above the circles, their bottom at $topEdge, and C's
      * below them, its top at $bottomEdge.
      *
-     * @param array<string, array{float, LabelLines, ?LabelLines}> $labels
+     * @param array<string, array{float, LabelLines, ?LabelLines, TextStyle, TextStyle}> $labels
      *
      * @return list<TextNode>
      */
-    private function setLabelNodes(array $labels, Theme $theme, float $originX, float $topEdge, float $bottomEdge): array
+    private function setLabelNodes(array $labels, float $originX, float $topEdge, float $bottomEdge): array
     {
-        $nameStyle = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
-        $countStyle = new TextStyle($theme->fontFamily, self::CARDINALITY_SCALE * $theme->fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->mutedTextColor);
         $nodes = [];
-        foreach ($labels as $id => [$x, $name, $count]) {
+        foreach ($labels as $id => [$x, $name, $count, $nameStyle, $countStyle]) {
             $height = $name->height + ($count->height ?? 0.0);
             $top = 'C' === $id ? $bottomEdge : $topEdge - $height;
             $nodes = [...$nodes, ...$name->nodes($originX + $x, $top, $nameStyle)];
@@ -334,42 +458,6 @@ final class VennLayoutEngine
         }
 
         return $nodes;
-    }
-
-    /**
-     * How wide a region label may be: with two sets, 0.9 radius, which
-     * keeps a gap between the crescents' labels and the lens's.
-     */
-    private function regionBoxWidth(bool $isTriple, float $radius, float $unit): float
-    {
-        return $isTriple ? max(5.0 * $unit, min(12.0 * $unit, 0.85 * $radius)) : 0.9 * $radius;
-    }
-
-    /**
-     * A region's label, centered in $box, in the ink that reads on the region.
-     *
-     * @return list<TextNode>
-     */
-    private function regionNodes(string $region, string $text, float $fontSize, Rect $box, VennDiagram $diagram, Theme $theme, bool $breakWords): array
-    {
-        $style = new TextStyle($theme->fontFamily, $fontSize, FontWeight::Normal, TextAnchor::Middle, $theme->inkOn($this->regionFill($region, $diagram, $theme)));
-        $block = TextBlock::of('venn.region.'.$region, $text, $fontSize)
-            ->lineHeight(self::LINE_HEIGHT)
-            ->align(Alignment::Center, Alignment::Center);
-        if ($breakWords) {
-            $block = $block->breakWords();
-        }
-        $nodes = [];
-        foreach ($block->layout(new LayoutContext(textMeasurer: $this->textMeasurer), $box)->lines as $line) {
-            $nodes[] = new TextNode($line->frame->x + $line->frame->width / 2.0, $line->baseline, $line->text, $style);
-        }
-
-        return $nodes;
-    }
-
-    private function insetBy(Rect $box, float $percent): Rect
-    {
-        return (new BoxModel($box, $this->percentInsets($box->width, $box->height, $percent)))->contentRect();
     }
 
     /**
@@ -449,6 +537,9 @@ final class VennLayoutEngine
         $dx = $point[0] - $reference[0];
         $dy = $point[1] - $reference[1];
         $length = sqrt($dx * $dx + $dy * $dy);
+        if ($length <= 0.0) {
+            return $point;
+        }
 
         return [$point[0] + $offset * $dx / $length, $point[1] + $offset * $dy / $length];
     }

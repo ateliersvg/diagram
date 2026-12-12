@@ -16,7 +16,9 @@ use Atelier\Diagram\Theme\Theme;
 use Atelier\Diagram\Venn\VennDiagram;
 use Atelier\Diagram\Venn\VennDiagramBuilder;
 use Atelier\Diagram\Venn\VennSet;
+use Atelier\Layout\Text\FontWeight;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -181,6 +183,160 @@ final class VennLayoutEngineTest extends TestCase
 
         $this->assertEqualsWithDelta(3.0 * $theme->spacingUnit, $top, 0.5 * $theme->spacingUnit, 'The name starts at the margin.');
         $this->assertLessThanOrEqual(1.5 * $theme->spacingUnit + $theme->fontSize * 0.5, $a->cy - $a->r - $this->text($scene, 'Alpha')->y);
+    }
+
+    /**
+     * @return iterable<string, array{float, float, int, string}>
+     */
+    public static function smallCanvases(): iterable
+    {
+        yield '300 by 80' => [300.0, 80.0, 3, 'Beta'];
+        yield '200 by 60' => [200.0, 60.0, 3, 'Beta'];
+        yield '200 by 120, a long name' => [200.0, 120.0, 3, 'A very long name for the second set of things'];
+        yield '400 by 100' => [400.0, 100.0, 3, 'Beta'];
+        yield '60 by 30' => [60.0, 30.0, 2, 'Beta'];
+        yield 'no room at all' => [10.0, 10.0, 3, 'Beta'];
+    }
+
+    #[DataProvider('smallCanvases')]
+    public function testASmallFixedCanvasKeepsItsCirclesAndDropsTheNamesBeforeThem(float $width, float $height, int $sets, string $second): void
+    {
+        $theme = Theme::default();
+        $builder = (new VennDiagramBuilder())->set('Alpha', 120)->set($second, 80);
+        if (3 === $sets) {
+            $builder->set('Gamma', 40);
+        }
+        $diagram = $builder->regionLabel('AB', 'Shared')->targetSize($width, $height)->build();
+
+        $scene = (new VennLayoutEngine())->layout($diagram, $theme);
+
+        // Without names the circles take the whole canvas; with them, at least half of it.
+        $roomy = min($width / 3.2, $height / (3 === $sets ? 2.0 + 0.6 * sqrt(3.0) : 2.0));
+        foreach ($this->circles($scene) as $circle) {
+            $this->assertGreaterThanOrEqual(0.5 * $roomy - 0.01, $circle->r);
+            $this->assertGreaterThanOrEqual(-0.01, $circle->cx - $circle->r);
+            $this->assertLessThanOrEqual($width + 0.01, $circle->cx + $circle->r);
+            $this->assertGreaterThanOrEqual(-0.01, $circle->cy - $circle->r);
+            $this->assertLessThanOrEqual($height + 0.01, $circle->cy + $circle->r);
+        }
+        foreach ($scene->nodes as $node) {
+            if ($node instanceof TextNode && FontWeight::Bold === $node->style->fontWeight) {
+                [$left, $top, $right, $bottom] = $this->bounds($node, $theme);
+                $this->assertGreaterThanOrEqual($theme->spacingUnit - 0.01, $left, $node->text);
+                $this->assertLessThanOrEqual($width - $theme->spacingUnit + 0.01, $right, $node->text);
+                $this->assertGreaterThanOrEqual(0.0, $top, $node->text);
+                $this->assertLessThanOrEqual($height, $bottom, $node->text);
+            }
+        }
+    }
+
+    public function testAFixedCanvasWritesTheNamesSmallerAndWithoutCardinalityBeforeDroppingThem(): void
+    {
+        $theme = Theme::default();
+        $scene = (new VennLayoutEngine())->layout((new VennDiagramBuilder())->set('Alpha', 120)->set('Beta', 80)->set('Gamma', 40)->targetSize(400, 100)->build(), $theme);
+
+        $alpha = $this->text($scene, 'Alpha');
+        $this->assertLessThan($theme->fontSize, $alpha->style->fontSize);
+        $this->assertNull(SceneText::find($scene, '(120)'));
+    }
+
+    public function testAFixedCanvasPaddedAwayEntirelyDrawsCirclesOfNoSize(): void
+    {
+        $diagram = (new VennDiagramBuilder())->set('Alpha')->set('Beta')->set('Gamma')->regionLabel('ABC', 'All')->targetSize(200, 200)->paddingPercent(50)->build();
+
+        $scene = (new VennLayoutEngine())->layout($diagram, Theme::default());
+
+        foreach ($this->circles($scene) as $circle) {
+            $this->assertSame(0.0, $circle->r);
+            $this->assertSame([100.0, 100.0], [$circle->cx, $circle->cy]);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{VennDiagramBuilder}>
+     */
+    public static function labelledDiagrams(): iterable
+    {
+        $skills = static fn (): VennDiagramBuilder => (new VennDiagramBuilder())->set('Frontend', 42)->set('Backend', 35)->set('DevOps', 12)
+            ->regionLabel('A', 'CSS')->regionLabel('B', 'SQL')->regionLabel('C', 'Terraform')
+            ->regionLabel('AB', 'HTTP')->regionLabel('AC', 'CDN')->regionLabel('BC', 'Docker')->regionLabel('ABC', 'Full stack');
+        $billing = static fn (): VennDiagramBuilder => (new VennDiagramBuilder())->set('Sales')->set('Finance')->set('Support')
+            ->regionLabel('A', 'Leads')->regionLabel('B', 'Ledgers')->regionLabel('C', 'Tickets')
+            ->regionLabel('AB', 'Billing data shared between both')->regionLabel('AC', 'Accounts')->regionLabel('BC', 'Refunds')->regionLabel('ABC', 'Customer record');
+        $overlong = static fn (): VennDiagramBuilder => (new VennDiagramBuilder())->set('Left')->set('Right')
+            ->regionLabel('A', 'SupercalifragilisticexpialidociousSupercalifragilisticexpialidocious')
+            ->regionLabel('AB', 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six twenty-seven twenty-eight twenty-nine thirty')
+            ->regionLabel('B', 'Short');
+
+        yield 'skills' => [$skills()];
+        yield 'skills on a fixed canvas' => [$skills()->targetSize(400, 300)->paddingPercent(5)];
+        yield 'a long lens label' => [$billing()];
+        yield 'a long lens label on a fixed canvas' => [$billing()->targetSize(500, 500)->innerPaddingPercent(4)];
+        yield 'labels too long for their region' => [$overlong()];
+    }
+
+    #[DataProvider('labelledDiagrams')]
+    public function testRegionLabelsStayInsideTheirRegion(VennDiagramBuilder $builder): void
+    {
+        $diagram = $builder->build();
+        foreach ([Theme::default(), Theme::blueprint()] as $theme) {
+            $scene = (new VennLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($diagram, $theme);
+            $circles = array_combine(array_map(static fn ($set): string => $set->id, $diagram->sets), $this->circles($scene));
+            $regions = [];
+            foreach ($diagram->regionLabels as $region => $label) {
+                $regions[$label->text] = $region;
+            }
+
+            foreach ($scene->nodes as $node) {
+                if (!$node instanceof TextNode || FontWeight::Bold === $node->style->fontWeight || $node->style->fill === $theme->mutedTextColor) {
+                    continue;
+                }
+                $region = $this->regionOf($node->text, $regions);
+                [$left, $top, $right, $bottom] = $this->bounds($node, $theme);
+                foreach ([[$left, $top], [$right, $top], [$left, $bottom], [$right, $bottom]] as [$x, $y]) {
+                    foreach ($circles as $id => $circle) {
+                        $distance = hypot($x - $circle->cx, $y - $circle->cy);
+                        if (str_contains($region, $id)) {
+                            $this->assertLessThan($circle->r, $distance, $node->text.' leaves '.$id);
+                        } else {
+                            $this->assertGreaterThan($circle->r, $distance, $node->text.' enters '.$id);
+                        }
+                    }
+                }
+            }
+            $this->assertNoTextOverlaps($scene, $theme);
+        }
+    }
+
+    public function testALabelTooLongForItsRegionIsWrittenSmallerAndCutShort(): void
+    {
+        $theme = Theme::default();
+        $scene = (new VennLayoutEngine())->layout((new VennDiagramBuilder())->set('Left')->set('Right')
+            ->regionLabel('A', 'SupercalifragilisticexpialidociousSupercalifragilisticexpialidocious')
+            ->regionLabel('AB', 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six twenty-seven twenty-eight twenty-nine thirty')
+            ->build(), $theme);
+        $texts = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && FontWeight::Normal === $node->style->fontWeight));
+
+        $this->assertStringEndsWith('…', $texts[0]->text);
+        $this->assertStringStartsWith('Supercali', $texts[0]->text);
+        $this->assertStringEndsWith('…', $texts[\count($texts) - 1]->text);
+        $this->assertSame('one', explode(' ', $texts[1]->text)[0]);
+        foreach ($texts as $text) {
+            $this->assertEqualsWithDelta(0.78 * 0.86 * $theme->fontSize, $text->style->fontSize, 0.001);
+        }
+    }
+
+    /**
+     * @param array<string, string> $regions region by label text
+     */
+    private function regionOf(string $line, array $regions): string
+    {
+        foreach ($regions as $text => $region) {
+            if (str_contains($text, rtrim($line, '…'))) {
+                return $region;
+            }
+        }
+        $this->fail('No region writes '.$line);
     }
 
     /**
