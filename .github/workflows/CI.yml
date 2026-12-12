@@ -38,7 +38,7 @@ jobs:
         include:
           - php: '8.3'
             dependencies: 'low'
-    uses: ateliersvg/.github/.github/workflows/tests.yml@tests-dependencies
+    uses: ateliersvg/.github/.github/workflows/tests.yml@main
     with:
       php-version: ${{ matrix.php }}
       dependencies: ${{ matrix.dependencies }}
