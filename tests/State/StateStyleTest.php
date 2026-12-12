@@ -162,7 +162,10 @@ final class StateStyleTest extends TestCase
         $this->assertSame(['Busy', 'Idle'], array_map(static fn (State $state): string => $state->id, $diagram->states));
         $this->assertSame('fill:#fee2e2,stroke:#b91c1c', $diagram->styles->classDefs['hot']->toMermaid());
         $this->assertSame(['Working' => ['hot'], 'Idle' => ['calm', 'hot']], $diagram->styles->classes);
-        $this->assertSame('color:#14532d,font-weight:bold', $diagram->styles->styles['Idle']->toMermaid());
+        // A second style takes the place of the first, as in Mermaid and the parser.
+        $this->assertSame('font-weight:bold', $diagram->styles->styles['Idle']->toMermaid());
+        $parsed = (new StateDiagramParser())->parse("stateDiagram-v2\n    state Idle\n    style Idle color:#14532d\n    style Idle font-weight:bold\n");
+        $this->assertSame('font-weight:bold', $parsed->styles->styles['Idle']->toMermaid());
     }
 
     public function testTheModelStylesOnlyTheStatesMermaidStyles(): void

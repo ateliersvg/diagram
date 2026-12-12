@@ -138,8 +138,8 @@ Header: `stateDiagram-v2` or `stateDiagram`. Without a `direction` line, the dia
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$from` | `string` | Source state id, or `StateDiagram::INITIAL`. |
-  | `$to` | `string` | Target state id, or `StateDiagram::FINAL`. |
+  | `$from` | `string` | Source state id, or `StateDiagram::INITIAL`, or `[*]` as in Mermaid. |
+  | `$to` | `string` | Target state id, or `StateDiagram::FINAL`, or `[*]` as in Mermaid. |
   | `$label` | `?string` | Transition label. |
 
 `initial()`
@@ -204,7 +204,7 @@ Header: `stateDiagram-v2` or `stateDiagram`. Without a `direction` line, the dia
   | `...$ids` | `string` | State ids. |
 
 `style()`
-: Styles one state on top of its classes, as `style`. Styled again, a state keeps its properties and takes the new ones on top. A style of a composite state throws at `build()`.
+: Styles one state on top of its classes, as `style`. Styled again, a state takes the new style in place of the old one, as Mermaid's `style` does. A style of a composite state throws at `build()`.
 
   | Argument | Type | Description |
   |---|---|---|
@@ -259,7 +259,7 @@ $diagram = Diagram::state()
 - A style takes `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `color` (the text) and `font-weight`. A colour is a `#hex` or a name.
 - `:::name` works at the end of a transition, on either state: `A:::hot --> B`.
 - A state takes its classes in the order it was given them, then its own `style`. There is no `default` class.
-- In a source, a second `style` of the same state replaces the first. In the builder, a second `style()` adds to the first.
+- A second `style` of the same state replaces the first, in a source as in the builder, as in Mermaid.
 - A style draws on plain states, choices, forks and joins; a composite state and the pseudo-states take none.
 - A fill with no `color` gets text in `Theme::inkOn()` of the fill: the text or background colour that reads best on it.
 

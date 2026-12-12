@@ -62,7 +62,7 @@ What a style does not set keeps the theme's value.
 - with `A:::name` where the element is written: a flowchart node, a state in a transition, an ER entity, a class declaration (`class A:::name`);
 - in PHP, with `addClass('name', 'A', 'B')`.
 
-An element takes its classes in order, then its own `style`. A `classDef` or `style` written twice keeps the properties of both, the later winning; in a state diagram source, a second `style` of a state replaces the first, as in Mermaid. A class with no `classDef` is kept and draws nothing.
+An element takes its classes in order, then its own `style`. A `classDef` or `style` written twice keeps the properties of both, the later winning; in a state diagram, a second `style` of a state replaces the first, as in Mermaid, in a source as in the builder. A class with no `classDef` is kept and draws nothing.
 
 Two differences between types follow Mermaid:
 
