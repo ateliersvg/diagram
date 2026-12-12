@@ -39,3 +39,7 @@ Add a fixture here when a parser feature changes canonicalization,
 diagnostics, implicit declarations, block spans, or whitespace/comment
 normalization. Parser-local unit tests should still cover branch-specific
 behavior.
+
+`docs/` holds every example of Mermaid's own syntax pages and what each does
+here (read, read once presentation is dropped, or rejected with a pinned
+diagnostic); see `docs/README.md`.
