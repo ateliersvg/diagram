@@ -34,6 +34,8 @@ $diagram = Diagram::git()->commit()->branch('dev')->commit()->withLegend()->diag
 
 **New enum cases.** A `match` that lists every case of these enums needs an arm for the new ones: `Model\Direction::BottomToTop` and `RightToLeft`; `Model\ArrowHead::Cross`; `Sequence\MessageArrow::SolidLine`, `DashedLine`, `SolidCross`, `DashedCross`, `SolidAsync` and `DashedAsync`; `Sequence\SequenceBlockKind::Critical`, `Break` and `Rect`; `Parser\Support\ParserDiagnosticCode::IgnoredStatement`.
 
+**Removed diagnostic codes.** `ParserDiagnosticCode` no longer has `IndentationExpected`, `IndentationSkip`, `IndentationStep`, `UnsupportedBranch`, `UnsupportedModel`, `ExpectedBlockKind` and `ExpectedOpenBlock`. No grammar raised them; `BlockScanner` reports the last two as `parser.unexpected_block_end`. Drop any comparison with them.
+
 ### Mermaid sources
 
 **Timeline lines read `period : event`**, as in Mermaid. 0.8.0 read `event : period`. A source written for 0.8.0 still parses, with its two sides swapped: swap them back. The PHP builder is unchanged: `event($label, $date)` takes the event first, as before.
@@ -75,6 +77,11 @@ Sections are now optional, and one period can carry several events: `2026-03 : B
 | `A ||--o{ B : "has" more` | `An ER relationship label is one quoted string or plain text without quotes` | `A ||--o{ B : "has more"` |
 | a block declared twice | `Duplicate block id "A"` | one declaration |
 | a block and a group with the same id | `Duplicate block id "A"` | two ids |
+| a requirement field Mermaid does not read, such as `owner: Ann` or `risk: severe` | `Mermaid reads no field "owner" in a requirement diagram node of kind requirement, only …` | a field of the list |
+| a git `merge` of a branch whose head is the current head | `Cannot merge branch "dev" into "main": both have commit "…" as head.` | a commit on one of them first |
+| a C4 attribute other than `$sprite`, `$tags`, `$link`, such as `$descr="…"` | `Unsupported C4 attribute "$descr"; …` | the text as an argument |
+
+**Read differently.** A C4 `$tags="v1"` was read as the description text; it is now kept as an attribute and not drawn. A second `style` for one state replaces the first, in the builder as in the parser. The frontmatter title of a requirement diagram is drawn.
 
 ### Mermaid output
 
@@ -83,7 +90,8 @@ Sections are now optional, and one period can carry several events: `2026-03 : B
 - Titles of flowchart, state, class, ER, kanban, git graph and block diagrams are written as a frontmatter block (`---` / `title: …` / `---`). 0.8.0 wrote a `title` line, or dropped the title of state diagrams and git graphs.
 - Architecture and block diagrams are written as `architecture-beta` and `block-beta`. An architecture id that Mermaid reads as a keyword or a side, such as `Buyer`, `in` or `title_bar`, is written with a leading underscore (`service _Buyer[Buyer]`); the parser takes it off again.
 - Kanban cards are written as `id[Label]`, columns and cards indented by their depth.
-- Requirement field values that hold more than words are quoted: `id: "REQ-1"`.
+- Requirement field values that hold more than words are quoted: `id: "REQ-1"`, and so is a value starting with a requirement keyword, `type: "test suite"`. `risk` and `verifyMethod` are written bare.
+- A git branch name that is not a plain word is quoted: `branch "my feature"`.
 - A mindmap root built without a shape is written as a plain label.
 
 ### Drawings
@@ -103,4 +111,5 @@ Every SVG changes. The layouts of flowchart, state, class, ER, requirement and C
 - `toMermaid()` throws `Exception\InvalidArgumentException` for a model Mermaid would misread, where 0.8.0 wrote it:
   - a mindmap label that reads as a shaped node, such as `f(x)`: `Cannot render mindmap to Mermaid: node label reads as a shaped node; give the node that shape.`
   - a block id that is a Mermaid keyword: `Cannot render block diagram to Mermaid: block id "end" is a Mermaid keyword.`
-  - a requirement field holding a double quote (a line break already threw in 0.8.0): `Cannot render requirement diagram to Mermaid: field "text" of node "a" contains a line break or a double quote.`
+  - a requirement field holding a double quote where Mermaid cannot read it bare (a line break already threw in 0.8.0).
+- The builders reject what Mermaid would not read, where 0.8.0 accepted it: `GitGraphBuilder` a branch name with a double quote or a line break, an empty commit id, and a merge of two branches with the same head; `RequirementDiagramBuilder::field()` a field, risk or verify method Mermaid does not read. `StateDiagramBuilder::style()` replaces a state's style instead of merging into it, and `transition('[*]', …)` means the start or the end, as in the parser.
