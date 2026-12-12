@@ -8,6 +8,6 @@ architecture-beta
     service db(database)["Orders DB (pg)"] in api
     service app(server)[App] in api
     u:R --> L:app
-    app:R -["reads, writes"]-> L:db
-    app:R --> L:q
-    app:R --> L:ext
+    app:B -["reads, writes"]-> T:db
+    app:R -- L:q
+    ext:L <-- R:app

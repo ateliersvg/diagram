@@ -55,7 +55,7 @@ A `service` is a node, and its icon carries the node kind:
 | `external` | `internet` | `internet`, `external` |
 | `component` | none | any other icon, or none |
 
-Mermaid ships the `cloud`, `database`, `disk`, `internet` and `server` icons; it draws its placeholder for `user` and `queue` until an icon pack provides them. Node and group ids match `[A-Za-z_][A-Za-z0-9_]*`. Mermaid cannot read an id that opens with one of its side letters (`L`, `R`, `T`, `B`) or with `title`, nor a keyword (`service`, `group`, `in`, `junction`), so such an id is written with a leading underscore: `Buyer` becomes `_Buyer`. A label holding more than words is written in quotes (`["Orders DB (pg)"]`). Mermaid wants a side on both ends of an edge and the model keeps none, so edges are written `from:R --> L:to`; on the way in, sides (`L`, `R`, `T`, `B`) are read and left to the layout, `<--` points back at the first service, and an edge without arrowhead keeps the order written. Nested groups and junctions are rejected, never skipped.
+Mermaid ships the `cloud`, `database`, `disk`, `internet` and `server` icons; it draws its placeholder for `user` and `queue` until an icon pack provides them. Node and group ids match `[A-Za-z_][A-Za-z0-9_]*`. Mermaid cannot read an id that opens with one of its side letters (`L`, `R`, `T`, `B`) or with `title`, nor a keyword (`service`, `group`, `in`, `junction`), so such an id is written with a leading underscore: `Buyer` becomes `_Buyer`. A label holding more than words is written in quotes (`["Orders DB (pg)"]`). An edge keeps its sides (`L`, `R`, `T`, `B`) and its arrowheads (`--` none, `-->`, `<--`, `<-->`); the sides place the services, as in Mermaid, and an edge built without sides is written `from:R --> L:to`. Nested groups and junctions are rejected, never skipped.
 
 The same grammar is read under the bare `architecture` header as soon as the source declares a `service`. Without one, that header is the Atelier dialect of earlier releases, which still parses:
 
@@ -127,13 +127,15 @@ Diagram::of($diagram)->saveSvg('architecture.svg');
   | `$groupId` | `?string` | Existing group identifier. |
 
 `relationship()`
-: Adds a directed relationship. Both endpoints must already be declared.
+: Adds a relationship, by default with an arrowhead at `$to`. Both endpoints must already be declared.
 
   | Argument | Type | Description |
   |---|---|---|
   | `$from` | `string` | Existing source node identifier. |
   | `$to` | `string` | Existing target node identifier. |
   | `$label` | `?string` | Optional relationship label. |
+  | `$fromSide` / `$toSide` | `?ArchitectureSide` | The sides it leaves and enters by (Mermaid's `from:R` and `L:to`); they place the nodes. Null lets the layout choose. |
+  | `$arrowAtFrom` / `$arrowAtTo` | `bool` | Arrowheads at either end; `false` and `true` by default. |
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
@@ -146,12 +148,12 @@ Diagram::of($diagram)->saveSvg('architecture.svg');
 | Setting | Default | Effect |
 |---|---|---|
 | `title(string)` | none | heading above the diagram |
-| `group(...)` | none | cluster box laid out left-to-right; ungrouped nodes place outside lanes |
+| `group(...)` | none | framed box around its nodes; a node of no group has no frame |
 
 - **Node kinds**: each kind sets the badge text and its fill/stroke colors (see Themes).
 - **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
 
-`Layout\Architecture\ArchitectureLayoutEngine` arranges groups as cluster boxes with a header rail, places nodes inside them in a grid by declaration order, and routes relationships between node boxes with `atelier/layout`'s orthogonal router, drawing explicit arrowheads. Relationship labels sit over a halo through the shared route-label helper.
+`Layout\Architecture\ArchitectureLayoutEngine` places the nodes as their edge sides say, as Mermaid does: `a:R -- L:b` puts `b` in the cell right of `a`, `a:B -- T:b` in the cell below, the nearest free cell when that one is taken, and an edge without sides puts its target to the right. Nodes are placed inside their group first, then the groups and the nodes of no group are placed against each other the same way; what no edge reaches starts a new column. Groups are framed boxes with a header rail. An edge leaves and enters by its sides, straight when they line up, otherwise along the shortest path round the other nodes, with the arrowheads it was written with. Relationship labels sit over a halo through the shared route-label helper.
 
 ## Themes
 

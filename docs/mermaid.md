@@ -381,11 +381,11 @@ Two grammars, one model.
 | `group api(cloud)[API]` | group; icon and label are optional |
 | `service db(database)[Database] in api` | node, optionally in a group; the icon picks the kind |
 | `service db(database)["Orders DB (pg)"]` | quoted label, for text holding more than words |
-| `db:L -- R:server` | relationship, kept in the order written |
-| `db:L --> R:server` / `db:L <-- R:server` | directed relationship |
+| `db:L -- R:server` | relationship without arrowhead, leaving `db` by its left side and entering `server` by its right: `server` sits left of `db` |
+| `db:L --> R:server` / `db:L <-- R:server` / `db:L <--> R:server` | arrowhead at `server`, at `db`, or at both |
 | `db:L -[reads]-> R:server` | labeled relationship |
 
-Icons map to node kinds: `database` and `disk` to database, `server` and `container` to container, `cloud` and `system` to system, `internet` and `external` to external, `queue` to queue, `user` and `person` to person, anything else to component. On the way out the kinds become `database`, `server`, `cloud`, `internet`, `queue` and `user`, and a component has no icon. Edge sides are read and left to the layout, and written as `from:R --> L:to`. Nodes outside any group are written before the groups. Nested groups (`in` on a group) and `junction` are rejected.
+Icons map to node kinds: `database` and `disk` to database, `server` and `container` to container, `cloud` and `system` to system, `internet` and `external` to external, `queue` to queue, `user` and `person` to person, anything else to component. On the way out the kinds become `database`, `server`, `cloud`, `internet`, `queue` and `user`, and a component has no icon. Edge sides and arrowheads are kept and written back; they place the services as Mermaid places them (`a:R -- L:b` puts `b` right of `a`, `a:B -- T:b` below it), and an edge built without sides is written `from:R --> L:to`. `{group}` after an id is read and dropped: the edge ends at the service. Nodes outside any group are written before the groups. Nested groups (`in` on a group), `junction` and `align` are rejected.
 
 `architecture` with these statements is the Atelier dialect of earlier releases, still read:
 

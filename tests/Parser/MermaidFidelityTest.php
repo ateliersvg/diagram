@@ -239,8 +239,13 @@ final class MermaidFidelityTest extends TestCase
             array_map(static fn (ArchitectureNode $node): array => [$node->id, $node->kind, $node->groupId], $diagram->nodes),
         );
         $this->assertSame(
-            [['db', 'server', null], ['disk1', 'server', 'reads'], ['db', 'disk2', null], ['gateway', 'server', null]],
-            array_map(static fn ($relationship): array => [$relationship->from, $relationship->to, $relationship->label?->text], $diagram->relationships),
+            [
+                ['db', 'server', null, 'L', 'R', false, false],
+                ['disk1', 'server', 'reads', 'T', 'B', false, true],
+                ['disk2', 'db', null, 'T', 'B', true, false],
+                ['gateway', 'server', null, 'R', 'L', false, true],
+            ],
+            array_map(static fn ($relationship): array => [$relationship->from, $relationship->to, $relationship->label?->text, $relationship->fromSide?->value, $relationship->toSide?->value, $relationship->arrowAtFrom, $relationship->arrowAtTo], $diagram->relationships),
         );
     }
 

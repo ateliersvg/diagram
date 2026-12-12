@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Parser;
 use Atelier\Diagram\Architecture\ArchitectureDiagram;
 use Atelier\Diagram\Architecture\ArchitectureDiagramBuilder;
 use Atelier\Diagram\Architecture\ArchitectureNodeKind;
+use Atelier\Diagram\Architecture\ArchitectureSide;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
 use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\IdentifierPattern;
@@ -32,8 +33,9 @@ use Atelier\Diagram\Parser\Support\StatementRules;
  *         service server(server)[Server] in api
  *         db:L -- R:server
  *
- * Icons choose the node kind, edge sides are read and left to the layout,
- * and an undirected edge is kept in the order written. Nested groups and
+ * Icons choose the node kind. An edge keeps the sides it is written with,
+ * which place the services as Mermaid places them, and its arrowheads:
+ * none for `--`, at either end for `<--` and `-->`, both for `<-->`. Nested groups and
  * junctions are rejected.
  *
  * `architecture` is the Atelier dialect of earlier releases, still read: node
@@ -126,14 +128,16 @@ final class ArchitectureDiagramParser implements MermaidDiagramParserInterface
 
         // db:L -- R:server, with optional arrowheads, a `{group}` suffix and a `-[label]-` title.
         $side = '[LRTB]';
-        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_EDGE, '/^('.$id.')(?:\{group\})?\s*:\s*'.$side.'\s*(<)?-(?:-|\[\s*("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|[^\]]*?)\s*\]-)(>)?\s*'.$side.'\s*:\s*('.$id.')(?:\{group\})?$/'))) {
-            $label = $match->optional(3);
-            $label = self::betaLabel($line, $label, 'Architecture edge');
-            // An arrowhead on the left alone points back at the first service.
-            $reversed = '<' === $match->optional(2) && '>' !== $match->optional(4);
-            $reversed
-                ? $builder->relationship(self::betaId($match->get(5)), self::betaId($match->get(1)), $label)
-                : $builder->relationship(self::betaId($match->get(1)), self::betaId($match->get(5)), $label);
+        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_EDGE, '/^('.$id.')(?:\{group\})?\s*:\s*('.$side.')\s*(<)?-(?:-|\[\s*("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|[^\]]*?)\s*\]-)(>)?\s*('.$side.')\s*:\s*('.$id.')(?:\{group\})?$/'))) {
+            $builder->relationship(
+                self::betaId($match->get(1)),
+                self::betaId($match->get(7)),
+                self::betaLabel($line, $match->optional(4), 'Architecture edge'),
+                ArchitectureSide::from($match->get(2)),
+                ArchitectureSide::from($match->get(6)),
+                '<' === $match->optional(3),
+                '>' === $match->optional(5),
+            );
 
             return;
         }
