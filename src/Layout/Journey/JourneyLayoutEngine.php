@@ -8,6 +8,7 @@ use Atelier\Diagram\Journey\JourneyActor;
 use Atelier\Diagram\Journey\JourneyDiagram;
 use Atelier\Diagram\Layout\Support\LabelLines;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\SeriesColors;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
@@ -94,9 +95,10 @@ final class JourneyLayoutEngine
         $headers = [];
         $headerHeight = 3.5 * $su;
         $first = 0;
+        $colors = SeriesColors::of($theme, \count($diagram->sections));
         foreach ($diagram->sections as $sectionIndex => $section) {
             $span = \count($section->tasks) * $cardWidth + (\count($section->tasks) - 1) * $gap;
-            $accent = $theme->accentColors[$sectionIndex % \count($theme->accentColors)];
+            $accent = $colors[$sectionIndex];
             $style = new TextStyle($theme->fontFamily, $sectionSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($accent));
             $lines = LabelLines::of($this->measurer, $section->title, $style, $span - 2.0 * $su);
             $headers[] = [$left + $first * ($cardWidth + $gap), $span, $accent, $style, $lines];

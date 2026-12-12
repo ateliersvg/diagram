@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Layout\Timeline;
 
 use Atelier\Diagram\Layout\Support\LabelLines;
+use Atelier\Diagram\Layout\Support\SeriesColors;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Scene\CircleNode;
@@ -110,6 +111,7 @@ final class TimelineLayoutEngine
         $laneStartX = $margin + $leftGutter;
         $axisGap = self::AXIS_GAP_UNITS * $su;
         $laneTop = $margin + $this->titles->blockHeight($diagram->title, $theme);
+        $colors = SeriesColors::of($theme, \count($lanes));
         foreach ($lanes as $sectionIndex => $periods) {
             // Periods alternate above and below the axis, each side as deep as its deepest card.
             [$above, $below] = [0.0, 0.0];
@@ -118,7 +120,7 @@ final class TimelineLayoutEngine
             }
             $laneHeight = $above + $below + 7.0 * $su;
             $axisY = $laneTop + 1.4 * $su + $above + $axisGap;
-            $accent = $theme->accentColors[$sectionIndex % \count($theme->accentColors)];
+            $accent = $colors[$sectionIndex];
             $dateStyle = new TextStyle($theme->fontFamily, $dateSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($accent));
 
             $nodes[] = new RectNode($margin, $laneTop + 1.2 * $su, $width - 2.0 * $margin, $laneHeight - 2.4 * $su, $laneStyle, 7.0);

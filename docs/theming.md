@@ -28,7 +28,7 @@ A diagram gets its own theme from `withTheme()`, or from the Mermaid source: fro
 | `edgeColor` | `string` | connectors: edges, arrowheads, sequence messages and autonumber discs, class and ER relations, ER cardinalities, state pseudo-states, mindmap branches. Constructor argument `?string $edgeColor = null`, the last one; null follows `nodeStrokeColor` |
 | `textColor` | `string` | primary text |
 | `mutedTextColor` | `string` | secondary text (edge labels, legends, commit ids) |
-| `accentColors` | `list<string>` | non-empty; cycled for git branch lanes, Venn circles, pie slices, gantt and timeline sections, and typed architecture/C4 nodes |
+| `accentColors` | `list<string>` | non-empty; cycled for git branch lanes, Venn circles and typed architecture/C4 nodes; pie slices, gantt, timeline and journey sections and kanban columns take them first, then lighter and darker versions of them |
 | `fontFamily` | `string` | font family for all text |
 | `fontSize` | `float` | base font size, px (titles 1.15×, captions smaller) |
 | `spacingUnit` | `float` | base spacing unit, px; all layout gaps are multiples of it |
@@ -73,7 +73,7 @@ These five carry their own colours, which is why they do not follow the page the
 
 Text drawn on a colored fill (pie percentages, gantt bars, timeline dates, journey scores, ER and requirement headers, architecture badges, the mindmap root, Venn regions, sequence autonumbers) takes `Theme::inkOn($fill)`: `textColor` or `backgroundColor`, whichever has the higher WCAG contrast ratio with the fill. A `style` or `classDef` that sets `fill` without `color`, in a flowchart, state, class, ER or block diagram, gets the same choice. Ties, and fills it cannot read, give `textColor`.
 
-`Theme\Contrast` computes the ratios: `ratio($a, $b)` (1 to 21), `luminance($color)`, and `over($color, $opacity, $base)` for a translucent fill. It reads hex, CSS named colors, `rgb()`, `hsl()`, and the fallback of `var(--name, fallback)`; anything else gives null.
+`Theme\Contrast` computes the ratios: `ratio($a, $b)` (1 to 21), `luminance($color)`, `over($color, $opacity, $base)` for a translucent fill, and `distance($a, $b)`, how far apart two colors look (CIE76, 0 for the same color). It reads hex, CSS named colors, `rgb()`, `hsl()`, and the fallback of `var(--name, fallback)`; anything else gives null.
 
 Every preset meets these ratios:
 
@@ -85,7 +85,7 @@ Every preset meets these ratios:
 | each accent on background | 3 | 3.17 (mono `#8b919a`) |
 | `inkOn(accent)` on each accent | 4.5 | 4.59 (default `#d97706`, with dark text) |
 
-Neighbouring accents stay apart under deuteranopia and protanopia as well as for normal vision, so adjacent pie slices and sections differ; colors repeat from the seventh item. For a palette of your own, give at least six accents, each 3:1 on the background and with `textColor` or `backgroundColor` at 4.5:1 on it.
+Neighbouring accents stay apart under deuteranopia and protanopia as well as for normal vision, so adjacent pie slices and sections differ. Past the accents, pie slices, gantt, timeline and journey sections and kanban columns take lighter, then darker versions of them, as Mermaid derives its twelve pie colors from three, each kept only when it stands apart from the colors before it and from the background, and when `inkOn()` text reads on it at 4.5:1. When none is left (about eight grays on `mono()`), colors repeat, never on two neighbours, the last and the first included. For a palette of your own, give at least six accents, each 3:1 on the background and with `textColor` or `backgroundColor` at 4.5:1 on it.
 
 ## A custom theme
 

@@ -114,7 +114,7 @@ Diagram::of($diagram)->saveSvg('kanban.svg');
 
 ## Themes
 
-Kanban uses `accentColors` per column: each column takes the next accent (cycled by index) as its header tint, so a larger palette gives more distinct columns. Lanes and cards use `nodeFillColor` and `nodeStrokeColor`, labels use `textColor`, and card ids and column counts use `mutedTextColor`.
+Kanban uses `accentColors` per column: each column takes the next accent as its header tint, then lighter and darker versions of them past the last accent. Lanes and cards use `nodeFillColor` and `nodeStrokeColor`, labels use `textColor`, and card ids and column counts use `mutedTextColor`.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`); `mono()` collapses the per-column accents to one tone. See [Theming](../theming.md).
 

@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Layout\Kanban;
 
 use Atelier\Diagram\Kanban\KanbanCard;
 use Atelier\Diagram\Kanban\KanbanDiagram;
+use Atelier\Diagram\Layout\Support\SeriesColors;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Scene\NodeInterface;
 use Atelier\Diagram\Scene\RectNode;
@@ -88,13 +89,14 @@ final class KanbanLayoutEngine
             $top += $titleHeight;
         }
 
+        $colors = SeriesColors::of($theme, \count($diagram->columns));
         $laneLayout = $this->laneLayout($diagram, $margin, $top, $width - 2.0 * $margin, $height - $top - $margin, $columnWidth, $columnGap, $headerHeight);
         foreach (array_values($diagram->columns) as $columnIndex => $column) {
             // laneLayout() adds one track per column, in column order, and
             // place() keeps that order. Looking the lane up by position rather
             // than by id keeps columns that share an id in their own lanes.
             $lane = $laneLayout->tracks[$columnIndex];
-            $accent = $theme->accentColors[$columnIndex % \count($theme->accentColors)];
+            $accent = $colors[$columnIndex];
             $nodes[] = new RectNode($lane->frame->x, $lane->frame->y, $lane->frame->width, $lane->frame->height, $columnStyle, 7.0);
             $nodes[] = new RectNode($lane->headerFrame->x, $lane->headerFrame->y, $lane->headerFrame->width, $lane->headerFrame->height, new ShapeStyle($accent, null, opacity: 0.16), 7.0);
 

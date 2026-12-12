@@ -6,6 +6,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 ### Added
 
+- `Theme\Contrast::distance()`, how far apart two colors look (CIE76)
 - `Theme::with*()` methods, one per setting, each returning a checked copy; `Diagram::withTheme()` and `getTheme()`; the theme a Mermaid source sets (frontmatter `config: theme:` or `%%{init: ...}%%`) applies when the renderer is given none, `default`, `dark` and `neutral` mapping to their presets, and every setting left unapplied is listed by `ParseResult::getWarnings()`
 - `Preamble`: frontmatter `title`, `accTitle` / `accDescr`, `%%` comment lines, and the `;` that ends a flowchart, sequence, ER or requirement statement, read once for every grammar, by `Diagram::fromMermaid()` and by a grammar parser used on its own
 - `strict: false` on `Diagram::fromMermaid()`, `Diagram::tryFromMermaid()`, `MermaidParser::parse()` and `tryParse()`: the presentation statements a grammar cannot draw (`click`, a style statement it rejects, C4 `Update*()`…) are dropped and listed by `ParseResult::getWarnings()` under `parser.ignored_statement`
@@ -82,6 +83,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Requirement diagrams with an id such as `REQ-1` serialized to Mermaid that Mermaid rejects
 - A mindmap `::icon()` line read as a node
 - A block declared twice moved out of its group, and the group was lost; a second declaration is now rejected
+- Pie slice colors repeated past the accents, so the legend no longer told slices apart: slices, and gantt, timeline and journey sections and kanban columns, take lighter and darker versions of the accents after them, as Mermaid derives pie1 to pie12, each distinct from the ones before and readable under `inkOn()` text; when none is left, colors repeat, never on neighbours
 - Journey diagrams are laid out as Mermaid lays them out: one row of cards under a header per section, and below each card a face as high as its score, smiling, neutral or sad, so the faces trace how the journey feels. Task and actor text are measured, so they no longer overflow their card or run into each other, and a long title widens the canvas instead of being cropped
 - Timeline titles wider than the lanes were cropped: the canvas widens for them. The events of one time period share one dot, one date and one card instead of repeating the date; each card is as wide as its own text, and a section title and a time period break at `<br>` too, as in Mermaid
 - Gantt tick labels overlapped and, when the axis format was coarser than the ticks, repeated: the axis widens until they clear, up to 140 spacing units, then labels every k-th tick; a label equal to the one before is not written, and without an `axisFormat` the ticks within a day write the time. Done bars keep their section color, faded with a dashed edge, critical ones are ringed in the text color, the section bands reach the labels written past the plot, every other band is stronger, and a patterned canvas no longer shows a second grid under the plot

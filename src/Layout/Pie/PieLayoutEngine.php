@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Layout\Pie;
 
 use Atelier\Diagram\Layout\Support\LegendArtist;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\SeriesColors;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\Legend;
@@ -26,7 +27,8 @@ use Atelier\Layout\Text\TextMeasurerInterface;
 
 /**
  * Pie layout: the slices clockwise from twelve o'clock in the order they
- * were given, each filled with the next accent color, its share written
+ * were given, each filled with the next color of the series (the accents,
+ * then lighter and darker versions of them), its share written
  * inside when it is wide enough to hold it, and a legend to the right.
  */
 final class PieLayoutEngine
@@ -60,10 +62,11 @@ final class PieLayoutEngine
         $radius = self::RADIUS_UNITS * $su;
         $total = $chart->total();
 
+        $colors = SeriesColors::of($theme, \count($chart->slices));
         $entries = [];
         foreach ($chart->slices as $index => $slice) {
             $label = $chart->showData ? \sprintf('%s [%s]', $slice->label, Decimal::exact($slice->value)) : $slice->label;
-            $entries[] = new LegendEntry($label, $this->color($theme, $index));
+            $entries[] = new LegendEntry($label, $colors[$index]);
         }
         $legend = new Legend($entries);
         [$legendWidth, $legendHeight] = $this->legends->measure($legend, $theme);
@@ -93,7 +96,7 @@ final class PieLayoutEngine
             if (0.0 === $share) {
                 continue;
             }
-            $color = $this->color($theme, $index);
+            $color = $colors[$index];
             $style = new ShapeStyle($color, $theme->backgroundColor, $theme->strokeWidth);
             $end = $start + $share;
             if ($share >= 1.0) {
@@ -125,11 +128,6 @@ final class PieLayoutEngine
         ];
 
         return new Scene($width, $height, $theme->backgroundColor, $nodes, title: $chart->title?->text);
-    }
-
-    private function color(Theme $theme, int $index): string
-    {
-        return $theme->accentColors[$index % \count($theme->accentColors)];
     }
 
     /**

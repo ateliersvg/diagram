@@ -10,6 +10,7 @@ use Atelier\Diagram\Gantt\GanttSchedule;
 use Atelier\Diagram\Gantt\GanttTag;
 use Atelier\Diagram\Gantt\GanttTask;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\SeriesColors;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\LineStyle;
@@ -119,8 +120,9 @@ final class GanttLayoutEngine
         $right = $plotLeft + $plotWidth + max(0.0, $half - 0.5 * $margin);
         $labelSize = 0.9 * $theme->fontSize;
         $position = 0;
+        $colors = SeriesColors::of($theme, \count($chart->sections));
         foreach ($chart->sections as $sectionIndex => $section) {
-            $color = $theme->accentColors[$sectionIndex % \count($theme->accentColors)];
+            $color = $colors[$sectionIndex];
             // Neighbouring bands alternate in strength, so they stay apart when two accents look alike.
             $bandOpacity = 0 === $sectionIndex % 2 ? self::BAND_OPACITY : self::ALTERNATE_BAND_OPACITY;
             $band = Contrast::over($color, $bandOpacity, $theme->backgroundColor);

@@ -202,6 +202,17 @@ final class GanttLayoutEngineTest extends TestCase
         $this->assertCount(2, array_filter($this->scene($source, Theme::default())->nodes, static fn ($node): bool => $node instanceof RectNode && 0.0 === $node->cornerRadius), 'A plain canvas needs no cover.');
     }
 
+    public function testSectionsPastTheAccentsKeepColorsOfTheirOwn(): void
+    {
+        $source = "gantt\n    dateFormat YYYY-MM-DD\n";
+        foreach (range(1, 8) as $team) {
+            $source .= "    section Team {$team}\n    Task {$team} :2024-02-0{$team}, 2d\n";
+        }
+        $bands = array_values(array_filter($this->scene($source, Theme::default())->nodes, static fn ($node): bool => $node instanceof RectNode && 0.0 === $node->cornerRadius));
+
+        $this->assertCount(8, array_unique(array_map(static fn (RectNode $band): ?string => $band->style->fill, $bands)));
+    }
+
     private function scene(string $source, Theme $theme): Scene
     {
         $chart = Diagram::fromMermaid($source)->getModel();
