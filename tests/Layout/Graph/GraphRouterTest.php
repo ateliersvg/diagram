@@ -356,4 +356,71 @@ final class GraphRouterTest extends TestCase
             }
         }
     }
+
+    public function testParallelLabelledEdgesSpreadOntoLanesSoTheirLabelsSitSideBySide(): void
+    {
+        // Three labelled edges between a and b, 40 wide labels; c -> d far
+        // off stays where it stands.
+        $frames = [
+            'a' => new Rect(0.0, 0.0, 100.0, 40.0),
+            'c' => new Rect(400.0, 0.0, 100.0, 40.0),
+            'b' => new Rect(0.0, 100.0, 100.0, 40.0),
+            'd' => new Rect(400.0, 100.0, 100.0, 40.0),
+        ];
+        $labels = [0 => [20.0, 40.0], 1 => [20.0, 40.0], 2 => [20.0, 40.0], 3 => [20.0, 40.0]];
+        $routed = (new GraphRouter())->route([['a', 'b'], ['b', 'a'], ['a', 'b'], ['c', 'd']], $frames, ['a' => 0, 'c' => 0, 'b' => 1, 'd' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU, $labels);
+        $connections = $routed['connections'];
+
+        // The outer two run out to their lanes, across the label level, and
+        // back; the middle one stays where it stands.
+        $lanes = [];
+        foreach ([0, 1, 2] as $index) {
+            $points = $connections[$index]->points;
+            if (4 === \count($points)) {
+                $lanes[] = $points[0]->x;
+                continue;
+            }
+            $this->assertCount(8, $points);
+            $middle = $connections[$index]->segmentAt(3);
+            $this->assertSame($middle->start->x, $middle->end->x);
+            $this->assertEqualsWithDelta(20.0, abs($middle->end->y - $middle->start->y), 1e-9);
+            $lanes[] = $middle->start->x;
+        }
+        sort($lanes);
+        // Spread around where they stand, a label's width apart.
+        $this->assertEqualsWithDelta([10.0, 50.0, 90.0], $lanes, 1e-9);
+        $this->assertSame([450.0], array_values(array_unique(array_map(static fn (Point $point): float => $point->x, $connections[3]->points))));
+    }
+
+    public function testALabelLevelKeepsClearOfTheEdgesThatCrossIt(): void
+    {
+        // a -> b is straight and labelled; c -> b bends before the label
+        // level and reaches b 12 from a -> b, under where the label would sit.
+        $frames = [
+            'a' => new Rect(0.0, 0.0, 100.0, 40.0),
+            'c' => new Rect(300.0, 0.0, 100.0, 40.0),
+            'b' => new Rect(0.0, 100.0, 100.0, 40.0),
+        ];
+        $routed = (new GraphRouter())->route([['a', 'b'], ['c', 'b']], $frames, ['a' => 0, 'c' => 0, 'b' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU, [0 => [20.0, 120.0]]);
+        [$labelled, $other] = $routed['connections'];
+
+        $cross = $other->endPoint()->x;
+        $lane = $labelled->segmentAt(3)->start->x;
+        $this->assertGreaterThanOrEqual(60.0, abs($cross - $lane), 'the label, 120 across, clears the other edge');
+    }
+
+    public function testAPortThatWouldJogAsideByLessThanAPitchLinesUp(): void
+    {
+        // b sits 5 right of a; a's two edges and b's two spread their
+        // ports alike, so a -> b would jog aside by 5.
+        $frames = [
+            'a' => new Rect(0.0, 0.0, 100.0, 40.0),
+            'd' => new Rect(200.0, 0.0, 100.0, 40.0),
+            'b' => new Rect(5.0, 100.0, 100.0, 40.0),
+            'c' => new Rect(200.0, 100.0, 100.0, 40.0),
+        ];
+        $routed = (new GraphRouter())->route([['a', 'b'], ['a', 'c'], ['d', 'b']], $frames, ['a' => 0, 'd' => 0, 'b' => 1, 'c' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU);
+
+        $this->assertTrue($routed['connections'][0]->isStraight());
+    }
 }

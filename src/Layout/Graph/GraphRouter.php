@@ -150,7 +150,11 @@ final readonly class GraphRouter
         }
 
         $ports = $this->ports($edges, $routes, $rects, $rankOf, $su, $pitch);
-        [$levels, $slots, $gaps] = self::levels($edges, $routes, $ports, $rankOf, $labels, $su, $stub);
+        $lanes = self::lanes($edges, $routes, $ports, $rankOf, $labels, $su, $pitch, [
+            array_reduce($rects, static fn (float $low, Rect $rect): float => min($low, $rect->x), min([\INF, ...array_column($clusters, 0)])),
+            array_reduce($rects, static fn (float $high, Rect $rect): float => max($high, $rect->x + $rect->width), max([-\INF, ...array_column($clusters, 1)])),
+        ]);
+        [$levels, $slots, $gaps, $bands] = self::levels($edges, $routes, $ports, $lanes, $rankOf, $labels, $su, $stub);
         // Where a level lies in its gap: levels share what the gap leaves
         // around their slots evenly, past the stubs at either end. Past the
         // last rank, the gap is as deep as its levels need.
@@ -190,7 +194,7 @@ final readonly class GraphRouter
             $down = $routes[$index]['down'];
             $source = $rects[$from];
             $target = $rects[$to];
-            $crosses = [$ports[$index][0], ...(null === $routes[$index]['channel'] ? [] : [$routes[$index]['channel']]), $ports[$index][1]];
+            $crosses = [$ports[$index][0], ...(null !== $routes[$index]['channel'] ? [$routes[$index]['channel']] : (isset($lanes[$index]) ? [$lanes[$index]] : [])), $ports[$index][1]];
             $points = [new Point($crosses[0], $down ? $source->y + $source->height : $source->y)];
             $cross = $crosses[0];
             foreach (self::gapsCrossed($rankOf[$from], $rankOf[$to], \count($crosses) - 1) as $leg => $gap) {
@@ -205,6 +209,13 @@ final readonly class GraphRouter
                         $points[] = new Point($cross, $main);
                         $points[] = new Point($crosses[$leg + 1], $main);
                         $cross = $crosses[$leg + 1];
+                    }
+                    // An edge moved onto a lane of its own carries its label
+                    // across the gap's label level.
+                    if (0 === $leg && isset($lanes[$index], $labels[$index])) {
+                        $band = $levelAt($gap, $bands[$gap]);
+                        $points[] = new Point($cross, $band - ($down ? 1.0 : -1.0) * $slots[$gap][$bands[$gap]] / 2.0);
+                        $points[] = new Point($cross, $band + ($down ? 1.0 : -1.0) * $slots[$gap][$bands[$gap]] / 2.0);
                     }
                 }
             }
@@ -302,6 +313,34 @@ final readonly class GraphRouter
             $ends[$index] = [$ports[$index][0], $ports[$index][1]];
         }
 
+        // A leg that would jog aside by less than a pitch runs straight
+        // instead: its port moves onto what it heads for, when it has a
+        // port of its own and its side has room there. A port that moves
+        // can make room for another, so this goes on until none moves.
+        do {
+            $moved = false;
+            foreach ($sides as $key => $members) {
+                foreach ($members as [, $index, $end]) {
+                    if (isset($routes[$index]['under'])) {
+                        continue;
+                    }
+                    $at = $ends[$index][$end];
+                    $heading = $routes[$index]['channel'] ?? $ends[$index][1 - $end];
+                    if (abs($heading - $at) < 0.01 || abs($heading - $at) >= $portPitch * $su || !self::within($heading, $rects[$owner[$key]])) {
+                        continue;
+                    }
+                    foreach ($members as [, $other, $otherEnd]) {
+                        $there = $ends[$other][$otherEnd];
+                        if (($other !== $index || $otherEnd !== $end) && (abs($there - $at) < 0.01 || abs($there - $heading) < self::PORT_MIN_PITCH * $su || ($there - $at) * ($there - $heading) < 0.0)) {
+                            continue 2;
+                        }
+                    }
+                    $ends[$index] = 0 === $end ? [$heading, $ends[$index][1]] : [$ends[$index][0], $heading];
+                    $moved = true;
+                }
+            }
+        } while ($moved);
+
         return self::apart($ends, $edges, $routes, $rects, $rankOf, $su, $portPitch);
     }
 
@@ -363,25 +402,159 @@ final readonly class GraphRouter
     }
 
     /**
-     * Level of every bend in its gap. A bend heading left sits above the
-     * bends heading left from further right, a bend heading right above
-     * those from further left: that way none crosses another. Bends going
-     * either way share levels when their spans stay apart. A level holding
-     * the label of an edge gets the room the label takes; so does the middle
-     * of a gap a straight labelled edge crosses.
+     * Where the straight edges between two ranks cross a gap that holds
+     * labels: their labels sit side by side on one level, so edges whose
+     * labels would overlap, or cover a neighbour, move apart onto lanes,
+     * spread from where they stand as little as the labels need, and on
+     * past the other edges that cross that level. Edges that stay where
+     * they are have no lane.
      *
      * @param list<array{0: string, 1: string}>                            $edges
      * @param array<int, array{down: bool, channel: ?float, under?: true}> $routes
      * @param array<int, array{0: float, 1: float}>                        $ports
      * @param array<string, int>                                           $rankOf
      * @param array<int, array{0: float, 1: float}>                        $labels room each edge's label takes along the flow, then across it
+     * @param array{0: float, 1: float}                                    $span   where the nodes and clusters start and end across the flow
      *
-     * @return array{0: array<int, array<int, int>>, 1: array<int, list<float>>, 2: array<int, float>} level of each bend, [edge][leg];
-     *                                                                                                 room each level of a gap holds; room each gap needs
+     * @return array<int, float> lane by edge
      */
-    private static function levels(array $edges, array $routes, array $ports, array $rankOf, array $labels, float $su, float $stub): array
+    private static function lanes(array $edges, array $routes, array $ports, array $rankOf, array $labels, float $su, float $pitch, array $span): array
     {
-        /** @var array<int, list<array{0: float, 1: float, 2: int, 3: int}>> $bends gap => [upper, lower, edge, leg] */
+        /** @var array<int, list<array{0: float, 1: int}>> $straight gap => [cross, edge] */
+        $straight = [];
+        $labelled = [];
+        // Where the other edges cross each gap's label level: past their
+        // bends, which come before it.
+        $crossing = [];
+        foreach ($routes as $index => $route) {
+            [$from, $to] = $edges[$index];
+            if (isset($route['under'])) {
+                continue;
+            }
+            if (null === $route['channel'] && 1 === abs($rankOf[$to] - $rankOf[$from]) && abs($ports[$index][1] - $ports[$index][0]) < 0.01) {
+                $gap = min($rankOf[$from], $rankOf[$to]);
+                $straight[$gap][] = [$ports[$index][0], $index];
+                if (isset($labels[$index])) {
+                    $labelled[$gap] = true;
+                }
+                continue;
+            }
+            $crosses = [$ports[$index][0], ...(null === $route['channel'] ? [] : [$route['channel']]), $ports[$index][1]];
+            $bendGaps = array_flip(self::gapsCrossed($rankOf[$from], $rankOf[$to], \count($crosses) - 1));
+            for ($gap = min($rankOf[$from], $rankOf[$to]); $gap < max($rankOf[$from], $rankOf[$to]); ++$gap) {
+                $leg = $bendGaps[$gap] ?? null;
+                $crossing[$gap][] = null === $leg ? (float) $route['channel'] : $crosses[$route['down'] ? $leg + 1 : $leg];
+            }
+        }
+
+        $lanes = [];
+        foreach (array_intersect_key($straight, $labelled) as $gap => $members) {
+            sort($members);
+            $width = static fn (int $index): float => $labels[$index][1] ?? 0.0;
+            // Blocks of edges that press on each other, each centred on
+            // where its edges stand: [first member, offsets from the first, centre].
+            $blocks = [];
+            foreach ($members as $position => [$cross, $index]) {
+                $block = [$position, [0.0], $cross];
+                while ([] !== $blocks) {
+                    $last = $blocks[\count($blocks) - 1];
+                    $lastIndex = $members[$last[0] + \count($last[1]) - 1][1];
+                    $apart = max(($width($lastIndex) + $width($index)) / 2.0, $pitch * $su);
+                    $lastEnd = $last[2] + $last[1][\count($last[1]) - 1] - ($last[1][\count($last[1]) - 1] + $last[1][0]) / 2.0;
+                    $start = $block[2] - ($block[1][\count($block[1]) - 1] + $block[1][0]) / 2.0;
+                    if ($start - $lastEnd >= $apart - 0.01) {
+                        break;
+                    }
+                    array_pop($blocks);
+                    $shift = $last[1][\count($last[1]) - 1] + $apart;
+                    $offsets = [...$last[1], ...array_map(static fn (float $offset): float => $offset + $shift, $block[1])];
+                    $wanted = 0.0;
+                    foreach ($offsets as $k => $offset) {
+                        $wanted += $members[$last[0] + $k][0] - $offset;
+                    }
+                    $first = $wanted / \count($offsets);
+                    $block = [$last[0], $offsets, $first + ($offsets[\count($offsets) - 1] + $offsets[0]) / 2.0];
+                }
+                $blocks[] = $block;
+            }
+            $others = $crossing[$gap] ?? [];
+            foreach ($blocks as [$first, $offsets, $centre]) {
+                // The block moves the least it takes for its labels to
+                // clear the edges crossing the level.
+                $at = static fn (int $k, float $shift): float => $centre - ($offsets[\count($offsets) - 1] + $offsets[0]) / 2.0 + $offsets[$k] + $shift;
+                $half = static fn (int $k): float => isset($labels[$members[$first + $k][1]]) ? $width($members[$first + $k][1]) / 2.0 + 1.0 : self::PORT_MIN_PITCH * $su / 2.0;
+                $shifts = [0.0];
+                foreach (array_keys($offsets) as $k) {
+                    foreach ($others as $other) {
+                        $shifts[] = $other - $at($k, 0.0) - $half($k);
+                        $shifts[] = $other - $at($k, 0.0) + $half($k);
+                    }
+                }
+                usort($shifts, static fn (float $a, float $b): int => [abs($a), $a] <=> [abs($b), $b]);
+                // A label over its edge, or beside it on the outer side of
+                // the block within the nodes' and clusters' span, is clear when no other
+                // edge runs under it.
+                $clear = static function (float $shift) use ($offsets, $others, $at, $half, $span): bool {
+                    foreach (array_keys($offsets) as $k) {
+                        $x = $at($k, $shift);
+                        $spots = [[$x - $half($k), $x + $half($k)]];
+                        if (0 === $k && $x - 2.0 * $half($k) >= $span[0]) {
+                            $spots[] = [$x - 2.0 * $half($k), $x];
+                        }
+                        if (\count($offsets) - 1 === $k && $x + 2.0 * $half($k) <= $span[1]) {
+                            $spots[] = [$x, $x + 2.0 * $half($k)];
+                        }
+                        $free = array_filter($spots, static fn (array $spot): bool => [] === array_filter($others, static fn (float $other): bool => $other > $spot[0] + 0.01 && $other < $spot[1] - 0.01));
+                        if ([] === $free) {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                };
+                $shift = 0.0;
+                foreach ($shifts as $shift) {
+                    if ($clear($shift)) {
+                        break;
+                    }
+                }
+                foreach (array_keys($offsets) as $k) {
+                    $lane = $at($k, $shift);
+                    [$cross, $index] = $members[$first + $k];
+                    if (abs($lane - $cross) >= 0.01) {
+                        $lanes[$index] = $lane;
+                    }
+                }
+            }
+        }
+
+        return $lanes;
+    }
+
+    /**
+     * Level of every bend in its gap. A bend heading left sits above the
+     * bends heading left from further right, a bend heading right above
+     * those from further left: that way none crosses another. Bends going
+     * either way share levels when their spans stay apart. A level holding
+     * the label of an edge gets the room the label takes; so does the label
+     * level of a gap a straight labelled edge crosses, which edges moved
+     * onto lanes reach past the bends to their lanes and leave past the
+     * bends back to their ports.
+     *
+     * @param list<array{0: string, 1: string}>                            $edges
+     * @param array<int, array{down: bool, channel: ?float, under?: true}> $routes
+     * @param array<int, array{0: float, 1: float}>                        $ports
+     * @param array<int, float>                                            $lanes
+     * @param array<string, int>                                           $rankOf
+     * @param array<int, array{0: float, 1: float}>                        $labels room each edge's label takes along the flow, then across it
+     *
+     * @return array{0: array<int, array<int, int>>, 1: array<int, list<float>>, 2: array<int, float>, 3: array<int, int>} level of each bend, [edge][leg];
+     *                                                                                                                     room each level of a gap holds; room each gap needs;
+     *                                                                                                                     label level of each gap with one
+     */
+    private static function levels(array $edges, array $routes, array $ports, array $lanes, array $rankOf, array $labels, float $su, float $stub): array
+    {
+        /** @var array<int, array{0: list<array{0: float, 1: float, 2: int, 3: int}>, 1: list<array{0: float, 1: float, 2: int, 3: int}>}> $bends gap => bends before the label level, bends after it: [upper, lower, edge, leg] */
         $bends = [];
         $bendCount = [];
         $straight = [];
@@ -391,74 +564,122 @@ final readonly class GraphRouter
             [$from, $to] = $edges[$index];
             if (isset($route['under'])) {
                 $under[$rankOf[$from]][] = [abs($ports[$index][1] - $ports[$index][0]), $index];
-                $bends[$rankOf[$from]] ??= [];
+                $bends[$rankOf[$from]] ??= [[], []];
                 continue;
             }
-            $crosses = [$ports[$index][0], ...(null === $route['channel'] ? [] : [$route['channel']]), $ports[$index][1]];
+            $crosses = [$ports[$index][0], ...(null !== $route['channel'] ? [$route['channel']] : (isset($lanes[$index]) ? [$lanes[$index]] : [])), $ports[$index][1]];
             $crossed = self::gapsCrossed($rankOf[$from], $rankOf[$to], \count($crosses) - 1);
             $bendCount[$index] = 0;
             foreach ($crossed as $leg => $gap) {
                 [$upper, $lower] = $route['down'] ? [$crosses[$leg], $crosses[$leg + 1]] : [$crosses[$leg + 1], $crosses[$leg]];
                 if (abs($upper - $lower) >= 0.01) {
-                    $bends[$gap][] = [$upper, $lower, $index, $leg];
+                    $bends[$gap] ??= [[], []];
+                    // The bend from a lane back to its port comes after the label level.
+                    $bends[$gap][isset($lanes[$index]) && $leg === ($route['down'] ? 1 : 0) ? 1 : 0][] = [$upper, $lower, $index, $leg];
                     ++$bendCount[$index];
                 }
             }
-            // A straight labelled edge between neighbouring ranks keeps a
-            // level of its own for its label.
-            if (0 === $bendCount[$index] && 2 === \count($crosses) && isset($labels[$index])) {
+            // A straight labelled edge between neighbouring ranks, or one
+            // moved onto a lane, keeps the gap's label level for its label.
+            if (isset($labels[$index]) && (isset($lanes[$index]) || (0 === $bendCount[$index] && 2 === \count($crosses)))) {
                 $straight[$crossed[0]][] = $index;
-                $bends[$crossed[0]] ??= [];
+                $bends[$crossed[0]] ??= [[], []];
             }
         }
 
         $levels = [];
         $slots = [];
-        foreach ($bends as $gap => $members) {
-            $left = array_values(array_filter($members, static fn (array $bend): bool => $bend[1] < $bend[0]));
-            $right = array_values(array_filter($members, static fn (array $bend): bool => $bend[1] > $bend[0]));
-            // Bends leaving one port (a bundle) go furthest first, so they
-            // do not cross on their way out.
-            usort($left, static fn (array $a, array $b): int => [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]);
-            usort($right, static fn (array $a, array $b): int => [$b[0], $b[1], $a[2]] <=> [$a[0], $a[1], $b[2]]);
-
-            $shared = true;
-            foreach ($left as $position => $bend) {
-                if (isset($right[$position]) && min($bend[0], $right[$position][1]) + $su > max($bend[1], $right[$position][0])) {
-                    $shared = false;
-                }
-            }
-
+        $bands = [];
+        foreach ($bends as $gap => [$before, $after]) {
             // Edges within the rank above take the levels nearest it, the
             // shortest first, so that they nest.
             $within = $under[$gap] ?? [];
             sort($within);
-            $first = \count($within);
-            $count = $first + ($shared ? max(\count($left), \count($right)) : \count($left) + \count($right)) + (isset($straight[$gap]) ? 1 : 0);
-            $slots[$gap] = array_fill(0, $count, 0.0);
+            $slots[$gap] = [];
             foreach ($within as $level => [, $index]) {
                 $levels[$index][0] = $level;
-                if (isset($labels[$index])) {
-                    $slots[$gap][$level] = $labels[$index][0];
-                }
+                $slots[$gap][] = $labels[$index][0] ?? 0.0;
             }
-            foreach ($straight[$gap] ?? [] as $index) {
-                $levels[$index][0] = $count - 1;
-                $slots[$gap][$count - 1] = max($slots[$gap][$count - 1], $labels[$index][0]);
+            foreach (self::arranged($before, $su) as [$index, $leg, $level]) {
+                $levels[$index][$leg] = \count($within) + $level;
             }
-            foreach ([...$left, ...$right] as $position => $bend) {
-                $level = $first + ($position < \count($left) ? $position : $position - \count($left) + ($shared ? 0 : \count($left)));
-                $levels[$bend[2]][$bend[3]] = $level;
+            $slots[$gap] = [...$slots[$gap], ...array_fill(0, self::levelCount($before, $su), 0.0)];
+            foreach ($before as [, , $index, $leg]) {
                 // The label of an edge with a single bend sits on that bend.
-                if (1 === $bendCount[$bend[2]] && isset($labels[$bend[2]])) {
-                    $slots[$gap][$level] = max($slots[$gap][$level], $labels[$bend[2]][0]);
+                if (1 === $bendCount[$index] && isset($labels[$index])) {
+                    $slots[$gap][$levels[$index][$leg]] = max($slots[$gap][$levels[$index][$leg]], $labels[$index][0]);
                 }
             }
-            $slots[$gap] = array_values($slots[$gap]);
-            $gaps[$gap] = max($gaps[$gap] ?? 0.0, array_sum($slots[$gap]) + ($count + 1) * self::LEVEL_PITCH * $su + 2.0 * $stub);
+            if (isset($straight[$gap])) {
+                $bands[$gap] = \count($slots[$gap]);
+                $slots[$gap][] = max(array_map(static fn (int $index): float => $labels[$index][0], $straight[$gap]));
+                foreach ($straight[$gap] as $index) {
+                    $levels[$index] ??= [0 => $bands[$gap]];
+                }
+            }
+            foreach (self::arranged($after, $su) as [$index, $leg, $level]) {
+                $levels[$index][$leg] = \count($slots[$gap]) + $level;
+            }
+            $slots[$gap] = [...$slots[$gap], ...array_fill(0, self::levelCount($after, $su), 0.0)];
+            $gaps[$gap] = max($gaps[$gap] ?? 0.0, array_sum($slots[$gap]) + (\count($slots[$gap]) + 1) * self::LEVEL_PITCH * $su + 2.0 * $stub);
         }
 
-        return [$levels, $slots, $gaps];
+        return [$levels, $slots, $gaps, $bands];
+    }
+
+    /**
+     * Levels of a group of bends in one gap, from the first: a bend heading
+     * left sits above the bends heading left from further right, a bend
+     * heading right above those from further left. The two ways share
+     * levels when their spans stay apart.
+     *
+     * @param list<array{0: float, 1: float, 2: int, 3: int}> $members [upper, lower, edge, leg]
+     *
+     * @return list<array{0: int, 1: int, 2: int}> [edge, leg, level]
+     */
+    private static function arranged(array $members, float $su): array
+    {
+        [$left, $right, $shared] = self::sides($members, $su);
+        $arranged = [];
+        foreach ([...$left, ...$right] as $position => $bend) {
+            $arranged[] = [$bend[2], $bend[3], $position < \count($left) ? $position : $position - \count($left) + ($shared ? 0 : \count($left))];
+        }
+
+        return $arranged;
+    }
+
+    /**
+     * @param list<array{0: float, 1: float, 2: int, 3: int}> $members
+     */
+    private static function levelCount(array $members, float $su): int
+    {
+        [$left, $right, $shared] = self::sides($members, $su);
+
+        return $shared ? max(\count($left), \count($right)) : \count($left) + \count($right);
+    }
+
+    /**
+     * @param list<array{0: float, 1: float, 2: int, 3: int}> $members
+     *
+     * @return array{0: list<array{0: float, 1: float, 2: int, 3: int}>, 1: list<array{0: float, 1: float, 2: int, 3: int}>, 2: bool} bends heading left, right, whether they share levels
+     */
+    private static function sides(array $members, float $su): array
+    {
+        $left = array_values(array_filter($members, static fn (array $bend): bool => $bend[1] < $bend[0]));
+        $right = array_values(array_filter($members, static fn (array $bend): bool => $bend[1] > $bend[0]));
+        // Bends leaving one port (a bundle) go furthest first, so they
+        // do not cross on their way out.
+        usort($left, static fn (array $a, array $b): int => [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]);
+        usort($right, static fn (array $a, array $b): int => [$b[0], $b[1], $a[2]] <=> [$a[0], $a[1], $b[2]]);
+
+        $shared = true;
+        foreach ($left as $position => $bend) {
+            if (isset($right[$position]) && min($bend[0], $right[$position][1]) + $su > max($bend[1], $right[$position][0])) {
+                $shared = false;
+            }
+        }
+
+        return [$left, $right, $shared];
     }
 
     /**

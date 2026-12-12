@@ -9,8 +9,10 @@ use Atelier\Diagram\Layout\Graph\GraphRouter;
 use Atelier\Diagram\Layout\Graph\RankChannels;
 use Atelier\Diagram\Layout\LayoutRegistry;
 use Atelier\Diagram\Scene\PathNode;
+use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Tests\Layout\Support\SceneGeometry;
 use Atelier\Diagram\Theme\Theme;
+use Atelier\Layout\Geometry\Rect;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -142,5 +144,142 @@ final class GraphEdgesTest extends TestCase
 
         // Markers drawn as several strokes, such as crow's feet, are left out.
         self::assertNoSharedStretch(array_values(array_filter(self::paths($scene->nodes), static fn (PathNode $path): bool => 1 === substr_count($path->data, 'M'))));
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function labelled(): iterable
+    {
+        yield 'parallel transitions both ways' => ['stateDiagram-v2
+  A --> B : x
+  B --> A : y
+  A --> B : z
+  B --> A
+'];
+        yield 'parallel class relations' => ['classDiagram
+  A --> B : one
+  B --> A : two
+  A --> B : three
+  A *-- B
+'];
+        yield 'parallel ER relationships' => ['erDiagram
+  A ||--o{ B : places
+  B ||--o{ A : "is placed by"
+  A }|..|{ B : "relates loosely"
+'];
+        yield 'nine requirement relations between two boxes' => ['requirementDiagram
+  requirement r1 {
+    id: 1
+    text: t
+  }
+  element e1 {
+    type: sim
+  }
+  e1 - satisfies -> r1
+  e1 - verifies -> r1
+  r1 - contains -> e1
+  e1 - satisfies -> r1
+  e1 - verifies -> r1
+  r1 - contains -> e1
+  e1 - satisfies -> r1
+  e1 - verifies -> r1
+  r1 - contains -> e1
+'];
+        yield 'transitions with loops and a long way back' => ['stateDiagram-v2
+    [*] --> A
+    A --> B : go
+    A --> B : skip
+    B --> A : undo
+    B --> C : next
+    C --> A : reset everything<br>and restart
+    C --> C : tick
+    A --> A : wait
+    C --> [*]
+'];
+        yield 'parallel flowchart edges across' => ['flowchart LR
+    A -->|one| B
+    A -->|two| B
+    B -->|back| A
+    A -.->|dotted| B
+    B --> C
+    C -->|cycle back<br>to the start| A
+    C -->|self loop| C
+    A --> C
+'];
+        yield 'a class tree' => ['classDiagram
+    Shape <|-- Polygon
+    Shape <|-- Ellipse
+    Polygon <|-- Triangle
+    Polygon <|-- Rectangle
+    Rectangle <|-- Square
+    Ellipse <|-- Circle
+    Canvas "1" *-- "many" Shape : contains
+    Canvas --> Renderer : uses
+    Renderer ..> Shape : draws
+    Renderer <|.. SvgRenderer
+    Renderer <|.. PngRenderer
+    Square --> Circle : inscribes
+    Shape --> Shape : groups
+    Triangle ..> Rectangle : "bounding box\\nof"
+    class Shape {
+        <<abstract>>
+        +area() float
+        +perimeter() float
+    }
+    class Renderer {
+        <<interface>>
+        +render(Shape s)
+    }
+'];
+    }
+
+    #[DataProvider('labelled')]
+    public function testLabelsKeepClearOfEachOtherTheBoxesAndTheOtherEdges(string $source): void
+    {
+        $scene = LayoutRegistry::default()->layout(Diagram::fromMermaid($source)->getModel(), Theme::default());
+
+        $halos = [];
+        $boxes = [];
+        foreach ($scene->nodes as $node) {
+            if ($node instanceof RectNode) {
+                $rect = new Rect($node->x, $node->y, $node->width, $node->height);
+                if (0.96 === $node->style->opacity) {
+                    $halos[] = $rect;
+                } else {
+                    $boxes[] = $rect;
+                }
+            }
+        }
+        $this->assertNotEmpty($halos);
+        $edges = array_values(array_filter(self::paths($scene->nodes), static fn (PathNode $path): bool => 1 === substr_count($path->data, 'M')));
+        foreach ($halos as $k => $halo) {
+            foreach (\array_slice($halos, $k + 1) as $other) {
+                $this->assertFalse(self::overlap($halo, $other), \sprintf('The labels at %s,%s and %s,%s overlap.', $halo->x, $halo->y, $other->x, $other->y));
+            }
+            foreach ($boxes as $box) {
+                // A label may sit inside a box, as in a cluster, but not over its border.
+                $inside = $halo->x >= $box->x && $halo->y >= $box->y && $halo->x + $halo->width <= $box->x + $box->width && $halo->y + $halo->height <= $box->y + $box->height;
+                $this->assertTrue($inside || !self::overlap($halo, $box), \sprintf('The label at %s,%s covers the box at %s,%s.', $halo->x, $halo->y, $box->x, $box->y));
+            }
+            // Only its own edge runs under a label.
+            $under = array_filter($edges, static function (PathNode $path) use ($halo): bool {
+                $points = self::pathPoints($path);
+                for ($i = 1, $count = \count($points); $i < $count; ++$i) {
+                    [[$x1, $y1], [$x2, $y2]] = [$points[$i - 1], $points[$i]];
+                    if (self::overlap($halo, new Rect(min($x1, $x2), min($y1, $y2), abs($x2 - $x1), abs($y2 - $y1)))) {
+                        return true;
+                    }
+                }
+
+                return false;
+            });
+            $this->assertLessThanOrEqual(1, \count($under), \sprintf('%d edges run under the label at %s,%s.', \count($under), $halo->x, $halo->y));
+        }
+    }
+
+    private static function overlap(Rect $a, Rect $b): bool
+    {
+        return $a->x < $b->x + $b->width - 0.5 && $b->x < $a->x + $a->width - 0.5 && $a->y < $b->y + $b->height - 0.5 && $b->y < $a->y + $a->height - 0.5;
     }
 }
