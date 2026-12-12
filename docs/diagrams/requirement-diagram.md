@@ -110,7 +110,7 @@ Header: `requirementDiagram`.
 - A relationship names nodes declared anywhere in the source.
 - `<br>` stays text. See [line breaks](../reference/mermaid.md#line-breaks).
 - A statement may end with `;`.
-- A requirement diagram has no title: a frontmatter `title:` is read and dropped.
+- A frontmatter `title:` is the title, drawn above the diagram as Mermaid draws it. There is no `title` statement.
 
 **Not supported.** Mermaid's documentation has 9 requirement diagram examples: 1 reads as written, 8 are rejected.
 
@@ -123,7 +123,7 @@ Header: `requirementDiagram`.
 
 ## Builder API
 
-`Diagram::requirement()` returns a `RequirementDiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`. It has no `title()`.
+`Diagram::requirement()` returns a `RequirementDiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`.
 
 `requirement()`
 : Declares a requirement. Declared again, a node takes the new fields on top of its own; a node declared as an element throws.
@@ -168,6 +168,13 @@ Header: `requirementDiagram`.
   | `$kind` | `RequirementRelationshipKind` or `string` | An enum case, or its keyword such as `'satisfies'`; another word throws. |
   | `$to` | `string` | Target node id. |
 
+`title()`
+: Sets the title, drawn above the diagram and written as frontmatter.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$title` | `string` | Title. |
+
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
@@ -186,7 +193,7 @@ No style statements: use a [theme](../guides/theming.md). `style`, `classDef`, `
 |---|---|---|
 | `Theme::$spacingUnit` | per preset | box width from `20` to `38 * spacingUnit`; a field value wider than `20 * spacingUnit` wraps |
 
-There is no title and no direction: relationships run top to bottom, from source to target.
+There is no direction: relationships run top to bottom, from source to target. A title sits above, centred.
 
 How it is drawn (`Layout\Requirement\RequirementLayoutEngine`):
 
@@ -247,7 +254,7 @@ requirementDiagram
 - A value is quoted when it holds more than letters, digits, spaces, `_` and `.`, as `REQ-1`, or when it starts with one of Mermaid's requirement keywords, as `test suite`, which Mermaid would read as the keyword `test`. A risk or a verify method is a keyword itself, never quoted. A value that holds a double quote is written bare, when Mermaid reads it so.
 - A relationship written the other way round, `checkout <- satisfies - cart`, is written `cart - satisfies -> checkout`.
 - Two blocks of one node become one. A `;` at the end of a statement is dropped.
-- A frontmatter title is lost.
+- A title is written as frontmatter.
 - `toMermaid()` rejects a field value that holds a line break, or a double quote where Mermaid cannot read it bare.
 
 ## Errors
@@ -269,7 +276,7 @@ Errors common to every type are in [Troubleshooting](../guides/troubleshooting.m
 
 `Atelier\Diagram\Requirement\`, all `final readonly`:
 
-- `RequirementDiagram`: `nodes` (at least one), `relationships`.
+- `RequirementDiagram`: `nodes` (at least one), `relationships`, `title` (`Model\Title`).
 - `RequirementNode`: `id`, `kind` (`RequirementNodeKind`), `fields` (name to value, in order).
 - `RequirementRelationship`: `from`, `to`, `kind` (`RequirementRelationshipKind`).
 - `RequirementNodeKind`: an enum, `Requirement` or `Element`.

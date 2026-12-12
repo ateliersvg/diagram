@@ -316,6 +316,13 @@ final readonly class Preamble
         $diagramSettings = [];
         $elsewhere = [];
         foreach ($settings as [$name, $value, $line]) {
+            if ('title' === $name) {
+                // Mermaid draws no title in a mindmap.
+                if ('mindmap' === $keyword) {
+                    $warnings[] = self::ignored($line, 'setting title');
+                }
+                continue;
+            }
             [$diagram, $key] = explode('.', $name, 2) + [1 => ''];
             $type = self::DIAGRAM_SETTINGS[$diagram][$key] ?? null;
             if ('theme' === $name && \is_string($value)) {
@@ -483,6 +490,7 @@ final readonly class Preamble
             if (1 !== preg_match('/^title\s*:\s*(.+)$/', rtrim($lines[$close]), $match)) {
                 continue;
             }
+            $settings[] = ['title', true, $line];
             if (1 !== preg_match('/^([|>])[-+]?\s*(?:#.*)?$/', trim($match[1]), $block)) {
                 $title = self::yamlScalar($match[1]);
                 continue;

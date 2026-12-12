@@ -92,7 +92,7 @@ What surrounds a diagram body is read the same way for every grammar, whether th
 
 | Syntax | Meaning |
 |---|---|
-| `---` / `title: Text` / `---` | frontmatter before the header; `title` sets the title. Mindmap and requirement diagrams have none: their `title` is dropped, without a warning |
+| `---` / `title: Text` / `---` | frontmatter before the header; `title` sets the title. A mindmap has none, as in Mermaid: its `title` is dropped with an `Ignored setting title` warning |
 | `config:` / `  theme: dark` | in the frontmatter: the [theme](#theme); the git graph reads some `gitGraph` settings and the mindmap `colorBy` (see their pages); every other key, and `displayMode`, is reported as a warning |
 | `%%{init: {"theme": "dark"}}%%` | init directive, in single or double quotes, on one line or several; its `theme` wins over the frontmatter's |
 | `accTitle: Text` | accessible name: the SVG `<title>`; not in block, mindmap or kanban, whose Mermaid grammars have none: a strict parse rejects it, a lenient one drops it with a warning |
@@ -220,7 +220,7 @@ The parser checks the size of the input before reading it, by default at most 1,
 - Writing it again gives the same text: the canonical form is stable.
 - The canonical form is Mermaid that Mermaid reads: `tools/mermaid` parses every canonical fixture with Mermaid, and CI runs it.
 - Equivalent spellings are normalised: `A : d` becomes `state "d" as A`, `switch` becomes `checkout`, `Animal <|-- Dog` becomes `Dog --|> Animal`, `A -- yes --> B` becomes `A -->|yes| B`, `A->>+B` becomes `A->>B` and `activate B`. The original formatting is not kept.
-- Titles are written as a `title` statement where Mermaid has one (sequence, timeline, pie, gantt, journey, C4, architecture), and as frontmatter otherwise (flowchart, state, class, ER, kanban, git graph, block).
+- Titles are written as a `title` statement where Mermaid has one (sequence, timeline, pie, gantt, journey, C4, architecture), and as frontmatter otherwise (flowchart, state, class, ER, requirement, kanban, git graph, block).
 - Auto-generated git commit ids are left out, so they come back the same on every read.
 - Nodes, participants and classes declared only by use are written explicitly.
 - `accTitle` and `accDescr` are written back (not in block, mindmap and kanban, which Mermaid does not let have them), and so is a theme that names a preset.

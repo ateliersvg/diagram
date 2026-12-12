@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Requirement;
 
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
+use Atelier\Diagram\Model\Title;
 
 final class RequirementDiagramBuilder
 {
@@ -23,6 +24,18 @@ final class RequirementDiagramBuilder
      * @var list<RequirementRelationship>
      */
     private array $relationships = [];
+
+    private ?Title $title = null;
+
+    /**
+     * Sets the title, drawn above the diagram and written as frontmatter.
+     */
+    public function title(string $title): self
+    {
+        $this->title = new Title($title);
+
+        return $this;
+    }
 
     /**
      * @param array<string, string> $fields
@@ -116,7 +129,7 @@ final class RequirementDiagramBuilder
             $nodes[] = new RequirementNode($id, $node['kind'], $node['fields']);
         }
 
-        return new RequirementDiagram($nodes, $this->relationships);
+        return new RequirementDiagram($nodes, $this->relationships, $this->title);
     }
 
     private function assertIdentifier(string $id, string $what): void

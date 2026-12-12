@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Layout\Requirement;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Layout\Requirement\RequirementLayoutEngine;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
@@ -175,5 +176,28 @@ final class RequirementLayoutEngineTest extends TestCase
         $width = self::textFrame($scene, 'verifymethod:')->width;
         $this->assertGreaterThanOrEqual($width + 1.5 * $theme->spacingUnit, $value->x - $name->x);
         $this->assertLessThanOrEqual(1.1 * $width + 1.5 * $theme->spacingUnit + 0.01, $value->x - $name->x);
+    }
+
+    /**
+     * Mermaid draws a requirement diagram's frontmatter title above it: so
+     * does this package, and writes it back.
+     */
+    public function testAFrontmatterTitleIsDrawnAboveTheNodesAndWrittenBack(): void
+    {
+        $source = "---\ntitle: Checkout requirements and their many elements\n---\nrequirementDiagram\n    element cart {\n    }\n";
+        $diagram = Diagram::fromMermaid($source);
+        $model = $diagram->getModel();
+        $this->assertInstanceOf(RequirementDiagram::class, $model);
+        $this->assertSame('Checkout requirements and their many elements', $model->title?->text);
+        $this->assertSame($source, $diagram->toMermaid());
+
+        $scene = (new RequirementLayoutEngine())->layout($model, Theme::default());
+        $title = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'Checkout requirements and their many elements' === $node->text))[0] ?? null;
+        $this->assertInstanceOf(TextNode::class, $title);
+        $this->assertSame($scene->width / 2.0, $title->x);
+        $this->assertSame('Checkout requirements and their many elements', $scene->title);
+        $cart = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'cart' === $node->text))[0];
+        $this->assertGreaterThan($title->y + 20.0, $cart->y);
+        $this->assertEquals((new RequirementDiagramBuilder())->element('cart')->title('Checkout requirements and their many elements')->build(), $model);
     }
 }

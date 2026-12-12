@@ -44,9 +44,14 @@ final class RequirementDiagramParser implements MermaidDiagramParserInterface
         $links = [];
         $runner = LineParserRunner::exact(['requirementDiagram'], '"requirementDiagram"');
 
+        $builder = new RequirementDiagramBuilder();
+        if (null !== $header?->title) {
+            $builder->title($header->title);
+        }
+
         return $runner->parseWithHeader(
             $source,
-            new RequirementDiagramBuilder(),
+            $builder,
             function (RequirementDiagramBuilder $builder, Line $line) use ($blocks, &$declared, &$links): void {
                 $this->parseLine($builder, $line, $blocks, $declared, $links);
             },

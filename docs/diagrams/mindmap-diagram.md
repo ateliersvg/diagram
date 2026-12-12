@@ -94,7 +94,7 @@ Header: `mindmap`. Indentation carries the structure.
 - A shaped node keeps its id; a plain node gets one, `mindmap_node_1`, `mindmap_node_2` and so on.
 - `<br>` breaks a node label. See [line breaks](../reference/mermaid.md#line-breaks).
 - The frontmatter setting `config: mindmap: colorBy: depth` (or the same in an init directive) colours the nodes by depth rather than by branch.
-- A mindmap has no title. A frontmatter `title:` is read and dropped, with no warning.
+- A mindmap has no title, as in Mermaid. A frontmatter `title:` is dropped with an `Ignored setting title` warning.
 
 **Not supported.** Mermaid's documentation has 15 mindmap examples: 14 read as written, 1 is rejected.
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Parser\Support;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Parser\Support\ParserDiagnostic;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
@@ -510,5 +511,17 @@ final class PreambleTest extends TestCase
 
         $this->assertSame([], $preamble->diagramSettings);
         $this->assertSame([[4, 'Ignored setting gitGraph']], self::warnings($preamble));
+    }
+
+    /**
+     * Mermaid draws no title in a mindmap: a frontmatter one is dropped,
+     * with a warning.
+     */
+    public function testAFrontmatterTitleIsDroppedWithAWarning(): void
+    {
+        $result = Diagram::tryFromMermaid("---\ntitle: Plan\n---\nmindmap\n  Root\n");
+
+        $this->assertSame([[2, 'Ignored setting title']], array_map(static fn ($warning): array => [$warning->span->startLine, $warning->message], $result->getWarnings()));
+        $this->assertSame([], Diagram::tryFromMermaid("---\ntitle: Plan\n---\nflowchart LR\n  A\n")->getWarnings());
     }
 }

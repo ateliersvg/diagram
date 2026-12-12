@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Requirement;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Requirement\RequirementDiagram;
 use Atelier\Diagram\Requirement\RequirementDiagramBuilder;
@@ -178,5 +179,13 @@ final class RequirementDiagramBuilderTest extends TestCase
         $this->expectExceptionMessage('Requirement relationship endpoints must be non-empty');
 
         new RequirementRelationship('', 'checkout', RequirementRelationshipKind::Satisfies);
+    }
+
+    public function testTitleIsKeptOnTheModelAndWrittenAsFrontmatter(): void
+    {
+        $diagram = (new RequirementDiagramBuilder())->requirement('pay')->title('Checkout')->build();
+
+        $this->assertSame('Checkout', $diagram->title?->text);
+        $this->assertSame("---\ntitle: Checkout\n---\nrequirementDiagram\n    requirement pay {\n    }\n", Diagram::of($diagram)->toMermaid());
     }
 }

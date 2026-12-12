@@ -16,7 +16,7 @@ final class RequirementDiagramSerializer
 
     public function serialize(RequirementDiagram $diagram): string
     {
-        $lines = ['requirementDiagram'];
+        $lines = [...MermaidSerializable::frontmatter($diagram->title, 'requirement diagram'), 'requirementDiagram'];
 
         foreach ($diagram->nodes as $node) {
             $lines = [...$lines, ...$this->nodeLines($node)];
