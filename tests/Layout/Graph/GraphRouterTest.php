@@ -262,25 +262,36 @@ final class GraphRouterTest extends TestCase
         $this->assertSame([], $routed['gaps']);
     }
 
-    public function testSelfLoopsNestOnTheFarSideOfTheirNode(): void
+    public function testSelfLoopsStackOnTheFarSideOfTheirNode(): void
     {
         $frames = ['a' => new Rect(0.0, 0.0, 100.0, 40.0)];
         $edges = [['a', 'a'], ['a', 'a']];
-        [$inner, $outer] = (new GraphRouter())->route($edges, $frames, ['a' => 0], [[0.0, 40.0]], Direction::TopToBottom, self::SU)['connections'];
+        [$first, $second] = (new GraphRouter())->route($edges, $frames, ['a' => 0], [[0.0, 40.0]], Direction::TopToBottom, self::SU)['connections'];
 
-        foreach ([$inner, $outer] as $loop) {
+        foreach ([$first, $second] as $loop) {
             $this->assertSame([PortSide::Right, PortSide::Right], [$loop->start->side, $loop->end->side]);
             $this->assertSame(100.0, $loop->startPoint()->x);
             $this->assertSame(100.0, $loop->endPoint()->x);
+            $this->assertSame(120.0, $loop->points[1]->x);
             $this->assertLessThan(0.0, $loop->tipTangent->x);
             $this->assertCount(4, $loop->points);
         }
-        $this->assertGreaterThan($inner->points[1]->x, $outer->points[1]->x);
-        $this->assertLessThan($inner->startPoint()->y, $outer->startPoint()->y);
-        $this->assertGreaterThan($inner->endPoint()->y, $outer->endPoint()->y);
-        // The trail holds both loops and the widest label.
-        $this->assertSame(['a' => 4.0 * self::SU + 30.0], GraphRouter::trails($edges, [1 => [10.0, 30.0]], self::SU));
+        // Four ends spread evenly over 0.7 of the side, the second loop
+        // under the first.
+        $ends = [$first->startPoint()->y, $first->endPoint()->y, $second->startPoint()->y, $second->endPoint()->y];
+        $this->assertEqualsWithDelta([6.0, 15.333, 24.667, 34.0], $ends, 0.001);
+        // The trail holds the loops and the widest label.
+        $this->assertSame(['a' => 2.5 * self::SU + 30.0], GraphRouter::trails($edges, [1 => [10.0, 30.0]], self::SU));
         $this->assertSame([], GraphRouter::trails([['a', 'b']], [], self::SU));
+    }
+
+    public function testTheEndsOfASelfLoopOnATallNodeStayTwoPortPitchesApart(): void
+    {
+        $frames = ['a' => new Rect(0.0, 0.0, 100.0, 200.0)];
+        $loop = (new GraphRouter())->route([['a', 'a']], $frames, ['a' => 0], [[0.0, 200.0]], Direction::TopToBottom, self::SU, pitch: 3.0)['connections'][0];
+
+        $this->assertSame([76.0, 124.0], [$loop->startPoint()->y, $loop->endPoint()->y]);
+        $this->assertSame(140.0, $loop->points[1]->x);
     }
 
     public function testASelfLoopInAHorizontalFlowHangsBelowItsNode(): void

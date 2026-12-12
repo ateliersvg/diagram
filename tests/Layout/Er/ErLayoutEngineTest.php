@@ -221,6 +221,53 @@ final class ErLayoutEngineTest extends TestCase
         $this->assertSame([], array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
     }
 
+    /**
+     * @return iterable<string, array{0: int, 1: bool}>
+     */
+    public static function selfRelationships(): iterable
+    {
+        yield 'one, header alone' => [1, false];
+        yield 'two, header alone' => [2, false];
+        yield 'one, with attributes' => [1, true];
+        yield 'two, with attributes' => [2, true];
+    }
+
+    #[DataProvider('selfRelationships')]
+    public function testTheMarkersAtTheEndsOfSelfRelationshipsStayApart(int $count, bool $attributes): void
+    {
+        $theme = Theme::default();
+        $px = $theme->spacingUnit / 8.0;
+        $builder = new ErDiagramBuilder();
+        if ($attributes) {
+            $builder->attribute('A', 'int', 'id')->attribute('A', 'string', 'name');
+        }
+        foreach (\array_slice([['}o', 'o{', 'parent'], ['|o', '||', 'twin']], 0, $count) as [$left, $right, $label]) {
+            $builder->relationship('A', $left, 'A', $right, $label);
+        }
+        $scene = (new ErLayoutEngine())->layout($builder->build(), $theme);
+
+        $box = self::boxOf($scene, 'A');
+        $paths = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && $theme->edgeColor === $node->style->stroke && null === $node->style->fill));
+        $ends = [];
+        // A loop is one stroke of four points; a single bar is one of two.
+        foreach (array_filter($paths, static fn (PathNode $path): bool => 1 === substr_count($path->data, 'M ') && 4 === \count(self::pathPoints($path))) as $loop) {
+            $points = self::pathPoints($loop);
+            foreach ([$points[0], $points[\count($points) - 1]] as [$x, $y]) {
+                $this->assertEqualsWithDelta($box->x + $box->width, $x, 0.01);
+                $this->assertGreaterThan($box->y, $y);
+                $this->assertLessThan($box->y + $box->height, $y);
+                $ends[] = $y;
+            }
+        }
+        $this->assertCount(2 * $count, $ends);
+        sort($ends);
+        // A marker spreads 9 px each side of its line: neighbouring ends
+        // keep more than 18 px apart.
+        for ($k = 1; $k < \count($ends); ++$k) {
+            $this->assertGreaterThan(18.0 * $px, $ends[$k] - $ends[$k - 1]);
+        }
+    }
+
     public function testRelationshipHalosDoNotReuseTheSameFrame(): void
     {
         require_once dirname(__DIR__, 3).'/examples/er-diagram.php';

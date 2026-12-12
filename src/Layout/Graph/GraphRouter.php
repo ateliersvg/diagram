@@ -27,8 +27,9 @@ use Atelier\Layout\Geometry\Rect;
  * An edge within one rank runs straight across when nothing stands
  * between its nodes, and otherwise dips into the gap after the rank, at a
  * level of its own nearest the rank. A self-loop goes out of the node's
- * far side across the flow and back in, nested loops further out; the
- * room it needs beside the node, label included, is its trail.
+ * far side across the flow and back in, a node's loops one above the
+ * other, their ends spread along the side; the room they need beside the
+ * node, labels included, is its trail.
  *
  * The geometry is worked out for a vertical flow; a horizontal one is
  * transposed on the way in and on the way out.
@@ -55,9 +56,12 @@ final readonly class GraphRouter
     /** Spacing between two channels side by side, in spacing units. */
     private const float CHANNEL_PITCH = 1.5;
 
-    /** How far the innermost self-loop reaches out, and each next one further, in spacing units. */
+    /** How far a self-loop reaches out, and the least room kept beside it, in spacing units. */
     private const float LOOP_REACH = 2.5;
     private const float LOOP_PITCH = 1.5;
+
+    /** Share of a side the ends of its self-loops spread over. */
+    public const float LOOP_SPAN = 0.7;
 
     /**
      * @param list<array{0: string, 1: string}>                                       $edges     [from id, to id]
@@ -171,7 +175,7 @@ final readonly class GraphRouter
             $source = $rects[$from];
             $target = $rects[$to];
             if (isset($loops[$from]) && $from === $to) {
-                $connections[] = self::loop($source, (int) array_search($index, $loops[$from], true), \count($loops[$from]), $su * $pitch / self::PORT_PITCH, $horizontal);
+                $connections[] = self::loop($source, (int) array_search($index, $loops[$from], true), \count($loops[$from]), $su * $pitch / self::PORT_PITCH, $pitch * $su, $horizontal);
                 continue;
             }
             if (isset($beside[$index])) {
@@ -737,8 +741,8 @@ final readonly class GraphRouter
 
     /**
      * Room each node's self-loops take beside it, across the flow and after
-     * it: the outermost loop's reach and the widest of their labels. Wide
-     * markers, which spread the ports, reach further out as well.
+     * it: their reach and the widest of their labels. Wide markers, which
+     * spread the ports, reach further out as well.
      *
      * @param list<array{0: string, 1: string}>     $edges
      * @param array<int, array{0: float, 1: float}> $labels room each label takes along the flow and across it, by edge
@@ -757,8 +761,8 @@ final readonly class GraphRouter
             }
         }
         $trails = [];
-        foreach ($loops as $id => $count) {
-            $trails[(string) $id] = (self::LOOP_REACH + self::LOOP_PITCH * ($count - 1)) * $su * $pitch / self::PORT_PITCH + max(self::LOOP_PITCH * $su, $widest[$id]);
+        foreach (array_keys($loops) as $id) {
+            $trails[(string) $id] = self::LOOP_REACH * $su * $pitch / self::PORT_PITCH + max(self::LOOP_PITCH * $su, $widest[$id]);
         }
 
         return $trails;
@@ -766,15 +770,18 @@ final readonly class GraphRouter
 
     /**
      * The $k-th of a node's $count self-loops: out of the far side across
-     * the flow, along it, and back in, inner loops nearer the node.
+     * the flow, along it, and back in. The ends of a node's loops spread
+     * evenly along the side, at most two port pitches apart, each loop
+     * between two neighbouring ends: the loops stack, so that their
+     * labels, beside them, do too.
      */
-    private static function loop(Rect $rect, int $k, int $count, float $su, bool $horizontal): OrthogonalConnection
+    private static function loop(Rect $rect, int $k, int $count, float $su, float $pitch, bool $horizontal): OrthogonalConnection
     {
         $side = $rect->x + $rect->width;
-        $reach = $side + (self::LOOP_REACH + self::LOOP_PITCH * $k) * $su;
-        $middle = $rect->y + $rect->height / 2.0;
-        $half = $rect->height / 2.0 * (0.25 + 0.5 * ($k + 1) / ($count + 1));
-        $points = [new Point($side, $middle - $half), new Point($reach, $middle - $half), new Point($reach, $middle + $half), new Point($side, $middle + $half)];
+        $reach = $side + self::LOOP_REACH * $su;
+        $step = min(self::LOOP_SPAN * $rect->height / (2 * $count - 1), 2.0 * $pitch);
+        $out = $rect->y + $rect->height / 2.0 - (2 * $count - 1) * $step / 2.0 + 2 * $k * $step;
+        $points = [new Point($side, $out), new Point($reach, $out), new Point($reach, $out + $step), new Point($side, $out + $step)];
 
         return self::connection($points, PortSide::Right, PortSide::Right, $horizontal);
     }

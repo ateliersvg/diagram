@@ -9,6 +9,7 @@ use Atelier\Diagram\Er\ErDiagram;
 use Atelier\Diagram\Er\ErRelationship;
 use Atelier\Diagram\Layout\Graph\Graph;
 use Atelier\Diagram\Layout\Graph\GraphLayout;
+use Atelier\Diagram\Layout\Graph\GraphRouter;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
 use Atelier\Diagram\Layout\Support\ElementStyle;
 use Atelier\Diagram\Layout\Support\LabelSpace;
@@ -67,6 +68,15 @@ final class ErLayoutEngine
         // no attribute is its header alone.
         $sizes = [];
         $columns = [];
+        // The ends of an entity's self-relationships spread along its side,
+        // a marker's width and a little apart: a short entity grows to
+        // hold them.
+        $loops = [];
+        foreach ($diagram->relationships as $relationship) {
+            if ($relationship->from === $relationship->to) {
+                $loops[$relationship->from] = ($loops[$relationship->from] ?? 0) + 1;
+            }
+        }
         foreach ($diagram->entities as $entity) {
             $styled = $diagram->styles->forElement($entity->id);
             $cells = [[], [], [], []];
@@ -81,7 +91,7 @@ final class ErLayoutEngine
             $table = array_sum(array_map(static fn (float $column): float => $column > 0.0 ? $column + $columnGap : 0.0, $columns[$entity->id])) - $columnGap;
             $sizes[$entity->id] = [
                 'w' => max(15.0 * $su, $this->measurer->measureLine($entity->id, $theme->fontSize, ElementStyle::weight($styled, FontWeight::Bold))->width + 2.0 * $paddingX, $table + 2.0 * $paddingX),
-                'h' => $headerHeight + \count($entity->attributes) * $rowHeight,
+                'h' => max($headerHeight + \count($entity->attributes) * $rowHeight, isset($loops[$entity->id]) ? 22.0 * $su / 8.0 * (2 * $loops[$entity->id] - 1) / GraphRouter::LOOP_SPAN : 0.0),
             ];
         }
 
@@ -157,7 +167,9 @@ final class ErLayoutEngine
             $ownKeys = ElementStyle::text($styled, new TextStyle($theme->fontFamily, 0.72 * $theme->fontSize, FontWeight::Bold, TextAnchor::Start, $theme->mutedTextColor), $theme);
             $ownComment = ElementStyle::text($styled, $commentStyle, $theme);
             $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $frame->height, ShapeStyle::filled($fill ?? $theme->backgroundColor), 5.0);
-            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, min($headerHeight, $frame->height), null === $fill ? $headerStyle : ShapeStyle::filled($fill), 5.0);
+            // An entity with no attribute is all header.
+            $header = [] === $entity->attributes ? $frame->height : $headerHeight;
+            $nodes[] = new RectNode($frame->x, $frame->y, $frame->width, $header, null === $fill ? $headerStyle : ShapeStyle::filled($fill), 5.0);
             foreach ($entity->attributes as $index => $attribute) {
                 if (null === $fill && 1 === $index % 2) {
                     $nodes[] = new RectNode($frame->x, $frame->y + $headerHeight + $index * $rowHeight, $frame->width, $rowHeight, ShapeStyle::filled($theme->nodeFillColor));
@@ -170,7 +182,7 @@ final class ErLayoutEngine
             }
 
             $titleMetrics = $this->measurer->measureLine($entity->id, $theme->fontSize, $ownTitle->fontWeight);
-            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $frame->y + ($headerHeight - $titleMetrics->height) / 2.0 + $titleMetrics->ascent, $entity->id, $ownTitle);
+            $nodes[] = new TextNode($frame->x + $frame->width / 2.0, $frame->y + ($header - $titleMetrics->height) / 2.0 + $titleMetrics->ascent, $entity->id, $ownTitle);
 
             // Each column starts where the one before it ends.
             $starts = [];
