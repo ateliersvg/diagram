@@ -16,6 +16,7 @@ final readonly class C4Element
         public ?Label $technology = null,
         public ?Label $description = null,
         public ?string $boundaryId = null,
+        public C4Attributes $attributes = new C4Attributes(),
     ) {
         if ('' === trim($id)) {
             throw new InvalidArgumentException('C4 element id must be non-empty.');

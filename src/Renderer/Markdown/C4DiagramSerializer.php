@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Renderer\Markdown;
 
+use Atelier\Diagram\C4\C4Attributes;
 use Atelier\Diagram\C4\C4Boundary;
 use Atelier\Diagram\C4\C4Diagram;
 use Atelier\Diagram\C4\C4Element;
@@ -58,7 +59,7 @@ final class C4DiagramSerializer
     private function boundaryLines(C4Boundary $boundary, array $elements): array
     {
         $this->assertSerializableId($boundary->id, 'boundary id');
-        $lines = ['    '.$boundary->kind->macro().'('.$boundary->id.', '.$this->quoted($boundary->label->text, \sprintf('label of boundary "%s"', $boundary->id)).') {'];
+        $lines = ['    '.$boundary->kind->macro().'('.$boundary->id.', '.$this->quoted($boundary->label->text, \sprintf('label of boundary "%s"', $boundary->id)).$this->attributes($boundary->attributes).') {'];
         foreach ($elements as $element) {
             $lines[] = '        '.$this->elementLine($element);
         }
@@ -82,14 +83,14 @@ final class C4DiagramSerializer
                 $args[] = $this->quoted($element->description->text, \sprintf('description of element "%s"', $element->id));
             }
 
-            return $element->kind->macro().'('.implode(', ', $args).')';
+            return $element->kind->macro().'('.implode(', ', $args).$this->attributes($element->attributes).')';
         }
 
         if (null !== $element->description) {
             $args[] = $this->quoted($element->description->text, \sprintf('description of element "%s"', $element->id));
         }
 
-        return $element->kind->macro().'('.implode(', ', $args).')';
+        return $element->kind->macro().'('.implode(', ', $args).$this->attributes($element->attributes).')';
     }
 
     private function relationshipLine(C4Relationship $relationship): string
@@ -101,7 +102,21 @@ final class C4DiagramSerializer
             $args[] = $this->quoted($relationship->technology->text, \sprintf('technology of relationship "%s" to "%s"', $relationship->from, $relationship->to));
         }
 
-        return 'Rel('.implode(', ', $args).')';
+        return 'Rel('.implode(', ', $args).$this->attributes($relationship->attributes).')';
+    }
+
+    /**
+     * Mermaid reads `$name="value"` in any argument after the label; the
+     * model checked the values.
+     */
+    private function attributes(C4Attributes $attributes): string
+    {
+        $written = '';
+        foreach ($attributes->toArray() as $name => $value) {
+            $written .= \sprintf(', $%s="%s"', $name, $value);
+        }
+
+        return $written;
     }
 
     private function supportsTechnology(C4ElementKind $kind): bool

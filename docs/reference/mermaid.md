@@ -31,7 +31,7 @@ The parser tests run every example of Mermaid's syntax pages (Mermaid 12.4.1, 37
 | [Class](../diagrams/class-diagram.md#mermaid-syntax) | `classDiagram` | 20 | 3 | 15 | namespaces, notes, generics, class labels, lollipop interfaces, `direction` |
 | [ER](../diagrams/er-diagram.md#mermaid-syntax) | `erDiagram` | 10 | 0 | 15 | word cardinalities (`one to many`), entity aliases, quoted entity names, a relationship without spaces, `direction`, subgraphs |
 | [Requirement](../diagrams/requirement-diagram.md#mermaid-syntax) | `requirementDiagram` | 1 | 0 | 8 | requirement subtypes (`functionalRequirement`…), quoted names, styles, `direction` |
-| [C4](../diagrams/c4-diagram.md#mermaid-syntax) | `C4Context`, `C4Container`, `C4Component` | 0 | 0 | 6 | `Enterprise_Boundary`, `$tags`, `Rel_Back` and the other directed relations, `C4Dynamic`, `C4Deployment` |
+| [C4](../diagrams/c4-diagram.md#mermaid-syntax) | `C4Context`, `C4Container`, `C4Component` | 0 | 0 | 6 | `Enterprise_Boundary`, `ContainerDb_Ext` and the other macros not read, `Rel_Back` and the other directed relations, `C4Dynamic`, `C4Deployment` |
 | [Architecture](../diagrams/architecture-diagram.md#mermaid-syntax) | `architecture-beta`, `architecture` | 2 | 0 | 4 | `junction`, `align` |
 | [Block](../diagrams/block-diagram.md#mermaid-syntax) | `block-beta`, `block` | 9 | 3 | 18 | shapes other than the rectangle, block arrows, anonymous groups |
 | [Gantt](../diagrams/gantt-chart.md#mermaid-syntax) | `gantt` | 4 | 0 | 7 | `excludes`, `includes`, `weekend`, `weekday`, `inclusiveEndDates`, date formats without a full date |

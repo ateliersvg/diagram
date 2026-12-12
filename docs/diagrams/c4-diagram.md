@@ -93,7 +93,8 @@ Header: `C4Context`, `C4Container` or `C4Component`.
 | `Rel(web, api, "calls", "HTTPS")` | relationship; the technology is optional |
 
 - Element and boundary ids match `[A-Za-z_][A-Za-z0-9_]*`. An id is used once.
-- Text arguments are in double quotes, or bare. They hold no double quote.
+- Text arguments are in double quotes, or bare. They hold no double quote: Mermaid ends a text at its next one.
+- `$sprite="…"`, `$tags="…"` and `$link="…"` come after the other arguments of an element, a relationship or a boundary. They are kept and written back, and not drawn. Mermaid draws an element whose sprite or tag names a shape (`database`, `queue`, `component`…) in that shape; a parse warns when that shape is not the one of the macro.
 - Boundaries do not nest: `{` ends the boundary line, `}` stands alone.
 - A relationship names elements declared above it.
 - A frontmatter `title:` is read as the title.
@@ -109,7 +110,8 @@ Header: `C4Context`, `C4Container` or `C4Component`.
 | a boundary inside a boundary | rejected | one level of boundaries |
 | `Rel_Back`, `Rel_U`, `Rel_D`, `Rel_L`, `Rel_R`, `BiRel` | rejected | `Rel` (for `Rel_Back`, swap the ends) |
 | `SystemDb`, `SystemQueue`, `ContainerQueue` and the other macros not listed above | rejected | a macro of the table above |
-| `$tags=`, `$link=`, `$sprite=` | rejected past the last argument; in a free argument they are read as its text | leave them out |
+| `$descr=`, `$techn=` and the other attributes but `$sprite`, `$tags`, `$link` | rejected | the description or technology as an argument |
+| `$sprite` or `$tags` naming a shape | kept, not drawn; the parse warns | the macro of that shape, such as `ContainerDb` |
 | `AddElementTag`, `AddRelTag` | rejected, also when lenient | leave them out |
 | `UpdateElementStyle`, `UpdateRelStyle`, `UpdateLayoutConfig` and the other `Update*()` macros | dropped when lenient | a Theme |
 
@@ -155,6 +157,7 @@ Header: `C4Context`, `C4Container` or `C4Component`.
   | `$technology` | `?string` | Technology. |
   | `$description` | `?string` | Description. |
   | `$boundaryId` | `?string` | A declared boundary; the open boundary by default. |
+  | `$attributes` | `C4Attributes` | `$sprite`, `$tags` and `$link`, kept and written back; none by default. |
 
 `relationship()`
 : Adds a relationship. Both elements must be declared already, or it throws.
@@ -165,6 +168,7 @@ Header: `C4Context`, `C4Container` or `C4Component`.
   | `$to` | `string` | Target element id. |
   | `$label` | `string` | Label; an empty one throws. |
   | `$technology` | `?string` | Technology. |
+  | `$attributes` | `C4Attributes` | As for `element()`. |
 
 `boundary()`
 : Declares a boundary and opens it: the elements declared next go inside, until `endBoundary()`. Boundaries do not nest: opening one while another is open moves to the new one. An id used twice throws.
@@ -174,6 +178,7 @@ Header: `C4Context`, `C4Container` or `C4Component`.
   | `$id` | `string` | Boundary id. |
   | `$label` | `?string` | Label; the id by default. |
   | `$kind` | `C4BoundaryKind` | `System` by default (`System_Boundary`), `Container` (`Container_Boundary`) or `Generic` (`Boundary`). |
+  | `$attributes` | `C4Attributes` | As for `element()`. |
 
 `endBoundary()`
 : Closes the open boundary. Without one, it throws.
@@ -267,7 +272,7 @@ C4Container
 ```
 
 - The boundaries come first, each with its elements, then the elements outside any boundary, then the relationships. Here `Person(buyer, …)` moves below the boundary.
-- Every text argument is quoted. A frontmatter title becomes a `title` line.
+- Every text argument is quoted, and `$sprite`, `$tags`, `$link` follow the other arguments. A frontmatter title becomes a `title` line.
 - What lenient mode drops is lost.
 - `toMermaid()` rejects a model it cannot write: an id that is not an id, a text that holds a double quote (a line break is written as `<br/>`).
 
@@ -277,7 +282,9 @@ C4Container
 |---|---|---|
 | `Enterprise_Boundary(corp, "Corp") {` | `Unsupported C4 diagram syntax` | `System_Boundary(corp, "Corp") {` |
 | a `System_Boundary` inside another | `Nested C4 boundaries are not supported` | one level of boundaries |
-| `Container(web, "Web App", "Symfony", "Checkout UI", $tags="v1")` | `Invalid C4 element argument count` | `Container(web, "Web App", "Symfony", "Checkout UI")` |
+| `Container(web, "Web App", "Symfony", "Checkout UI", "v1")` | `Invalid C4 element argument count` | `Container(web, "Web App", "Symfony", "Checkout UI", $tags="v1")` |
+| `Person(buyer, "Buyer", $descr="Places orders")` | `Unsupported C4 attribute "$descr"; this package reads $sprite, $tags and $link` | `Person(buyer, "Buyer", "Places orders")` |
+| `Person(buyer, "the "best" buyer")` | `Expected a comma after a C4 element argument; Mermaid ends a quoted text at its next double quote and has no escape for one` | `Person(buyer, "the best buyer")` |
 | `Rel(web, apl, "calls")` | `C4 relationship references unknown element "apl"` | an element declared above |
 | `UpdateElementStyle(web, $fontColor="red")` | `Unsupported C4 diagram syntax; it only changes the look: parse with strict: false to drop it` | a Theme, or parse with `strict: false` |
 
@@ -289,9 +296,10 @@ Errors common to every type are in [Troubleshooting](../guides/troubleshooting.m
 `Atelier\Diagram\C4\`, all `final readonly`:
 
 - `C4Diagram`: `view` (`C4View`), `boundaries`, `elements` (at least one), `relationships`, `title` (`Model\Title`).
-- `C4Element`: `id`, `kind` (`C4ElementKind`), `label`, `technology`, `description` (each a `Model\Label`), `boundaryId`.
-- `C4Boundary`: `id`, `label` (`Model\Label`), `kind` (`C4BoundaryKind`).
-- `C4Relationship`: `from`, `to`, `label`, `technology` (each a `Model\Label`).
+- `C4Element`: `id`, `kind` (`C4ElementKind`), `label`, `technology`, `description` (each a `Model\Label`), `boundaryId`, `attributes`.
+- `C4Boundary`: `id`, `label` (`Model\Label`), `kind` (`C4BoundaryKind`), `attributes`.
+- `C4Relationship`: `from`, `to`, `label`, `technology` (each a `Model\Label`), `attributes`.
+- `C4Attributes`: `sprite`, `tags`, `link`, each a `?string` of one line without a double quote, or it throws.
 - `C4View`: an enum, `Context`, `Container` or `Component`; the values are the headers.
 - `C4ElementKind`: an enum, `Person`, `PersonExternal`, `System`, `SystemExternal`, `Container`, `ContainerExternal`, `ContainerDatabase`, `Component`, `ComponentExternal`, `ComponentDatabase`.
 - `C4BoundaryKind`: an enum, `System`, `Container` or `Generic`.

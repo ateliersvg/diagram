@@ -42,7 +42,7 @@ return [
     'block/30' => 'lenient',
     'c4/01' => ['line' => 3, 'code' => 'parser.unsupported_syntax', 'message' => 'Unsupported C4 diagram syntax'],
     'c4/02' => ['line' => 3, 'code' => 'parser.unsupported_syntax', 'message' => 'Unsupported C4 diagram syntax'],
-    'c4/03' => ['line' => 4, 'code' => 'parser.syntax_error', 'message' => 'Invalid C4 element argument count'],
+    'c4/03' => ['line' => 12, 'code' => 'parser.unsupported_syntax', 'message' => 'Unsupported C4 diagram syntax'],
     'c4/04' => ['line' => 21, 'code' => 'parser.unsupported_syntax', 'message' => 'Unsupported C4 diagram syntax'],
     'c4/05' => ['line' => 1, 'code' => 'parser.unknown_header', 'message' => 'Mermaid "C4Dynamic" diagrams are not supported, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "graph", "classDiagram", "erDiagram", "timeline", "pie", "gantt", "journey", "mindmap", "requirementDiagram", "kanban", "block", "block-beta", "architecture", "architecture-beta", "C4Context", "C4Container" or "C4Component"'],
     'c4/06' => ['line' => 1, 'code' => 'parser.unknown_header', 'message' => 'Mermaid "C4Deployment" diagrams are not supported, expected "stateDiagram-v2", "stateDiagram", "gitGraph", "sequenceDiagram", "flowchart", "graph", "classDiagram", "erDiagram", "timeline", "pie", "gantt", "journey", "mindmap", "requirementDiagram", "kanban", "block", "block-beta", "architecture", "architecture-beta", "C4Context", "C4Container" or "C4Component"'],

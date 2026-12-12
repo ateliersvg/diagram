@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Parser;
 
+use Atelier\Diagram\C4\C4Attributes;
 use Atelier\Diagram\C4\C4BoundaryKind;
 use Atelier\Diagram\C4\C4Diagram;
 use Atelier\Diagram\C4\C4DiagramBuilder;
@@ -13,6 +14,7 @@ use Atelier\Diagram\Parser\Support\HeaderMatch;
 use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\LineParserRunner;
 use Atelier\Diagram\Parser\Support\ParseErrors;
+use Atelier\Diagram\Parser\Support\ParserDiagnosticCode;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
 use Atelier\Diagram\Parser\Support\ParserValues;
 use Atelier\Diagram\Parser\Support\StatementMatcher;
@@ -72,8 +74,8 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
                 throw ParseErrors::syntax($line, 'Nested C4 boundaries are not supported');
             }
 
-            $args = $this->parseArguments($line, $match->get(2), 2, 2, 'C4 boundary');
-            $builder->boundary($args[0], ParserValues::lineBreaks($args[1]), C4BoundaryKind::fromMacro($match->get(1)));
+            [$args, $attributes] = $this->parseArguments($line, $match->get(2), 2, 2, 'C4 boundary');
+            $builder->boundary($args[0], ParserValues::lineBreaks($args[1]), C4BoundaryKind::fromMacro($match->get(1)), $attributes);
             $this->openBoundaryLine = $line;
 
             return;
@@ -102,8 +104,9 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
     private function parseCall(C4DiagramBuilder $builder, Line $line, string $macro, string $source): void
     {
         if ('Rel' === $macro) {
-            $args = $this->texts($this->parseArguments($line, $source, 3, 4, 'C4 relationship'), 2);
-            $builder->relationship($args[0], $args[1], $args[2], $args[3] ?? null);
+            [$args, $attributes] = $this->parseArguments($line, $source, 3, 4, 'C4 relationship');
+            $args = $this->texts($args, 2);
+            $builder->relationship($args[0], $args[1], $args[2], $args[3] ?? null, $attributes);
 
             return;
         }
@@ -113,18 +116,17 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
         }
 
         $kind = C4ElementKind::fromMacro($macro);
-        $args = $this->texts(match ($kind) {
-            C4ElementKind::Person, C4ElementKind::PersonExternal, C4ElementKind::System, C4ElementKind::SystemExternal => $this->parseArguments($line, $source, 2, 3, 'C4 element'),
-            default => $this->parseArguments($line, $source, 2, 4, 'C4 element'),
-        }, 1);
+        $people = \in_array($kind, [C4ElementKind::Person, C4ElementKind::PersonExternal, C4ElementKind::System, C4ElementKind::SystemExternal], true);
+        [$args, $attributes] = $this->parseArguments($line, $source, 2, $people ? 3 : 4, 'C4 element');
+        $args = $this->texts($args, 1);
 
-        if (C4ElementKind::Person === $kind || C4ElementKind::PersonExternal === $kind || C4ElementKind::System === $kind || C4ElementKind::SystemExternal === $kind) {
-            $builder->element($kind, $args[0], $args[1], null, $args[2] ?? null);
+        if ($people) {
+            $builder->element($kind, $args[0], $args[1], null, $args[2] ?? null, attributes: $attributes);
 
             return;
         }
 
-        $builder->element($kind, $args[0], $args[1], $args[2] ?? null, $args[3] ?? null);
+        $builder->element($kind, $args[0], $args[1], $args[2] ?? null, $args[3] ?? null, attributes: $attributes);
     }
 
     /**
@@ -147,11 +149,15 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
     }
 
     /**
-     * @return list<string>
+     * The arguments, then the `$sprite`, `$tags` and `$link` written
+     * `$name="value"` after them, as Mermaid reads them.
+     *
+     * @return array{list<string>, C4Attributes}
      */
     private function parseArguments(Line $line, string $source, int $min, int $max, string $what): array
     {
         $args = [];
+        $attributes = [];
         $offset = 0;
         $length = \strlen($source);
 
@@ -161,7 +167,20 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
                 break;
             }
 
-            if ('"' === $source[$offset]) {
+            $quoted = '"' === $source[$offset];
+            if (1 === preg_match('/\G\$([^=]*)=[ \t]*"([^"]*)"/', $source, $match, 0, $offset)) {
+                $name = trim($match[1]);
+                if (!\in_array($name, ['sprite', 'tags', 'link'], true)) {
+                    throw ParseErrors::syntax($line, \sprintf('Unsupported C4 attribute "$%s"; this package reads $sprite, $tags and $link', $name), ParserDiagnosticCode::UnsupportedSyntax);
+                }
+                if (isset($attributes[$name])) {
+                    throw ParseErrors::syntax($line, \sprintf('C4 attribute "$%s" is given twice', $name));
+                }
+                $attributes[$name] = trim($match[2]);
+                $offset += \strlen($match[0]);
+            } elseif ([] !== $attributes) {
+                throw ParseErrors::syntax($line, \sprintf('A %s argument comes before $sprite, $tags and $link', $what));
+            } elseif ($quoted) {
                 ++$offset;
                 $start = $offset;
                 while ($offset < $length && '"' !== $source[$offset]) {
@@ -174,7 +193,7 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
                 ++$offset;
             } else {
                 $start = $offset;
-                while ($offset < $length && ',' !== $source[$offset]) {
+                while ($offset < $length && ',' !== $source[$offset] && '"' !== $source[$offset]) {
                     ++$offset;
                 }
                 $args[] = trim(substr($source, $start, $offset - $start));
@@ -183,6 +202,9 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
             $offset = $this->skipWhitespace($source, $offset, $length);
             if ($offset >= $length) {
                 break;
+            }
+            if ('"' === $source[$offset] || ($quoted && ',' !== $source[$offset])) {
+                throw ParseErrors::syntax($line, \sprintf('Expected a comma after a %s argument; Mermaid ends a quoted text at its next double quote and has no escape for one', $what));
             }
             if (',' !== $source[$offset]) {
                 throw ParseErrors::syntax($line, \sprintf('Invalid %s argument list', $what));
@@ -194,7 +216,7 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
             throw ParseErrors::syntax($line, \sprintf('Invalid %s argument count', $what));
         }
 
-        return $args;
+        return [$args, new C4Attributes($attributes['sprite'] ?? null, $attributes['tags'] ?? null, $attributes['link'] ?? null)];
     }
 
     private function skipWhitespace(string $source, int $offset, int $length): int

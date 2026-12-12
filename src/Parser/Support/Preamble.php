@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Parser\Support;
 
+use Atelier\Diagram\C4\C4Attributes;
+use Atelier\Diagram\C4\C4ElementKind;
 use Atelier\Diagram\Parser\Line;
 use Atelier\Diagram\Theme\Theme;
 
@@ -264,6 +266,10 @@ final readonly class Preamble
                 $description = trim(implode("\n", array_filter($parts, static fn (string $part): bool => '' !== $part)));
                 $accessibleDescription = '' !== $description && $readsAccessibility ? $description : null;
                 continue;
+            }
+
+            if (str_starts_with($keyword, 'C4') && null !== $shape = self::c4Shape($trimmed)) {
+                $warnings[] = self::ignored(new Line($index + 1, $trimmed), $shape);
             }
 
             if ($strict) {
@@ -594,6 +600,27 @@ final readonly class Preamble
         }
 
         return rtrim(substr($trimmed, 0, -1));
+    }
+
+    /**
+     * What Mermaid draws and this package does not for a C4 element whose
+     * $sprite or $tags names a shape other than the one of its macro; null
+     * for any other statement.
+     */
+    private static function c4Shape(string $statement): ?string
+    {
+        if (1 !== preg_match('/^(Person|Person_Ext|System|System_Ext|Container|Container_Ext|ContainerDb|Component|Component_Ext|ComponentDb)\((.*)\)$/', $statement, $match)
+            || 1 !== preg_match_all('/\$(sprite|tags)\s*=\s*"([^"]*)"/', $match[2], $attributes, \PREG_SET_ORDER)) {
+            return null;
+        }
+        $read = array_column($attributes, 2, 1);
+        $shape = C4Attributes::mermaidShape($read['sprite'] ?? null, $read['tags'] ?? null);
+        $kind = C4ElementKind::fromMacro($match[1]);
+        if (null === $shape || $shape === $kind->mermaidShape()) {
+            return null;
+        }
+
+        return \sprintf('shape of $sprite or $tags: Mermaid draws this %s as a %s, this package by its macro', $match[1], $shape);
     }
 
     private static function ignored(Line $line, string $what): ParserDiagnostic
