@@ -338,9 +338,8 @@ flowchart TD
 | `click A callback` | `Unsupported flowchart syntax; it only changes the look: parse with strict: false to drop it` | leave it out, or parse with `strict: false` |
 | `style A font-size:20px` | `Unsupported style property "font-size"; supported: fill, stroke, color, stroke-width, stroke-dasharray, font-weight; it only changes the look: parse with strict: false to drop it` | a supported property |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "A -> B"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

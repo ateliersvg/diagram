@@ -330,9 +330,8 @@ sequenceDiagram
 | `loop Every minute` then `end` | `Sequence block must contain at least one message` | a message inside the block |
 | `autonumber 10;` | `Unsupported sequence diagram syntax: Mermaid reads no ";" right after an autonumber number: end the line there, or put a space before the ";"` | `autonumber 10` |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 3: "A->>+B: two"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

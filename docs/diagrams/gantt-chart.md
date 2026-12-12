@@ -257,9 +257,8 @@ gantt
 | `B : after A, 3d` where `A` is a label | `Gantt task "B" refers to unknown task "A"` | give the task an id: `A : a, 2026-01-01, 3d`, then `after a` |
 | `tickInterval 1 week` | `Gantt tick interval "1 week" must be a positive count of millisecond, second, minute, hour, day, week or month, as in "1week"` | `tickInterval 1week` |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 3: "excludes weekends"`. Every message carries a code, such as `parser.semantic_error`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

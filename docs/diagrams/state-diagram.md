@@ -339,9 +339,8 @@ stateDiagram-v2
 | `D --> B`, `B` inside composite `A` | `State "B" is declared in two scopes; transitions cannot cross a composite state boundary` | `D --> A` |
 | `classDef hot font-style:italic` | `Unsupported style property "font-style"; supported: fill, stroke, color, stroke-width, stroke-dasharray, font-weight; it only changes the look: parse with strict: false to drop it` | a supported property |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "A -> B"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

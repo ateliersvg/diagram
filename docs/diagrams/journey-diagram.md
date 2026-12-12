@@ -189,9 +189,8 @@ journey
 | `Task: 3` | `Unsupported journey diagram syntax` | an actor: `Task: 3: Me` |
 | `Task: 3: Me` before any `section` | `Journey task must belong to a section` | a `section` line first |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 3: "Task: 6: Me"`. Every message carries a code, such as `parser.semantic_error`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

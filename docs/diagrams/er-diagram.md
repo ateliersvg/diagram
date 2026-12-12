@@ -314,9 +314,8 @@ erDiagram
 | `style ORDER stroke-width:1.5px` | `Mermaid's ER grammar reads no dot in a style: write "2px", not "1.5px"; it only changes the look: parse with strict: false to drop it` | `style ORDER stroke-width:2px` |
 | `classDef one fill:#fee2e2` | `ER style class "one" is a word Mermaid's ER grammar reads as a keyword` | another name: `classDef single fill:#fee2e2` |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "p[Person] {"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

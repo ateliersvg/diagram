@@ -197,9 +197,8 @@ See [Theming](../guides/theming.md).
 | `a[Has ] bracket]` | `Unsupported kanban diagram syntax` | a label without `]` |
 | `kanban` alone | `Kanban diagram must contain at least one column` | a column |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 4: "    a[Two]"`. Every message carries a code, such as `parser.semantic_error`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

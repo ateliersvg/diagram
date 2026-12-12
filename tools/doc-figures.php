@@ -69,6 +69,10 @@ $figures['flowchart-direction'] = static fn (): string => Diagram::fromMermaid(s
 $figures['state-diagram-direction'] = static fn (): string => Diagram::fromMermaid(str_replace("    direction LR\n", '', $source('state-diagram')))->toSvg(Theme::default());
 $figures['venn-diagram-two-sets'] = static fn (): string => $example('venn-diagram-two-sets')->toSvg(Theme::default());
 
+// Getting started: the first diagram, light and dark.
+$figures['getting-started'] = static fn (): string => $example('getting-started')->toSvg(Theme::default());
+$figures['getting-started-dark'] = static fn (): string => $example('getting-started')->toSvg(Theme::dark());
+
 // The README hero: exactly the Quick start source.
 $quickStart = static function () use ($root): string {
     $readme = (string) file_get_contents($root.'/README.md');

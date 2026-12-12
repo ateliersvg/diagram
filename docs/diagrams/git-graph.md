@@ -258,9 +258,8 @@ See [Theming](../guides/theming.md).
 | `cherry-pick id: "a"`, `a` on the current branch | `Cannot cherry-pick commit "a": it already sits on branch "main"` | `checkout` another branch first |
 | `cherry-pick id: "m"`, `m` a merge commit | `Cannot cherry-pick merge commit "m" without naming the parent it is copied against, with parent: "..."` | `cherry-pick id: "m" parent: "c"` |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 3: "merge develop"`. Every message carries a code, such as `parser.semantic_error`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

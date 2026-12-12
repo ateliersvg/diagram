@@ -25,7 +25,7 @@ The parser tests run every example of Mermaid's syntax pages (Mermaid 12.4.1, 37
 
 | Grammar | Header | Read | Lenient | Rejected | Main features not supported |
 |---|---|---|---|---|---|
-| [Flowchart](../diagrams/flowchart.md#mermaid-syntax) | `flowchart`, `graph` | 44 | 4 | 68 | `@{ shape: … }`, Markdown strings, slanted and asymmetric shapes, circle-ended and invisible links, edge ids |
+| [Flowchart](../diagrams/flowchart.md#mermaid-syntax) | `flowchart`, `graph` | 44 | 4 | 68 | `@{ shape: … }` (50 of the rejected examples), Markdown strings, slanted, asymmetric and double-circle shapes, circle-ended, two-headed and invisible links, edge ids |
 | [State](../diagrams/state-diagram.md#mermaid-syntax) | `stateDiagram-v2`, `stateDiagram` | 16 | 3 | 3 | concurrency regions (`--`), a state id alone on a line, a `%%` comment after a statement |
 | [Sequence](../diagrams/sequence-diagram.md#mermaid-syntax) | `sequenceDiagram` | 22 | 2 | 14 | participant types (`@{ "type": … }`), `create` / `destroy`, `box`, central connections |
 | [Class](../diagrams/class-diagram.md#mermaid-syntax) | `classDiagram` | 20 | 3 | 15 | namespaces, notes, generics, class labels, lollipop interfaces, `direction` |
@@ -34,7 +34,7 @@ The parser tests run every example of Mermaid's syntax pages (Mermaid 12.4.1, 37
 | [C4](../diagrams/c4-diagram.md#mermaid-syntax) | `C4Context`, `C4Container`, `C4Component` | 0 | 0 | 6 | `Enterprise_Boundary`, `$tags`, `Rel_Back` and the other directed relations, `C4Dynamic`, `C4Deployment` |
 | [Architecture](../diagrams/architecture-diagram.md#mermaid-syntax) | `architecture-beta`, `architecture` | 2 | 0 | 4 | `junction`, `align` |
 | [Block](../diagrams/block-diagram.md#mermaid-syntax) | `block-beta`, `block` | 9 | 3 | 18 | shapes other than the rectangle, block arrows, anonymous groups |
-| [Gantt](../diagrams/gantt-chart.md#mermaid-syntax) | `gantt` | 4 | 0 | 7 | `excludes`, `weekday`, date formats without a full date |
+| [Gantt](../diagrams/gantt-chart.md#mermaid-syntax) | `gantt` | 4 | 0 | 7 | `excludes`, `includes`, `weekend`, `weekday`, `inclusiveEndDates`, date formats without a full date |
 | [Timeline](../diagrams/timeline-diagram.md#mermaid-syntax) | `timeline` | 13 | 0 | 1 | a direction after the header |
 | [Git graph](../diagrams/git-graph.md#mermaid-syntax) | `gitGraph` | 34 | 0 | 1 | a commit id used twice |
 | [Journey](../diagrams/journey-diagram.md#mermaid-syntax) | `journey` | 1 | 0 | 0 | |
@@ -42,6 +42,8 @@ The parser tests run every example of Mermaid's syntax pages (Mermaid 12.4.1, 37
 | [Mindmap](../diagrams/mindmap-diagram.md#mermaid-syntax) | `mindmap` | 14 | 0 | 1 | a Markdown string over several lines |
 | [Kanban](../diagrams/kanban-diagram.md#mermaid-syntax) | `kanban` | 2 | 0 | 1 | a card id used twice |
 | [Venn](../diagrams/venn-diagram.md#mermaid-syntax) | none | 0 | 0 | 8 | Mermaid's `venn-beta`: Venn diagrams are built in PHP only |
+
+Mermaid types with no grammar here (`quadrantChart`, `xychart-beta`, `sankey-beta`, `packet-beta`, `radar-beta`, `treemap-beta`…) fail at the header with `Mermaid "…" diagrams are not supported`. The [Lenient mode](#lenient-mode) table lists what `strict: false` drops, per grammar.
 
 The examples and their expected results are in `tests/Parser/Fixtures/mermaid/docs`. Every `mermaid` block of this documentation is also checked with Mermaid itself (`composer mermaid`).
 
@@ -90,12 +92,12 @@ What surrounds a diagram body is read the same way for every grammar, whether th
 
 | Syntax | Meaning |
 |---|---|
-| `---` / `title: Text` / `---` | frontmatter before the header; `title` sets the title (mindmap and requirement diagrams have none) |
+| `---` / `title: Text` / `---` | frontmatter before the header; `title` sets the title. Mindmap and requirement diagrams have none: their `title` is dropped, without a warning |
 | `config:` / `  theme: dark` | in the frontmatter: the [theme](#theme); the git graph reads some `gitGraph` settings and the mindmap `colorBy` (see their pages); every other key, and `displayMode`, is reported as a warning |
 | `%%{init: {"theme": "dark"}}%%` | init directive, in single or double quotes, on one line or several; its `theme` wins over the frontmatter's |
 | `accTitle: Text` | accessible name: the SVG `<title>` |
 | `accDescr: Text` or `accDescr { … }` | accessible description: the SVG `<desc>`; the block form keeps its line breaks |
-| `%% note` | a comment, on a line of its own; inside a statement, `%%` is text |
+| `%% note` | a comment, on a line of its own. After a statement, `%%` is rejected, except in text that runs to the end of the line, where it is kept as text: sequence messages and notes, ER relationship labels, timeline events, journey tasks, mindmap and kanban labels |
 | `A --> B;` | the `;` that ends a statement, in flowchart, sequence, ER and requirement diagrams; elsewhere `;` is text |
 
 Line numbers in diagnostics always count from the first line of the source as written.
@@ -104,20 +106,13 @@ Line numbers in diagnostics always count from the first line of the source as wr
 
 ## Theme
 
-A source can set Mermaid's theme, in the frontmatter or in an init directive. Three of Mermaid's five themes have a preset here:
-
-| Mermaid theme | Preset |
-|---|---|
-| `default` | `Theme::default()` |
-| `dark` | `Theme::dark()` |
-| `neutral` | `Theme::neutral()` |
-| `forest`, `base` | none: the default theme, and a warning `Ignored theme forest` |
+A source can name Mermaid's theme, in the frontmatter or in an init directive; the init directive wins. `default`, `dark` and `neutral` select the presets of the same name; `forest` and `base` select none, with a warning.
 
 The source's theme applies when `toSvg()`, `toSvgDocument()` or `saveSvg()` is given none; a theme passed there wins. `toMermaid()` writes it back as `config: theme:` when it is one of the three presets.
 
-Mermaid's `neutral` is a grayscale theme for print. `Theme::neutral()` here is warm paper with earth accents; for grayscale, pass `Theme::mono()`.
+Other settings (`themeVariables`, `look`, `layout`, `flowchart`, a `%%{wrap}%%` directive…) are not applied. Each one is a warning in `ParseResult::getWarnings()`, such as `Ignored setting look`, in strict and lenient mode alike. A directive that cannot be read is reported and skipped; an init directive that cannot be read drops the other init directives too, as in Mermaid. None of them fails the parse.
 
-Other settings (`themeVariables`, `look`, `layout`, `flowchart`, a `%%{wrap}%%` directive…) are not applied. Each one is a warning in `ParseResult::getWarnings()`, such as `Ignored setting look`, in strict and lenient mode alike. A directive that cannot be read is reported and skipped; an init directive that cannot be read drops the other init directives too, as in Mermaid. None of them fails the parse. See [Theming](../guides/theming.md#mermaid-themes) for the manual equivalents of `themeVariables`.
+[Theming](../guides/theming.md#mermaid-themes) has the mapping, how Mermaid's `neutral` differs from `Theme::neutral()`, and the `Theme` methods that stand for `themeVariables`.
 
 ## Line breaks
 
@@ -171,6 +166,8 @@ Ignored presentation statement [parser.ignored_statement] at line 3
 | gantt | `click`, `topAxis`, and a `todayMarker` other than `off` |
 | C4 | the `Update*()` macros |
 
+To know whether lenient mode reads a source that a strict parse rejects, parse it again: `$result->isFailure() && Diagram::tryFromMermaid($source, strict: false)->isSuccess()`. The diagnostic code does not tell.
+
 A grammar missing from the table drops nothing. The styles a grammar reads are drawn in both modes; a style statement is dropped whole, not property by property. A statement that would change the structure fails in either mode. See [Untrusted input](../guides/untrusted-input.md) for when to use which mode.
 
 ## Diagnostics
@@ -197,7 +194,7 @@ Two kinds of error share this shape:
 - **Syntax errors**: a line the grammar does not read.
 - **Semantic errors**: a line the builder rejects, such as a `merge` of an unknown branch or a commit id used twice. The builder's exception is wrapped in a `ParseException` that carries the line, with the original as `getPrevious()`. A check at the end of the source names the most precise line it knows, such as an empty section, or the header line.
 
-`Diagram::tryFromMermaid()` returns a `ParseResult` instead of throwing: `isSuccess()`, `getModel()` (the `Diagram`), `getDiagnostic()`, `getException()` and `getWarnings()`.
+`Diagram::tryFromMermaid()` returns a `ParseResult` instead of throwing; [API](api.md#parsing) lists its methods.
 
 A `ParserDiagnostic` holds the message without its location, a stable `code`, a 1-based end-exclusive `span`, and an excerpt of the source line. `ParserDiagnosticFormatter::format()` renders it as a code frame:
 
@@ -211,28 +208,7 @@ Messages say what to write instead when they can: a common mistake names the fix
 
 ## Input limits
 
-The parser checks the size of the input before reading it: by default at most 1,000,000 bytes (`ParserInputLimits::DEFAULT_MAX_SOURCE_BYTES`) and 16,384 bytes per line (`DEFAULT_MAX_LINE_BYTES`). Past them, the parse fails with `parser.source_too_large` or `parser.line_too_long`. Pass other limits as the second argument:
-
-```php
-use Atelier\Diagram\Diagram;
-use Atelier\Diagram\Parser\Support\ParserInputLimits;
-
-$diagram = Diagram::fromMermaid($source, new ParserInputLimits(maxSourceBytes: 250_000, maxLineBytes: 8_192));
-```
-
-`Parser\MermaidParser` takes the same limits, in its constructor or per call:
-
-```php
-use Atelier\Diagram\Parser\MermaidParser;
-use Atelier\Diagram\Parser\Support\ParserInputLimits;
-
-$parser = new MermaidParser(limits: new ParserInputLimits(maxSourceBytes: 250_000));
-
-$model = $parser->parse($source);                                                     // the model, not a Diagram
-$model = $parser->parse($source, new ParserInputLimits(maxSourceBytes: 1_000_000));   // per call, wins
-```
-
-See [Untrusted input](../guides/untrusted-input.md).
+The parser checks the size of the input before reading it, by default at most 1,000,000 bytes and 16,384 bytes per line, and fails with `parser.source_too_large` or `parser.line_too_long` past them. [Untrusted input](../guides/untrusted-input.md#input-limits) shows how to set other limits.
 
 ## Round-trip guarantees
 

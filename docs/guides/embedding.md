@@ -1,7 +1,7 @@
 ---
 order: 32
 title: Embedding
-description: Putting a diagram in a page: inline SVG, an img tag, a file, a data URI, Markdown; sizing, dark mode, fonts, several diagrams on one page, and caching.
+description: Putting a diagram in a page: inline SVG, an img tag, a file, a controller, a data URI, Mermaid fences in Markdown; sizing, dark mode, fonts, several diagrams on one page, and caching.
 ---
 # Embedding
 
@@ -11,13 +11,17 @@ description: Putting a diagram in a page: inline SVG, an img tag, a file, a data
 |---|---|---|---|
 | [Inline](#inline-svg) | `echo $diagram->toSvg()` | reach the SVG | the SVG's `<title>` |
 | [`<img>`](#an-image-file) | `$diagram->saveSvg('public/flow.svg')` | do not reach it | the `alt` attribute |
+| [Controller](#serve-from-a-controller) | a response with `Content-Type: image/svg+xml` | do not reach it | the `alt` attribute |
 | [Data URI](#a-data-uri) | `'data:image/svg+xml;base64,'.base64_encode($svg)` | do not reach it | the `alt` attribute |
-| [Markdown](#markdown) | `$diagram->toMarkdown()` | drawn by the Markdown host's Mermaid | the host's |
+| [Mermaid fences](#replace-mermaid-fences-in-markdown) | inline SVG in place of each fence | reach the SVG | the SVG's `<title>` |
+| [Host's Mermaid](#let-the-host-draw-it) | `$diagram->toMarkdown()` | drawn by the Markdown host's Mermaid | the host's |
 
 - [Inline SVG](#inline-svg)
 - [An image file](#an-image-file)
+- [Serve from a controller](#serve-from-a-controller)
 - [A data URI](#a-data-uri)
-- [Markdown](#markdown)
+- [Replace Mermaid fences in Markdown](#replace-mermaid-fences-in-markdown)
+- [Let the host draw it](#let-the-host-draw-it)
 - [Size](#size)
 - [Dark mode](#dark-mode)
 - [Fonts](#fonts)
@@ -69,6 +73,22 @@ An SVG in an `<img>` is drawn on its own: page CSS, page fonts and the SVG's `<t
 
 For a PNG, convert the file: `rsvg-convert -w 1200 flow.svg -o flow.png`.
 
+## Serve from a controller
+
+Render the SVG in the request and send it with its type. With Symfony:
+
+```php
+use Atelier\Diagram\Diagram;
+use Symfony\Component\HttpFoundation\Response;
+
+$response = new Response(Diagram::fromMermaid($source)->toSvg(), Response::HTTP_OK, [
+    'Content-Type' => 'image/svg+xml',
+    'Cache-Control' => 'public, max-age=86400',
+]);
+```
+
+Laravel's `response($svg, 200, $headers)` takes the same headers. Point an `<img>` at the route, with an `alt` text. To avoid drawing on every request, [cache](#caching) the string.
+
 ## A data URI
 
 ```php
@@ -81,7 +101,74 @@ echo '<img src="data:image/svg+xml;base64,', base64_encode($svg), '" alt="Deploy
 
 No extra request, and the same limits as an image file. Base64 makes the markup a third larger.
 
-## Markdown
+## Replace Mermaid fences in Markdown
+
+To draw the ```` ```mermaid ```` blocks of a Markdown text with this package, replace each one with its SVG before the Markdown is converted. A source that does not parse keeps its fence:
+
+```php
+use Atelier\Diagram\Diagram;
+
+$markdown = (string) preg_replace_callback(
+    '/^`{3}mermaid[ \t]*\n(.*?)^`{3}[ \t]*$/ms',
+    static function (array $fence): string {
+        $diagram = Diagram::tryFromMermaid($fence[1])->getModel();
+        if (null === $diagram) {
+            return $fence[0];
+        }
+
+        $document = $diagram->toSvgDocument();
+        $document->setOmitXmlDeclaration(true);
+
+        return '<figure class="diagram">'.$document.'</figure>';
+    },
+    $markdown,
+);
+```
+
+The SVG holds no blank line, so a CommonMark converter passes it through as one HTML block. The converter must allow raw HTML.
+
+With [league/commonmark](https://commonmark.thephpleague.com/) 2, a renderer for fenced code does the same inside the converter. It returns null for any other fence, and the default renderer draws it as code:
+
+```php
+use Atelier\Diagram\Diagram;
+use League\CommonMark\Environment\Environment;
+use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
+use League\CommonMark\Extension\CommonMark\Node\Block\FencedCode;
+use League\CommonMark\MarkdownConverter;
+use League\CommonMark\Node\Node;
+use League\CommonMark\Renderer\ChildNodeRendererInterface;
+use League\CommonMark\Renderer\NodeRendererInterface;
+
+final class MermaidFenceRenderer implements NodeRendererInterface
+{
+    public function render(Node $node, ChildNodeRendererInterface $childRenderer): ?string
+    {
+        if (!$node instanceof FencedCode || 'mermaid' !== ($node->getInfoWords()[0] ?? null)) {
+            return null;
+        }
+
+        $diagram = Diagram::tryFromMermaid($node->getLiteral())->getModel();
+        if (null === $diagram) {
+            return null;
+        }
+
+        $document = $diagram->toSvgDocument();
+        $document->setOmitXmlDeclaration(true);
+
+        return '<figure class="diagram">'.$document.'</figure>';
+    }
+}
+
+$environment = new Environment();
+$environment->addExtension(new CommonMarkCoreExtension());
+$environment->addRenderer(FencedCode::class, new MermaidFenceRenderer(), 10);
+
+$html = (new MarkdownConverter($environment))->convert($markdown);
+```
+
+For Markdown written by others, read [Untrusted input](untrusted-input.md) first.
+
+## Let the host draw it
 
 On a host that draws Mermaid itself (GitHub, GitLab, many wikis), write the diagram as Mermaid:
 
@@ -144,18 +231,23 @@ A theme with a background pattern defines it with an id fixed by its kind: `adi-
 
 ## Caching
 
-The same model and theme give the same SVG, byte for byte. Render once, and store the string or the file, keyed by a hash of the source and the theme you pass:
+The same model and theme give the same SVG, byte for byte, with one version of the package. Render once, and store the string or the file, keyed by a hash of the source, the theme and the installed version:
 
 ```php
 use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Theme\Theme;
+use Composer\InstalledVersions;
+
+$theme = Theme::default();
+$version = InstalledVersions::getVersion('atelier/diagram').'@'.InstalledVersions::getReference('atelier/diagram');
 
 $cache = sys_get_temp_dir().'/diagrams';
 is_dir($cache) || mkdir($cache);
 
-$file = $cache.'/'.hash('xxh128', $source).'.svg';
+$file = $cache.'/'.hash('xxh128', $source."\0".serialize($theme)."\0".$version).'.svg';
 if (!is_file($file)) {
-    Diagram::fromMermaid($source)->saveSvg($file);
+    Diagram::fromMermaid($source)->saveSvg($file, $theme);
 }
 ```
 
-Clear the cache when you update the package: a new release can draw differently.
+The reference changes with every commit, so a branch installed from source gets new keys too. A theme set in the Mermaid source is part of the source.

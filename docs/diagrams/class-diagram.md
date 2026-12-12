@@ -324,9 +324,8 @@ classDiagram
 | `classDef hot fill:#fee2e2` above `cssClass "Order" hot` | `Style class "hot" is given below its classDef: Mermaid styles only the classes given it above; it only changes the look: parse with strict: false to drop it` | `cssClass` above `classDef` |
 | `classDef hot stroke-width:2px,fill:#fee2e2` | `Mermaid's class diagram grammar reads no hyphen in the first property: write fill, stroke or color first; it only changes the look: parse with strict: false to drop it` | `classDef hot fill:#fee2e2,stroke-width:2px` |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "namespace Shapes {"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

@@ -47,7 +47,6 @@ Entries marked **Breaking** can need a change to code, to Mermaid sources or to 
   - a mindmap line shaped like `f(x)` or `[WIP]` is a shaped node; `MindmapShape::fromDelimiters()` reads delimiters as Mermaid does, the opening one deciding: it returns a shape for pairs it used to refuse with null, such as `[` closed by `)`, and null only for an opening delimiter Mermaid has not
   - a mindmap Markdown string (`` "`...`" ``) on one line is read as its text, its emphasis dropped, and written back plainly; it used to keep its backticks and asterisks as text. One over several lines is rejected
   - a bare `block` header with a row of ids (`block` / `A B`) is read as two blocks; a `title` line, an `A -> B` line or a `block Solver` / `group Core` line keeps the Atelier dialect
-  - `a:L <-- R:b` in an architecture diagram is no longer turned into `b --> a`
 - **Breaking:** sources and models now rejected, each with a hint:
   - `autonumber 10;` in a sequence diagram, as Mermaid's lexer reads no number right before `;`
   - an ER relationship label holding a double quote, other than one quoted string, which used to be kept with stray quotes

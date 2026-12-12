@@ -301,9 +301,8 @@ See [Theming](../guides/theming.md).
 | `block` ... `end` | `A block group needs an id, written "block:id"` | `block:g` ... `end` |
 | `style a fill:#969` above the line declaring `a` | `"a" names no block declared above: Mermaid styles only those; it only changes the look: parse with strict: false to drop it` | the `style` below the block |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "db(("DB"))"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

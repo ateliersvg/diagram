@@ -78,7 +78,16 @@ final class DocExamplesTest extends TestCase
         $this->assertContains('../examples/'.$type.'.php', $quoted, "docs/diagrams/{$type}.md does not quote its builder example");
     }
 
-    #[DataProvider('typePages')]
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function examplePairs(): iterable
+    {
+        yield from self::typePages();
+        yield 'getting-started' => ['getting-started'];
+    }
+
+    #[DataProvider('examplePairs')]
     public function testMermaidAndBuilderExamplesBuildTheSameDiagram(string $type): void
     {
         $diagram = $this->runExample(self::root().'/docs/examples/'.$type.'.php');

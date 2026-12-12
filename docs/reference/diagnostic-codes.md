@@ -12,7 +12,18 @@ use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Parser\Support\ParserDiagnosticCode;
 
 $result = Diagram::tryFromMermaid($source);
-if ($result->isFailure() && ParserDiagnosticCode::UnsupportedSyntax->value === $result->getDiagnostic()->code) {
+if ($result->isFailure() && ParserDiagnosticCode::SourceTooLarge->value === $result->getDiagnostic()?->code) {
+    // ask for a shorter text
+}
+```
+
+A code does not say whether lenient mode would read the source: `parser.unsupported_syntax` is raised for statements both modes reject. To know, try it:
+
+```php
+use Atelier\Diagram\Diagram;
+
+$result = Diagram::tryFromMermaid($source);
+if ($result->isFailure() && Diagram::tryFromMermaid($source, strict: false)->isSuccess()) {
     // offer lenient mode
 }
 ```

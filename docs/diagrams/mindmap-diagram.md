@@ -206,9 +206,8 @@ See [Theming](../guides/theming.md).
 | `a[]` | `Mindmap node label must not be empty` | a label |
 | `::icon()` | `A mindmap decoration is "::icon(name)" or ":::class other-class"` | `::icon(fa fa-book)` |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 3: "  Other"`. Every message carries a code, such as `parser.semantic_error` or `parser.indentation_tabs`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

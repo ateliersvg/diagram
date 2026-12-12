@@ -74,12 +74,22 @@ A call that cannot be honoured throws `Exception\InvalidArgumentException`, at t
 | `Parser\MermaidParser` | `parse(string $source, ?ParserInputLimits $limits = null, bool $strict = true): Model\DiagramModel` and `tryParse(…): ParseResult`; returns the model, without the theme and accessibility a `Diagram` carries |
 | `Parser\*Parser` | one parser per grammar, such as `Parser\FlowchartParser`, with `parse(string $source, ?ParserInputLimits $limits = null)`; it reads only its own header and returns its model |
 | `Parser\Support\ParserInputLimits` | `new ParserInputLimits(maxSourceBytes: 1_000_000, maxLineBytes: 16_384)`; the defaults are `DEFAULT_MAX_SOURCE_BYTES` and `DEFAULT_MAX_LINE_BYTES` |
-| `Parser\Support\ParseResult` | `isSuccess()`, `isFailure()`, `getModel()`, `getDiagnostic()`, `getException()`, `getWarnings()` |
+| `Parser\Support\ParseResult` | the result of `tryFromMermaid()` and `tryParse()`; see [below](#parseresult) |
 | `Parser\Support\ParserDiagnostic` | `message`, `span`, `severity` (`'error'` or `'warning'`), `code`, `source` (a `SourceExcerpt`, or null), and `lineNumber()` |
 | `Parser\Support\SourceSpan` | `startLine`, `startColumn`, `endLine`, `endColumn`: 1-based, the end excluded |
 | `Parser\Support\SourceExcerpt` | `lineNumber`, `content`, `truncated` |
 | `Parser\Support\ParserDiagnosticFormatter` | `format(ParserDiagnostic $diagnostic): string`, the message with a code frame |
 | `Parser\Support\ParserDiagnosticCode` | the codes, as an enum; see [Diagnostic codes](diagnostic-codes.md) |
+
+### ParseResult
+
+| Method | Returns |
+|---|---|
+| `isSuccess()`, `isFailure()` | whether the parse succeeded |
+| `getModel()` | the `Diagram` (from `tryParse()`, the model), or null on failure |
+| `getDiagnostic()` | the `ParserDiagnostic` of the failure, or null |
+| `getException()` | the `ParseException` of the failure, or null |
+| `getWarnings()` | the statements a lenient parse dropped and the settings it did not apply, as `ParserDiagnostic`s |
 
 See the [Mermaid reference](mermaid.md).
 

@@ -29,15 +29,7 @@ if ($result->isFailure()) {
 
 ## Catch failures
 
-`Diagram::tryFromMermaid()` returns a `ParseResult` and does not throw on bad input:
-
-| Method | Returns |
-|---|---|
-| `isSuccess()`, `isFailure()` | whether the parse succeeded |
-| `getModel()` | the `Diagram`, or null on failure |
-| `getDiagnostic()` | the `ParserDiagnostic` of the failure, or null |
-| `getException()` | the `ParseException` of the failure, or null |
-| `getWarnings()` | the statements a lenient parse dropped and the settings it did not apply, as `ParserDiagnostic`s |
+`Diagram::tryFromMermaid()` returns a `ParseResult` and does not throw on bad input: `isFailure()` says whether the text was rejected, `getDiagnostic()` why, and `getWarnings()` what a lenient parse dropped. [API](../reference/api.md#parseresult) lists every method.
 
 `Diagram::fromMermaid()` throws a `ParseException` instead. Either way, every rejection of the text has a message, a code and a line; see [Diagnostic codes](../reference/diagnostic-codes.md).
 
@@ -56,7 +48,26 @@ The parser checks the size of the text before it reads it:
 | `maxSourceBytes` | 1,000,000 (`ParserInputLimits::DEFAULT_MAX_SOURCE_BYTES`) | `Parser source exceeds maximum size of 100 bytes, got 300 bytes` (`parser.source_too_large`) |
 | `maxLineBytes` | 16,384 (`ParserInputLimits::DEFAULT_MAX_LINE_BYTES`) | `Parser source line exceeds maximum length of 100 bytes` (`parser.line_too_long`) |
 
-The errors above are for limits of 100 bytes. Pass your limits as the second argument of `fromMermaid()` or `tryFromMermaid()`; a limit that is not positive throws an `InvalidArgumentException`.
+The errors above are for limits of 100 bytes. Pass your limits as the second argument of `fromMermaid()` or `tryFromMermaid()`; a limit that is not positive throws an `InvalidArgumentException`:
+
+```php
+use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Parser\Support\ParserInputLimits;
+
+$result = Diagram::tryFromMermaid($source, new ParserInputLimits(maxSourceBytes: 250_000, maxLineBytes: 8_192));
+```
+
+`Parser\MermaidParser` takes the same limits, in its constructor or per call:
+
+```php
+use Atelier\Diagram\Parser\MermaidParser;
+use Atelier\Diagram\Parser\Support\ParserInputLimits;
+
+$parser = new MermaidParser(limits: new ParserInputLimits(maxSourceBytes: 250_000));
+
+$model = $parser->parse($source);                                                     // the model, not a Diagram
+$model = $parser->parse($source, new ParserInputLimits(maxSourceBytes: 1_000_000));   // per call, wins
+```
 
 Layout time grows with the diagram. On a laptop, a 1,000-link flowchart (18 KB of source) parses in 0.03s and draws in 0.13s; a 5,000-link one (98 KB) parses in 0.14s and draws in about a second. Set limits that fit your pages, keep PHP's time and memory limits, and cache the SVG: the same text and theme always give the same SVG, byte for byte.
 

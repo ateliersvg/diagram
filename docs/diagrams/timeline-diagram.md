@@ -98,7 +98,7 @@ Style statements are rejected in both modes: lenient mode drops nothing in a tim
 `Diagram::timeline()` returns a `TimelineDiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`.
 
 `event()`
-: Adds an event to the current section. Called before any `section()`, it joins an unnamed section: a timeline without lanes. Consecutive events of one period share its card.
+: Adds an event to the current section. Called before any `section()`, it joins an unnamed section: a timeline without lanes. Consecutive events of one period share its card. The event comes first, as in 0.8.0, though a Mermaid line puts the period first (`2026-03 : Beta`).
 
   | Argument | Type | Description |
   |---|---|---|
@@ -193,9 +193,8 @@ timeline
 | `2020` alone on a line | `Unsupported timeline diagram syntax` | `2020 : Event` |
 | `section Empty` followed by another `section` | `Timeline section "Empty" must contain at least one event` | an event under each section |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "10:30 : Standup"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

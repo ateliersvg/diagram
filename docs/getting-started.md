@@ -17,6 +17,7 @@ PHP 8.3 or later.
 
 ## A first diagram
 
+<!-- example: examples/getting-started.php -->
 ```php
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Model\Direction;
@@ -26,13 +27,27 @@ $diagram = Diagram::flowchart()
     ->edge('Cart', 'Payment', 'checkout')
     ->edge('Payment', 'Receipt')
     ->diagram();
+```
 
+`Diagram::flowchart()` returns a builder. Each call adds to the diagram; `edge()` declares the nodes it names, and the flow runs left to right instead of top down. `diagram()` checks the whole and returns a `Diagram`, ready to render:
+
+```php
 file_put_contents('checkout.svg', $diagram->toSvg());
 ```
 
-`Diagram::flowchart()` returns a builder. Each call adds to the diagram; `edge()` declares the nodes it names, and the flow runs left to right instead of top down. `diagram()` checks the whole and returns a `Diagram`, ready to render.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/getting-started-dark.svg">
+  <img src="images/getting-started.svg" alt="Flowchart, left to right: Cart leads to Payment on checkout, and Payment to Receipt.">
+</picture>
 
 ## The same from Mermaid
+
+<!-- example: examples/getting-started.mmd -->
+```mermaid
+flowchart LR
+    Cart -->|checkout| Payment
+    Payment --> Receipt
+```
 
 ```php
 use Atelier\Diagram\Diagram;
@@ -42,8 +57,6 @@ $diagram = Diagram::fromMermaid(<<<'MERMAID'
         Cart -->|checkout| Payment
         Payment --> Receipt
     MERMAID);
-
-file_put_contents('checkout.svg', $diagram->toSvg());
 ```
 
 The first line names the type. Both diagrams are the same: `$diagram->toMermaid()` writes either one back as the same canonical Mermaid.
@@ -84,5 +97,7 @@ try {
 - [Theming](guides/theming.md) and [Styling](guides/styling.md): colours, fonts, and single elements.
 - [Embedding](guides/embedding.md): put the SVG in a page.
 - [Untrusted input](guides/untrusted-input.md): draw Mermaid that users write.
+- [Troubleshooting](guides/troubleshooting.md): parse errors and drawings that look wrong.
+- [Gallery](gallery.md): every type in the five presets.
 - [API](reference/api.md): every public class.
 - [Examples](../examples/README.md): runnable scripts, such as one that draws every type's example.

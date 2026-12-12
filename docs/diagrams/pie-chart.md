@@ -189,9 +189,8 @@ pie showData
 | `"Docs" : .5` | `Unsupported pie chart syntax` | `"Docs" : 0.5` |
 | `Tests : 42` | `Unsupported pie chart syntax` | a quoted label: `"Tests" : 42` |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 1: "pie"`. Every message carries a code, such as `parser.semantic_error`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

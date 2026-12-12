@@ -35,7 +35,7 @@ The page for `<page>` (such as `flowchart` or `state-diagram`):
 | `## Layout and options` | The options table, a variant figure when one helps, and three lines on how the layout engine draws the type. |
 | `## Themes` | A Theme field / Used for table, then one preset other than `default()` and `dark()`, drawn from the example, with an honest caption. |
 | `## Round-trip` | What `toMermaid()` writes for the example, what it normalises, and what is lost. |
-| `## Errors` | Three to five real messages, triggered from the code: You write / Message / Write instead. End with a link to the troubleshooting guide. |
+| `## Errors` | Three to five real messages, triggered from the code: You write / Message / Write instead. Quote the diagnostic's message, without the place `getMessage()` adds. End with: Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md). |
 | `## Model` | The namespace, the classes and their fields, immutability. |
 
 Quote an example with `<!-- example: ../examples/<page>.mmd -->` on the line

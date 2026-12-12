@@ -17,9 +17,10 @@ if ($result->isFailure()) {
 }
 ```
 
-[Diagnostic codes](../reference/diagnostic-codes.md) lists every code. Each type page has an Errors section with the messages of its grammar.
+[Diagnostic codes](../reference/diagnostic-codes.md) lists every code. Each type page has an Errors section with the messages of its grammar. Those tables, and the one below, quote the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "namespace Shapes {"`.
 
 - [Parse errors](#parse-errors)
+- [A builder throws](#a-builder-throws)
 - [The drawing looks wrong](#the-drawing-looks-wrong)
 - [toMermaid() fails](#tomermaid-fails)
 
@@ -44,6 +45,23 @@ if ($result->isFailure()) {
 A message that ends in `parse with strict: false to drop it` is about presentation only: a lenient parse drops the statement and lists it in `getWarnings()`. Any other message is about the structure, and fails in both modes.
 
 When a message says only `Unsupported … syntax`, look up the statement on the type page: its "Not supported" table lists what this package does not read, and what to write instead when there is a way.
+
+## A builder throws
+
+`build()` and `diagram()` check the model, and throw an `Exception\InvalidArgumentException` when it cannot be drawn. A builder with nothing in it throws, for every type but the git graph:
+
+```php
+use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Exception\InvalidArgumentException;
+
+try {
+    Diagram::flowchart()->diagram();
+} catch (InvalidArgumentException $e) {
+    echo $e->getMessage();   // Flowchart must contain at least one node.
+}
+```
+
+State, git graph and Venn builders throw `Exception\InvalidDiagramException`, which extends it. Each type page's Builder API section says what each method refuses.
 
 ## The drawing looks wrong
 

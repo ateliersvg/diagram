@@ -268,9 +268,8 @@ See [Theming](../guides/theming.md).
 | `service a[B]`, `a` declared already | `Duplicate architecture node id "a"` | another id |
 | `a:R -> L:b` | `Unsupported architecture diagram syntax` | `a:R --> L:b` |
 
-The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 3: "junction j"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../reference/mermaid.md#diagnostics).
 
-[Troubleshooting](../guides/troubleshooting.md) lists the common errors of every type, and their fixes.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
 ## Model
 

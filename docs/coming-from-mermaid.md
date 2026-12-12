@@ -5,7 +5,7 @@ description: What reads the same as in Mermaid, what differs (line breaks, theme
 ---
 # Coming from Mermaid
 
-`Diagram::fromMermaid()` reads Mermaid text and draws SVG in PHP, without a browser. Most sources read as written. This page lists what differs, and how to check a set of sources before you switch.
+`Diagram::fromMermaid()` reads Mermaid text and draws SVG in PHP, without a browser. About half of the examples on Mermaid's syntax pages read as written: 194 of 379, and 15 more in lenient mode. The main gaps are flowchart's `@{ shape: … }` form (50 examples), C4 (none of its 6 examples) and requirement diagrams (1 of 9). This page lists what differs, and how to check a set of sources before you switch.
 
 - [What reads the same](#what-reads-the-same)
 - [What differs](#what-differs)
@@ -15,14 +15,12 @@ description: What reads the same as in Mermaid, what differs (line breaks, theme
 
 ## What reads the same
 
-- **Sixteen diagram types**, under Mermaid's headers: `flowchart` and `graph`, `stateDiagram-v2`, `sequenceDiagram`, `classDiagram`, `erDiagram`, `requirementDiagram`, `C4Context`, `C4Container` and `C4Component`, `architecture-beta`, `block-beta`, `gantt`, `timeline`, `gitGraph`, `journey`, `pie`, `mindmap` and `kanban`.
+- **Sixteen diagram types are recognised** by their Mermaid header. The [compatibility matrix](reference/mermaid.md#compatibility-matrix) lists the headers, and how many of Mermaid's examples each type reads.
 - **The frontmatter**: `title`, and `config: theme:`.
 - **`accTitle` and `accDescr`**, written to the SVG as `<title>` and `<desc>`.
 - **`%%` comments** and the `;` that ends a statement where Mermaid reads one.
 - **`<br>` in labels**, in the grammars where Mermaid breaks on it. See [line breaks](reference/mermaid.md#line-breaks).
 - **Style statements**: `classDef`, `class`, `:::`, `style` and `linkStyle` in flowcharts; `classDef`, `class` and `style` in state, class, ER and block diagrams.
-
-Of the 379 examples on Mermaid's syntax pages, 194 read as written and 15 more in lenient mode. The [compatibility matrix](reference/mermaid.md#compatibility-matrix) gives the numbers per type.
 
 `toMermaid()` writes a diagram back as Mermaid that Mermaid reads, so a source can go both ways.
 
@@ -48,7 +46,7 @@ try {
 
 **Text is measured, not rendered.** There is no browser to measure text, so widths come from a table of Helvetica's character widths, with a wider floor for a `monospace` font. Fonts are not embedded: the SVG names the font family, and the viewer draws it. A font much wider than Helvetica can overflow its boxes; see [Troubleshooting](guides/troubleshooting.md#the-drawing-looks-wrong).
 
-**Themes are presets.** Mermaid's `default`, `dark` and `neutral` themes select the presets of the same name; `forest` and `base` select none. `themeVariables` are not read. See [Themes and directives](#themes-and-directives).
+**Themes are presets.** A theme named in the source selects a preset, and `themeVariables` are not read. See [Themes and directives](#themes-and-directives).
 
 **Labels are plain text.** Markdown strings (`` "`**bold**`" ``) are rejected, except a one-line Markdown string in a mindmap, which is read as its text. HTML other than `<br>` is drawn as written: `<b>x</b>` shows its tags.
 
@@ -86,6 +84,8 @@ diagrams/classes.mmd: Unsupported class diagram syntax [parser.unsupported_synta
   | ^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
+This message names no fix. Look the statement up in the "Not supported" table of the type page's Mermaid syntax section: for [class diagrams](diagrams/class-diagram.md#mermaid-syntax), it says to write a note as a `%%` comment.
+
 A warning prints the same frame for each statement that lenient mode dropped, and for each Mermaid setting that is not applied:
 
 ```text
@@ -108,53 +108,8 @@ Then decide per source: rewrite what fails (the type pages list what to write in
 | `themeVariables`, `look`, `layout`, `fontFamily`, `flowchart: …` and the other settings | a warning each; not applied |
 | `%%{wrap}%%` | a warning; long labels wrap anyway in flowchart, mindmap, timeline and sequence diagrams |
 
-Mermaid's `neutral` is grayscale, for print. `Theme::neutral()` is warm paper with earth accents; for grayscale, pass `Theme::mono()`.
-
-`themeVariables` have equivalents on `Theme`:
-
-| Mermaid theme variable | Theme method |
-|---|---|
-| `background` | `withBackgroundColor()` |
-| `primaryColor` | `withNodeFillColor()` |
-| `primaryBorderColor` | `withNodeStrokeColor()` |
-| `lineColor` | `withEdgeColor()` |
-| `primaryTextColor` | `withTextColor()` |
-| `fontFamily`, `fontSize` | `withFont($family, $size)` |
-
-```php
-use Atelier\Diagram\Diagram;
-use Atelier\Diagram\Theme\Theme;
-
-$theme = Theme::default()
-    ->withNodeFillColor('#fff4d6')
-    ->withNodeStrokeColor('#b45309')
-    ->withEdgeColor('#78350f');
-
-echo Diagram::fromMermaid($source)->toSvg($theme);
-```
-
-See [Theming](guides/theming.md).
+[Theming](guides/theming.md#mermaid-themes) says how Mermaid's `neutral` differs from `Theme::neutral()`, and which `Theme` methods stand for `themeVariables`.
 
 ## Unsupported features, by type
 
-The most common reasons a Mermaid example is rejected, from Mermaid's own documentation. Each type page has the full list, with what to write instead.
-
-| Type | Rejected | Dropped when lenient |
-|---|---|---|
-| [Flowchart](diagrams/flowchart.md#mermaid-syntax) | `@{ shape: … }`, Markdown strings, slanted, asymmetric and double-circle shapes, circle-ended, two-headed and invisible links, edge ids | `click`, `direction` in a subgraph, unsupported styles |
-| [State](diagrams/state-diagram.md#mermaid-syntax) | concurrency regions (`--`), a `%%` comment after a statement | unsupported styles |
-| [Sequence](diagrams/sequence-diagram.md#mermaid-syntax) | participant types, `create` / `destroy`, `box`, central connections | `link`, `links`, `properties` |
-| [Class](diagrams/class-diagram.md#mermaid-syntax) | namespaces, notes, generics, class labels, lollipop interfaces, `direction` | `click`, `link`, `callback`, unsupported styles |
-| [ER](diagrams/er-diagram.md#mermaid-syntax) | word cardinalities, entity aliases, quoted entity names, `direction`, subgraphs | unsupported styles |
-| [Requirement](diagrams/requirement-diagram.md#mermaid-syntax) | requirement subtypes, quoted names, styles, `direction` | |
-| [C4](diagrams/c4-diagram.md#mermaid-syntax) | `Enterprise_Boundary`, `$tags`, `Rel_Back` and other directed relations, `C4Dynamic`, `C4Deployment` | `Update*()` macros |
-| [Architecture](diagrams/architecture-diagram.md#mermaid-syntax) | `junction`, `align` | |
-| [Block](diagrams/block-diagram.md#mermaid-syntax) | shapes other than the rectangle, block arrows, anonymous groups | unsupported styles |
-| [Gantt](diagrams/gantt-chart.md#mermaid-syntax) | `excludes`, `includes`, `weekday`, date formats without a full date | `click`, `topAxis`, `todayMarker` |
-| [Timeline](diagrams/timeline-diagram.md#mermaid-syntax) | a direction after the header | |
-| [Git graph](diagrams/git-graph.md#mermaid-syntax) | a commit id used twice | |
-| [Mindmap](diagrams/mindmap-diagram.md#mermaid-syntax) | a Markdown string over several lines | |
-| [Kanban](diagrams/kanban-diagram.md#mermaid-syntax) | a card id used twice | |
-| [Venn](diagrams/venn-diagram.md) | `venn-beta`: no grammar | |
-
-Journey and pie read all of Mermaid's examples. Mermaid types without a grammar here (`quadrantChart`, `xychart-beta`, `sankey-beta`, `packet-beta`, `radar-beta`, `treemap-beta`, `C4Dynamic`, `C4Deployment`…) fail at the header with `Mermaid "…" diagrams are not supported`.
+The [compatibility matrix](reference/mermaid.md#compatibility-matrix) lists, for each type, the main Mermaid features that are rejected, and [lenient mode](reference/mermaid.md#lenient-mode) what `strict: false` drops. Each type page's "Not supported" table gives the full list, with what to write instead.

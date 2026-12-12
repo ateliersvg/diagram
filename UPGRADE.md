@@ -36,13 +36,17 @@ $diagram = Diagram::git()->commit()->branch('dev')->commit()->withLegend()->diag
 
 ### Mermaid sources
 
-**Timeline lines read `period : event`**, as in Mermaid. 0.8.0 read `event : period`. A source written for 0.8.0 still parses, with its two sides swapped: swap them back.
+**Timeline lines read `period : event`**, as in Mermaid. 0.8.0 read `event : period`. A source written for 0.8.0 still parses, with its two sides swapped: swap them back. The PHP builder is unchanged: `event($label, $date)` takes the event first, as before.
+
+0.8.0:
 
 ```text
 timeline
     section Build
         Beta : 2026-03
 ```
+
+Now:
 
 ```mermaid
 timeline
@@ -75,7 +79,7 @@ Sections are now optional, and one period can carry several events: `2026-03 : B
 `toMermaid()` writes the form Mermaid reads, which is not always the form 0.8.0 wrote. The output reads back to the same diagram; 0.8.0 itself reads neither the frontmatter nor the `-beta` headers. Update stored snapshots:
 
 - Titles of flowchart, state, class, ER, kanban, git graph and block diagrams are written as a frontmatter block (`---` / `title: …` / `---`). 0.8.0 wrote a `title` line, or dropped the title of state, git and block diagrams.
-- Architecture and block diagrams are written as `architecture-beta` and `block-beta`.
+- Architecture and block diagrams are written as `architecture-beta` and `block-beta`. An architecture id that Mermaid reads as a keyword or a side, such as `Buyer`, `in` or `title_bar`, is written with a leading underscore (`service _Buyer[Buyer]`); the parser takes it off again.
 - Kanban cards are written as `id[Label]`, columns and cards indented by their depth.
 - Requirement field values that hold more than words are quoted: `id: "REQ-1"`.
 - A mindmap root built without a shape is written as a plain label.
