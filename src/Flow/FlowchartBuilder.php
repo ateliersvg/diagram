@@ -66,6 +66,14 @@ final class FlowchartBuilder
 
     private ?Style $defaultEdgeStyle = null;
 
+    /**
+     * Ids that became nodes only by being named, which a subgraph of the
+     * same id takes back.
+     *
+     * @var array<string, true>
+     */
+    private array $implicit = [];
+
     public function direction(Direction $direction): self
     {
         $this->direction = $direction;
@@ -83,6 +91,7 @@ final class FlowchartBuilder
     public function node(string $id, ?string $label = null, FlowShape $shape = FlowShape::Rectangle): self
     {
         $this->nodes[$id] = new FlowNode($id, $label ?? $id, $shape);
+        unset($this->implicit[$id]);
         $this->touch($id);
 
         return $this;
@@ -90,7 +99,8 @@ final class FlowchartBuilder
 
     /**
      * Connects two nodes; an endpoint that was never declared becomes a
-     * rectangle labelled with its id.
+     * rectangle labelled with its id, unless it names a subgraph, which the
+     * edge then meets at its frame, as in Mermaid.
      */
     public function edge(string $from, string $to, ?string $label = null, FlowLine $line = FlowLine::Solid, ArrowHead $head = ArrowHead::Arrow): self
     {
@@ -216,16 +226,27 @@ final class FlowchartBuilder
 
     public function build(): Flowchart
     {
-        if ([] === $this->nodes) {
+        // A subgraph named before it was declared is no node.
+        $phantoms = array_intersect_key($this->implicit, array_flip(array_map(static fn (FlowSubgraph $subgraph): string => $subgraph->id, $this->subgraphs)));
+        $nodes = array_diff_key($this->nodes, $phantoms);
+        if ([] === $nodes) {
             throw new InvalidArgumentException('Flowchart must contain at least one node.');
         }
+        $subgraphs = array_map(static function (FlowSubgraph $subgraph) use ($phantoms): FlowSubgraph {
+            $nodeIds = array_values(array_filter($subgraph->nodeIds, static fn (string $id): bool => !isset($phantoms[$id])));
+            if ([] === $nodeIds) {
+                throw new InvalidArgumentException(\sprintf('Flow subgraph "%s" must contain at least one node.', $subgraph->id));
+            }
+
+            return $nodeIds === $subgraph->nodeIds ? $subgraph : new FlowSubgraph($subgraph->id, $subgraph->label, $nodeIds, $subgraph->parentId, $subgraph->depth);
+        }, $this->subgraphs);
 
         return new Flowchart(
             $this->direction,
-            array_values($this->nodes),
+            array_values($nodes),
             $this->edges,
             $this->title,
-            $this->subgraphs,
+            $subgraphs,
             new StyleSheet($this->classDefs, $this->classes, $this->styles, $this->edgeStyles, $this->defaultEdgeStyle),
         );
     }
@@ -239,6 +260,7 @@ final class FlowchartBuilder
             $this->touch($id);
         } elseif (!isset($this->open[$id]) && [] === array_filter($this->subgraphs, static fn (FlowSubgraph $subgraph): bool => $subgraph->id === $id)) {
             $this->node($id);
+            $this->implicit[$id] = true;
         }
     }
 

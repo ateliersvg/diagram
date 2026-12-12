@@ -269,4 +269,13 @@ final class FlowchartParserTest extends TestCase
 
         return null;
     }
+
+    public function testALinkToASubgraphIdNamesTheSubgraph(): void
+    {
+        $flowchart = (new FlowchartParser())->parse("flowchart TD\n    c1 --> one\n    subgraph one [One]\n      a1 --> a2\n    end\n    one --> c2\n");
+
+        $this->assertSame(['c1', 'a1', 'a2', 'c2'], array_map(static fn ($node): string => $node->id, $flowchart->nodes));
+        $this->assertSame([['c1', 'one'], ['a1', 'a2'], ['one', 'c2']], array_map(static fn ($edge): array => [$edge->from, $edge->to], $flowchart->edges));
+        $this->assertSame(['a1', 'a2'], $flowchart->subgraphs[0]->nodeIds);
+    }
 }

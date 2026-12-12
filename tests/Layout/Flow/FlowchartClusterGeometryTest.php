@@ -10,6 +10,8 @@ use Atelier\Diagram\Layout\Flow\FlowchartLayoutEngine;
 use Atelier\Diagram\Layout\Graph\GraphClusters;
 use Atelier\Diagram\Layout\Graph\GraphLayout;
 use Atelier\Diagram\Parser\FlowchartParser;
+use Atelier\Diagram\Scene\RectNode;
+use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Tests\ExampleFixtures;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Connection\OrthogonalConnection;
@@ -153,6 +155,66 @@ final class FlowchartClusterGeometryTest extends TestCase
         $su = Theme::default()->spacingUnit;
 
         $this->assertGreaterThanOrEqual($arrangement->clusterTitles['S']->width + 2.0 * $su, $arrangement->clusters['S']->width);
+    }
+
+    public function testAnEdgeToOrFromASubgraphMeetsItsFrame(): void
+    {
+        [, $arrangement] = self::arranged("flowchart TD\n    subgraph one [One]\n      a1 --> a2\n    end\n    subgraph two [Two]\n      b1\n    end\n    c1 --> one\n    one --> c2\n    a2 --> two\n");
+
+        $ids = array_keys($arrangement->frames);
+        sort($ids);
+        $this->assertSame(['a1', 'a2', 'b1', 'c1', 'c2'], $ids, 'a subgraph id is no node');
+        [, $into, $out, $intoTwo] = $arrangement->connections;
+        $one = $arrangement->clusters['one'];
+        $two = $arrangement->clusters['two'];
+
+        // Into a frame: the tip on its top border, pointing down, nothing inside.
+        foreach ([[$into, $one], [$intoTwo, $two]] as [$connection, $frame]) {
+            $tip = $connection->endPoint();
+            $this->assertEqualsWithDelta($frame->y, $tip->y, 0.01);
+            $this->assertGreaterThan($frame->x, $tip->x);
+            $this->assertLessThan($frame->right(), $tip->x);
+            $this->assertEqualsWithDelta(1.0, $connection->tipTangent->y, 1e-9);
+            foreach (\array_slice($connection->points, 0, -1) as $point) {
+                $this->assertLessThan($frame->y, $point->y);
+            }
+        }
+        // Out of a frame: the start on its border, then away from it.
+        $start = $out->startPoint();
+        $onBorder = abs($start->x - $one->right()) < 0.01 || abs($start->y - $one->bottom()) < 0.01;
+        $this->assertTrue($onBorder, 'the edge leaves from the frame of one');
+        foreach (\array_slice($out->points, 1) as $point) {
+            $this->assertFalse($point->x < $one->right() - 0.01 && $point->y < $one->bottom() - 0.01, 'the edge runs outside one');
+        }
+    }
+
+    public function testAnEdgeFromAMemberToItsSubgraphRunsToTheFirstMember(): void
+    {
+        [, $arrangement] = self::arranged("flowchart TD\n    subgraph one [One]\n      a1 --> a2\n    end\n    a2 --> one\n");
+
+        $tip = $arrangement->connections[1]->endPoint();
+        $a1 = $arrangement->frames['a1'];
+        $this->assertTrue($tip->x >= $a1->x - 0.01 && $tip->x <= $a1->right() + 0.01 && $tip->y >= $a1->y - 0.01 && $tip->y <= $a1->bottom() + 0.01, 'the edge ends on a1');
+    }
+
+    public function testASubgraphLeftWithoutNodesIsABoxWithItsTitleInItsParent(): void
+    {
+        $source = "flowchart LR\n    subgraph outer [Outer]\n      subgraph inner [Inner]\n        X\n      end\n      subgraph gone [Gone]\n        X\n      end\n      Y\n    end\n    Z --> gone\n";
+        [$flowchart, $arrangement] = self::arranged($source);
+
+        $this->assertSame(['outer', 'inner'], array_keys($arrangement->clusters));
+        $gone = $arrangement->frames['gone'];
+        $this->assertTrue(self::contains($arrangement->clusters['outer'], $gone, 0.0), 'Gone sits in Outer');
+        $this->assertFalse(self::overlap($gone, $arrangement->clusters['inner']));
+        $tip = $arrangement->connections[0]->endPoint();
+        $this->assertTrue(abs($tip->x - $gone->x) < 0.01 || abs($tip->y - $gone->y) < 0.01 || abs($tip->y - $gone->bottom()) < 0.01, 'Z --> gone ends on its box');
+
+        $scene = (new FlowchartLayoutEngine())->layout($flowchart, Theme::default());
+        $title = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'Gone' === $node->text))[0];
+        $this->assertGreaterThan($gone->x, $title->x);
+        $this->assertLessThan($gone->right(), $title->x);
+        $boxes = array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && abs($node->x - $gone->x) < 0.01 && abs($node->y - $gone->y) < 0.01);
+        $this->assertCount(1, $boxes, 'Gone is drawn as a box');
     }
 
     /**

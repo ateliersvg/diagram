@@ -95,8 +95,8 @@ Diagram::flowchart()
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$from` | `string` | Source node identifier. |
-  | `$to` | `string` | Target node identifier. |
+  | `$from` | `string` | Source node identifier, or a subgraph id: the edge then meets the cluster's frame. |
+  | `$to` | `string` | Target node identifier, or a subgraph id. |
   | `$label` | `?string` | Optional edge label. |
   | `$line` | `FlowLine` | `Solid` by default, `Dotted` or `Thick`. |
   | `$head` | `ArrowHead` | `Arrow` by default, `None` or `Cross`. |
@@ -140,7 +140,7 @@ Diagram::flowchart()
 | `title(string)` | none | heading, serialized as frontmatter |
 | `Theme::minNodeWidth` / `minNodeHeight` | `null` | floor for node boxes |
 
-- **Subgraph nesting**: subgraphs render as cluster boxes around their members and nest, through nested closures or `$parentId` / `$depth`.
+- **Subgraph nesting**: subgraphs render as cluster boxes around their members and nest, through nested closures or `$parentId` / `$depth`. A node listed in two subgraphs goes to the first to close, as in Mermaid; a subgraph left with no node is drawn as a plain box with its title. An edge to a subgraph id ends on the cluster's frame.
 - **Node labels break and wrap**: `<br>` or `"\n"` breaks a label, and a long label wraps at `25 * spacingUnit` (200px on the default theme, Mermaid's width). A diamond wraps at `16 * spacingUnit` and grows taller rather than flatter than 2.4:1. See [line breaks](../mermaid.md#line-breaks).
 
 `Layout\Flow\FlowchartLayoutEngine` lays the chart out with `Layout\Graph\GraphLayout`, shared with the other graph diagrams: nodes are ranked with `Layout\Support\LayeredGraph`, each rank is ordered to keep edges from crossing and placed under its parents, and subgraphs are laid out with their members. `Layout\Graph\GraphRouter` routes edges as orthogonal paths along the flow, bending between ranks; an edge that skips ranks, a loop back to an earlier step for instance, runs in a free channel beside the nodes it passes. Edge labels sit over a background halo.

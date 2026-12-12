@@ -145,7 +145,7 @@ final class FlowchartLayoutEngine
             array_splice($nodes, $titleAt, 0, [$this->titles->node($flowchart->title, $theme, $width / 2.0, $margin)]);
         }
 
-        foreach ($flowchart->nodes as $node) {
+        foreach ($arrangement->nodes as $node) {
             // The theme, then the node's classes and style on top.
             $styled = $flowchart->styles->forElement($node->id);
             $nodeStyle = new ShapeStyle(
@@ -185,15 +185,15 @@ final class FlowchartLayoutEngine
             }
         }
 
+        [$drawn, $clusters] = self::drawn($flowchart);
         /** @var array<string, LabelLines> $nodeLabels */
         $nodeLabels = [];
         $sizes = [];
-        foreach ($flowchart->nodes as $node) {
+        foreach ($drawn as $node) {
             $nodeLabels[$node->id] = $this->nodeLabel($node, $theme, self::weight($flowchart->styles->forElement($node->id)));
             $sizes[$node->id] = $this->nodeSize($node, $nodeLabels[$node->id], $theme);
         }
 
-        $clusters = self::clusters($flowchart);
         $clusterTextStyle = self::clusterTextStyle($theme);
         $titleMetrics = [];
         $titleSizes = [];
@@ -204,7 +204,8 @@ final class FlowchartLayoutEngine
 
         $graph = new Graph(
             $sizes,
-            array_map(static fn ($edge): array => [$edge->from, $edge->to], $flowchart->edges),
+            // An edge to a subgraph runs to its first node, then stops at its frame.
+            array_map(static fn ($edge): array => [isset($sizes[$edge->from]) ? $edge->from : $clusters->members[$edge->from][0], isset($sizes[$edge->to]) ? $edge->to : $clusters->members[$edge->to][0]], $flowchart->edges),
             $flowchart->direction,
             $labelRoom,
             $clusters,
@@ -218,12 +219,19 @@ final class FlowchartLayoutEngine
         $connections = $placed->connections;
 
         $shapes = [];
-        foreach ($flowchart->nodes as $node) {
+        foreach ($drawn as $node) {
             $shapes[$node->id] = $node->shape;
         }
         $onOutlines = [];
         foreach ($flowchart->edges as $index => $edge) {
-            $onOutlines[] = $this->onOutlines($connections[$index], $shapes[$edge->from], $frames[$edge->from], $shapes[$edge->to], $frames[$edge->to], $su);
+            $connection = $connections[$index];
+            if (!isset($shapes[$edge->to])) {
+                $connection = self::toFrame($connection, $placed->clusters[$edge->to]);
+            }
+            if (!isset($shapes[$edge->from])) {
+                $connection = self::reversed(self::toFrame(self::reversed($connection), $placed->clusters[$edge->from]));
+            }
+            $onOutlines[] = $this->onOutlines($connection, $shapes[$edge->from] ?? null, $frames[$edge->from] ?? null, $shapes[$edge->to] ?? null, $frames[$edge->to] ?? null, $su);
         }
 
         // Labels keep clear of the nodes, the cluster titles and borders,
@@ -250,7 +258,7 @@ final class FlowchartLayoutEngine
             $space->add($labelFrames[$index] = $label['frame']);
         }
 
-        return new FlowchartArrangement($placed->width, $placed->height, $frames, $onOutlines, $placed->clusters, $placed->clusterTitles, $labels, $labelFrames, $placed->passes, $nodeLabels, $titleMetrics);
+        return new FlowchartArrangement($placed->width, $placed->height, $frames, $onOutlines, $placed->clusters, $placed->clusterTitles, $labels, $labelFrames, $placed->passes, $nodeLabels, $titleMetrics, $drawn);
     }
 
     /**
@@ -260,10 +268,122 @@ final class FlowchartLayoutEngine
      */
     public static function clusters(Flowchart $flowchart): GraphClusters
     {
-        return GraphClusters::of(
-            array_map(static fn (FlowNode $node): string => $node->id, $flowchart->nodes),
-            array_map(static fn ($subgraph): array => ['id' => $subgraph->id, 'label' => $subgraph->label, 'parent' => $subgraph->parentId, 'nodes' => array_map(strval(...), $subgraph->nodeIds)], $flowchart->subgraphs),
+        return self::drawn($flowchart)[1];
+    }
+
+    /**
+     * The nodes drawn and the clusters around them. A subgraph left with
+     * no node of its own, every one taken by a subgraph closed before it,
+     * is drawn as Mermaid draws it: a plain box with its title, in its
+     * parent.
+     *
+     * @return array{list<FlowNode>, GraphClusters}
+     */
+    private static function drawn(Flowchart $flowchart): array
+    {
+        $ids = array_map(static fn (FlowNode $node): string => $node->id, $flowchart->nodes);
+        $kept = GraphClusters::of($ids, self::listed($flowchart, []))->members;
+        $parents = array_flip(array_filter(array_map(static fn ($subgraph): ?string => $subgraph->parentId, $flowchart->subgraphs)));
+        $nodes = $flowchart->nodes;
+        $more = [];
+        foreach ($flowchart->subgraphs as $subgraph) {
+            if (isset($kept[$subgraph->id]) || isset($parents[$subgraph->id])) {
+                continue;
+            }
+            $nodes[] = new FlowNode($subgraph->id, $subgraph->label);
+            $more[$subgraph->parentId ?? ''][] = $subgraph->id;
+        }
+
+        return [$nodes, GraphClusters::of([...$ids, ...array_merge([], ...array_values($more))], self::listed($flowchart, $more))];
+    }
+
+    /**
+     * The subgraphs as clusters, each with the nodes it lists and $more.
+     *
+     * @param array<string, list<string>> $more
+     *
+     * @return list<array{id: string, label: string, parent: ?string, nodes: list<string>}>
+     */
+    private static function listed(Flowchart $flowchart, array $more): array
+    {
+        return array_map(static fn ($subgraph): array => ['id' => $subgraph->id, 'label' => $subgraph->label, 'parent' => $subgraph->parentId, 'nodes' => [...array_map(strval(...), $subgraph->nodeIds), ...$more[$subgraph->id] ?? []]], $flowchart->subgraphs);
+    }
+
+    /**
+     * Cuts a connection where it first meets a subgraph's frame, unless it
+     * starts inside it.
+     */
+    private static function toFrame(OrthogonalConnection $connection, Rect $frame): OrthogonalConnection
+    {
+        $points = $connection->points;
+        if ($points[0]->x >= $frame->x && $points[0]->x <= $frame->right() && $points[0]->y >= $frame->y && $points[0]->y <= $frame->bottom()) {
+            // From inside, as from a member: the edge keeps to that member.
+            return $connection;
+        }
+        // The route ends on a member, inside the frame, so some segment meets it.
+        $i = 1;
+        while (null === $entry = self::entry($points[$i - 1], $points[$i], $frame)) {
+            ++$i;
+        }
+        $from = $points[$i - 1];
+        $side = match (true) {
+            abs($entry->y - $frame->y) < 0.01 => PortSide::Top,
+            abs($entry->y - $frame->bottom()) < 0.01 => PortSide::Bottom,
+            abs($entry->x - $frame->x) < 0.01 => PortSide::Left,
+            default => PortSide::Right,
+        };
+        $kept = [...\array_slice($points, 0, $i), $entry];
+        $length = hypot($entry->x - $from->x, $entry->y - $from->y);
+
+        return new OrthogonalConnection(
+            $connection->start,
+            new Port($entry, $side),
+            $kept,
+            OrthogonalConnection::segmentsForPoints($kept),
+            $connection->labelPoint,
+            $length > 0.0 ? new Point(($entry->x - $from->x) / $length, ($entry->y - $from->y) / $length) : $connection->tipTangent,
         );
+    }
+
+    /**
+     * The same connection run from its end to its start.
+     */
+    private static function reversed(OrthogonalConnection $connection): OrthogonalConnection
+    {
+        $points = array_reverse($connection->points);
+        [$from, $to] = [$points[\count($points) - 2], $points[\count($points) - 1]];
+        $length = hypot($to->x - $from->x, $to->y - $from->y);
+
+        return new OrthogonalConnection(
+            $connection->end,
+            $connection->start,
+            $points,
+            OrthogonalConnection::segmentsForPoints($points),
+            $connection->labelPoint,
+            $length > 0.0 ? new Point(($to->x - $from->x) / $length, ($to->y - $from->y) / $length) : $connection->tipTangent,
+        );
+    }
+
+    /**
+     * Where an axis-aligned segment from outside a frame first meets it.
+     */
+    private static function entry(Point $from, Point $to, Rect $frame): ?Point
+    {
+        $low = 0.0;
+        $high = 1.0;
+        foreach ([[$from->x, $to->x - $from->x, $frame->x, $frame->right()], [$from->y, $to->y - $from->y, $frame->y, $frame->bottom()]] as [$start, $delta, $min, $max]) {
+            if (0.0 === $delta) {
+                if ($start < $min || $start > $max) {
+                    return null;
+                }
+                continue;
+            }
+            [$a, $b] = [($min - $start) / $delta, ($max - $start) / $delta];
+            $low = max($low, min($a, $b));
+            $high = min($high, max($a, $b));
+        }
+
+        return $low <= $high ? new Point($from->x + $low * ($to->x - $from->x), $from->y + $low * ($to->y - $from->y)) : null;
     }
 
     /**
@@ -340,10 +460,11 @@ final class FlowchartLayoutEngine
      * The same connection with each end moved in from its node's frame to
      * the shape's outline, along the leg that reaches it.
      */
-    private function onOutlines(OrthogonalConnection $connection, FlowShape $fromShape, Rect $from, FlowShape $toShape, Rect $to, float $su): OrthogonalConnection
+    private function onOutlines(OrthogonalConnection $connection, ?FlowShape $fromShape, ?Rect $from, ?FlowShape $toShape, ?Rect $to, float $su): OrthogonalConnection
     {
-        $start = self::inward($connection->start, $fromShape, $from, $su);
-        $end = self::inward($connection->end, $toShape, $to, $su);
+        // An end on a subgraph's frame stays there.
+        $start = null === $fromShape || null === $from ? $connection->start->point : self::inward($connection->start, $fromShape, $from, $su);
+        $end = null === $toShape || null === $to ? $connection->end->point : self::inward($connection->end, $toShape, $to, $su);
         $points = [$start, ...\array_slice($connection->points, 1, -1), $end];
 
         return new OrthogonalConnection(

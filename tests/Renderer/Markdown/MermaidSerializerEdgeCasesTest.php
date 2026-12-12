@@ -9,6 +9,7 @@ use Atelier\Diagram\Flow\FlowEdge;
 use Atelier\Diagram\Flow\FlowNode;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Diagram\Model\Title;
+use Atelier\Diagram\Parser\FlowchartParser;
 use Atelier\Diagram\Renderer\Markdown\FlowchartSerializer;
 use Atelier\Diagram\Renderer\Markdown\StateDiagramSerializer;
 use Atelier\Diagram\State\State;
@@ -57,5 +58,13 @@ final class MermaidSerializerEdgeCasesTest extends TestCase
             "stateDiagram-v2\n    direction LR\n    state \"A\" as A\n    state \"B\" as B\n    A --> C\n",
             (new StateDiagramSerializer())->serialize($diagram),
         );
+    }
+
+    public function testFlowchartKeepsEdgesToSubgraphsAndASubgraphLeftWithoutNodes(): void
+    {
+        $source = "flowchart LR\n    subgraph outer [Outer]\n        subgraph inner [Inner]\n            X[X]\n        end\n        subgraph gone [Gone]\n            X\n        end\n        Y[Y]\n    end\n    Z[Z]\n    Z --> gone\n    outer --> Z\n";
+        $serializer = new FlowchartSerializer();
+
+        $this->assertSame($source, $serializer->serialize((new FlowchartParser())->parse($source)));
     }
 }
