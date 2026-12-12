@@ -84,6 +84,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Requirement diagrams with an id such as `REQ-1` serialized to Mermaid that Mermaid rejects
 - A mindmap `::icon()` line read as a node
 - A block declared twice moved out of its group, and the group was lost; a second declaration is now rejected
+- CJK and emoji labels were measured as narrow Latin letters and overflowed their boxes: ideographs, kana, Hangul and fullwidth forms take a full em, emoji 1.15 em, and joiners, variation selectors and skin tones nothing
 - Kanban cards showed their ids, which Mermaid never shows: a card shows its ticket, and a card without ticket or details is no taller than its label. Cards take the background color so they stand out from their lane, a priority draws Mermaid's colored rule inside the card's left edge, and a title wider than the board widens the canvas
 - Venn set names were squeezed into narrow boxes, and on a `targetSize()` canvas drawn inside the circles over the region labels: they sit outside the circles, above or below, with the cardinality, never drawn before, in a muted line under the name
 - A rectangle whose corner radius passed half a side rendered as an ellipse: the radius stops at half the shorter side, making a pill
