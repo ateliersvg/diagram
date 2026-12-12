@@ -493,7 +493,7 @@ final class StateLayoutEngine
         $preferred = \count($layer);
         foreach ($layer as $slot => $_node) {
             $along = isset($neighbours[$slot]) ? array_sum($neighbours[$slot]) / \count($neighbours[$slot]) : $slot * \count($ownerLayer) / \count($layer);
-            if ($along > $position[$owner]) {
+            if ($along >= $position[$owner]) {
                 $preferred = $slot;
                 break;
             }

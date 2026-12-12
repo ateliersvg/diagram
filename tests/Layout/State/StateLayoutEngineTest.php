@@ -226,6 +226,22 @@ final class StateLayoutEngineTest extends TestCase
     }
 
     /**
+     * The documentation figure: right of Idle, the note shares its rank with
+     * the composite, whose edge from Idle it cannot cross, and goes before
+     * it, where the back edge to Idle does not run between them.
+     */
+    public function testANoteSharingItsRankWithItsStatesTargetGoesBeforeIt(): void
+    {
+        $scene = (new StateLayoutEngine())->layout(Diagram::fromMermaid((string) file_get_contents(__DIR__.'/../../../docs/examples/state-diagram.mmd'))->getModel(), Theme::default());
+
+        $note = self::boxOf($scene, 'Waits for a visitor');
+        $this->assertGreaterThanOrEqual(self::boxOf($scene, 'Idle')->right(), $note->x);
+        $this->assertLessThanOrEqual(self::boxOf($scene, 'Checking out')->y, $note->bottom());
+        $links = self::noteLinks($scene);
+        $this->assertCount(1, $links);
+    }
+
+    /**
      * The dashed links of the notes, as paths.
      *
      * @return list<PathNode>

@@ -10,7 +10,7 @@ A state diagram is a set of named states and the labelled transitions between th
 <figure class="diagram-intro">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/state-diagram-dark.svg">
-<img src="../images/state-diagram.svg" alt="An order lifecycle from left to right: Idle, a Checking out composite state holding Cart and Paid, a choice, and Shipped, with a note under Idle">
+<img src="../images/state-diagram.svg" alt="An order lifecycle from left to right: Idle, a Checking out composite state holding Cart and Paid, a choice, and Shipped, with a note right of Idle, above the composite">
 </picture>
 <figcaption>The example below: a composite state, a choice, a note, and the start and end pseudo-states.</figcaption>
 </figure>
@@ -281,7 +281,7 @@ How it is drawn (`Layout\State\StateLayoutEngine`):
 
 - States are ranked along the transitions from the initial state, back edges ignored, and each rank is ordered to avoid crossings. A composite state is laid out on its own, then placed as one box with its label in a header band.
 - Transitions are routed as in a flowchart: rounded orthogonal paths that leave and enter along the flow and take free channels past the ranks they skip. Labels sit on a free stretch of their path, over a halo of the background.
-- A note joins the rank of its state, after it for `right of` and before it for `left of`, joined by a dashed line. Top to bottom, that is beside the state; left to right, below or above it, as in the figure at the top.
+- A note sits on its side of its state, joined by a dashed line. Top to bottom, it joins the rank of its state, after it for `right of` and before it for `left of`. Left to right (or right to left), it goes in the rank after or before its state's, as in Mermaid, where its link crosses the fewest edges, level with its state when nothing else stands there, above the other nodes of that rank otherwise, as in the figure at the top.
 
 ## Themes
 
