@@ -85,6 +85,7 @@ Entries marked **Breaking** can need a change to code, to Mermaid sources or to 
 
 ### Fixed
 
+- A dashed ER or requirement relationship stops at its label, in pieces whose dashes start there, instead of running under the label's halo, which cut a dash into a stray stub and let the line show through
 - The search for the edges that close a cycle keeps its own stack, so a long chain of nodes no longer passes Xdebug's nesting limit; the layouts are unchanged
 - A requirement diagram keeps a frontmatter title, draws it and writes it back, as Mermaid draws it (`RequirementDiagram::$title`, `RequirementDiagramBuilder::title()`); a mindmap's, which Mermaid does not draw, is dropped with an `Ignored setting title` warning instead of silently
 - SVG background patterns take an id derived from what they draw instead of `adi-bg-grid` / `adi-bg-dots`, so two inline diagrams with different backgrounds keep their own, and `Document::prefixAllIds()` now renames background and hatch patterns with their uses

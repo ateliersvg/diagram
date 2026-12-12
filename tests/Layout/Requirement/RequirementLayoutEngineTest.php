@@ -55,15 +55,16 @@ final class RequirementLayoutEngineTest extends TestCase
         $scene = (new RequirementLayoutEngine())->layout($diagram, $theme);
 
         $boxes = array_map(static fn (string $id): Rect => self::boxOf($scene, $id), ['test_req', 'test_req2', 'test_req3', 'test_entity', 'test_entity2']);
-        // An open arrowhead is a short stroked path of three points.
+        // An open arrowhead is a short solid path of three points.
         $short = static function (PathNode $path) use ($theme): bool {
             $points = self::pathPoints($path);
 
-            return 3 === \count($points) && hypot($points[1][0] - $points[0][0], $points[1][1] - $points[0][1]) < 2.0 * $theme->spacingUnit;
+            return LineStyle::Solid === $path->style->lineStyle && 3 === \count($points) && hypot($points[1][0] - $points[0][0], $points[1][1] - $points[0][1]) < 2.0 * $theme->spacingUnit;
         };
         $edges = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => !$short($path)));
         $heads = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), $short));
-        $this->assertCount(5, $edges);
+        // Five lines; the three a label sits on stop at it.
+        $this->assertCount(8, $edges);
         self::assertPathsClearOf($edges, $boxes);
         self::assertNoSharedStretch($edges);
         foreach (['satisfies', 'traces', 'contains', 'derives', 'verifies'] as $kind) {
@@ -72,7 +73,7 @@ final class RequirementLayoutEngineTest extends TestCase
 
         // Every kind but contains is dashed and ends in an open arrowhead on its target.
         $dashed = array_filter($edges, static fn (PathNode $edge): bool => LineStyle::Dashed === $edge->style->lineStyle);
-        $this->assertCount(4, $dashed);
+        $this->assertCount(7, $dashed);
         $this->assertCount(4, $heads);
 
         // A containment starts from a circled cross on the container.

@@ -11,6 +11,7 @@ use Atelier\Diagram\Er\ErDiagramBuilder;
 use Atelier\Diagram\Er\ErEntity;
 use Atelier\Diagram\Er\ErRelationship;
 use Atelier\Diagram\Layout\Er\ErLayoutEngine;
+use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
 use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\LineNode;
@@ -318,6 +319,25 @@ final class ErLayoutEngineTest extends TestCase
                     && $halo->y + $halo->height > $other->y;
                 $this->assertFalse($intersects, 'Relationship label halos must not overlap.');
             }
+        }
+    }
+
+    /**
+     * A dashed line stops at its label's halo, in pieces that start there:
+     * the halo cuts no dash, and no line shows through it.
+     */
+    public function testADashedLineStopsAtItsLabel(): void
+    {
+        $theme = Theme::default();
+        $scene = (new ErLayoutEngine())->layout((new ErDiagramBuilder())->entity('CUSTOMER')->entity('ORDER')->relationship('CUSTOMER', ErCardinality::ExactlyOne, 'ORDER', ErCardinality::ZeroOrMore, 'places an order', false)->build(), $theme);
+
+        $halo = self::boxOf($scene, 'places an order');
+        $dashed = array_values(array_filter(self::paths($scene->nodes, $theme->edgeColor), static fn (PathNode $path): bool => LineStyle::Dashed === $path->style->lineStyle));
+        $this->assertCount(2, $dashed);
+        self::assertPathsClearOf($dashed, [$halo]);
+        foreach ($dashed as $path) {
+            [$x, $y] = self::pathPoints($path)[0];
+            $this->assertTrue(abs($y - $halo->y) < 0.01 || abs($y - $halo->y - $halo->height) < 0.01 || abs($x - $halo->x) < 0.01 || abs($x - $halo->x - $halo->width) < 0.01, \sprintf('The piece starting at %s,%s starts off the halo.', $x, $y));
         }
     }
 }

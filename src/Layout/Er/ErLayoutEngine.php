@@ -137,12 +137,14 @@ final class ErLayoutEngine
         $relationshipLabelNodes = [];
 
         foreach ($diagram->relationships as $position => $relationship) {
-            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $connections[$position], $theme)];
+            $halo = null;
             if (null !== $relationship->label) {
                 $label = $this->connectionLabels->place($relationship->label->text, $connections[$position], $labelSpace, $theme, $labelStyle, $relationship->from === $relationship->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered, $position);
                 $labelSpace->add($label['frame']);
                 $relationshipLabelNodes = [...$relationshipLabelNodes, ...$label['nodes']];
+                $halo = $label['frame'];
             }
+            $nodes = [...$nodes, ...$this->relationshipNodes($relationship, $connections[$position], $theme, $halo)];
         }
 
         $boxStyle = ShapeStyle::stroked($theme->nodeStrokeColor, $theme->strokeWidth);
@@ -219,7 +221,7 @@ final class ErLayoutEngine
      *
      * @return list<NodeInterface>
      */
-    private function relationshipNodes(ErRelationship $relationship, OrthogonalConnection $connection, Theme $theme): array
+    private function relationshipNodes(ErRelationship $relationship, OrthogonalConnection $connection, Theme $theme, ?Rect $halo): array
     {
         $style = new ShapeStyle(
             stroke: $theme->edgeColor,
@@ -230,8 +232,9 @@ final class ErLayoutEngine
         $first = $connection->firstSegment();
         $last = $connection->lastSegment();
 
+        // A dashed line stops at its label, so no cut dash shows beside it.
         return [
-            new PathNode(PathData::connection($connection), $style),
+            ...array_map(static fn (string $path): PathNode => new PathNode($path, $style), PathData::around($connection, $relationship->identifying ? null : $halo)),
             ...self::marker($relationship->fromCardinality, $connection->startPoint(), $first->end->x - $first->start->x, $first->end->y - $first->start->y, $theme),
             ...self::marker($relationship->toCardinality, $connection->endPoint(), $last->start->x - $last->end->x, $last->start->y - $last->end->y, $theme),
         ];
