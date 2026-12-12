@@ -76,7 +76,7 @@ final class TimelineDiagramParser implements MermaidDiagramParserInterface
         }
 
         if (null !== $match = $matcher->matchRule(self::rule(self::SECTION, '/^section\s+(.+)$/'))) {
-            $title = ParserValues::nonEmptyLabel($line, $match->get(1), 'Timeline section');
+            $title = ParserValues::nonEmptyLabel($line, self::breaks($match->get(1)), 'Timeline section');
             $sections->begin($line, $title);
             $builder->section($title);
             $period = null;
@@ -98,7 +98,7 @@ final class TimelineDiagramParser implements MermaidDiagramParserInterface
         // Mermaid order: the time period, then one event or more. A period
         // holds no colon; an event may, when no space follows it (`10:30`).
         if (null !== $match = $matcher->matchRule(self::rule(self::EVENT, '/^([^:#]+?)\s*:\s+(.+)$/'))) {
-            $period = ParserValues::nonEmptyLabel($line, $match->get(1), 'Timeline time period');
+            $period = ParserValues::nonEmptyLabel($line, self::breaks($match->get(1)), 'Timeline time period');
             $this->events($builder, $line, $period, $match->get(2));
             $sections->touch();
 
@@ -115,9 +115,17 @@ final class TimelineDiagramParser implements MermaidDiagramParserInterface
     private function events(TimelineDiagramBuilder $builder, Line $line, string $period, string $labels): void
     {
         foreach (preg_split('/\s*:(?:\s+|$)/', $labels) ?: [$labels] as $label) {
-            // Mermaid's timeline breaks at the exact `<br>`, and draws any other spelling.
-            $builder->event(ParserValues::nonEmptyLabel($line, (string) preg_replace('/[ \t]*<br>[ \t]*/', "\n", $label), 'Timeline event'), $period);
+            $builder->event(ParserValues::nonEmptyLabel($line, self::breaks($label), 'Timeline event'), $period);
         }
+    }
+
+    /**
+     * Mermaid's timeline breaks a section, a period or an event at the
+     * exact `<br>`, and draws any other spelling as text.
+     */
+    private static function breaks(string $text): string
+    {
+        return (string) preg_replace('/[ \t]*<br>[ \t]*/', "\n", $text);
     }
 
     private static function rule(string $name, string $pattern): StatementRule

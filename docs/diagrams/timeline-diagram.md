@@ -99,9 +99,9 @@ Diagram::of($diagram)->saveSvg('out.svg');
 | `Theme::spacingUnit` | per preset | card width floor, lane spacing, padding |
 
 - **Determinism**: sections and events are drawn in source order with equal spacing; the same model always yields the same SVG.
-- **Line breaks and wrapping**: an event breaks at the exact `<br>` (as Mermaid's timeline does) or `"\n"` and wraps at `24 * spacingUnit`; every card is as tall as the one with the most lines.
+- **Line breaks and wrapping**: an event, a time period and a section title break at the exact `<br>` (as Mermaid's timeline does) or `"\n"`; events wrap at `24 * spacingUnit`. Each card is as wide and as tall as its own text needs.
 
-`Layout\Timeline\TimelineLayoutEngine` stacks one horizontal lane per section against a shared axis. Each section keeps its own color, drawn as a filled connector dot on the axis with a stem to the event card. Dates are rendered as labels only; there is no calendar scale, duration math, or range bars.
+`Layout\Timeline\TimelineLayoutEngine` stacks one horizontal lane per section, each along its own axis. A time period is one dot on the axis, in its section's color, with a stem to one card that holds the period's date and all its events, the cards above and below the axis in turn. Dates are rendered as labels only; there is no calendar scale, duration math, or range bars.
 
 ## Themes
 

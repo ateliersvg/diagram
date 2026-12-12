@@ -82,6 +82,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Requirement diagrams with an id such as `REQ-1` serialized to Mermaid that Mermaid rejects
 - A mindmap `::icon()` line read as a node
 - A block declared twice moved out of its group, and the group was lost; a second declaration is now rejected
+- Timeline titles wider than the lanes were cropped: the canvas widens for them. The events of one time period share one dot, one date and one card instead of repeating the date; each card is as wide as its own text, and a section title and a time period break at `<br>` too, as in Mermaid
 - Gantt tick labels overlapped and, when the axis format was coarser than the ticks, repeated: the axis widens until they clear, up to 140 spacing units, then labels every k-th tick; a label equal to the one before is not written, and without an `axisFormat` the ticks within a day write the time. Done bars keep their section color, faded with a dashed edge, critical ones are ringed in the text color, the section bands reach the labels written past the plot, every other band is stronger, and a patterned canvas no longer shows a second grid under the plot
 
 ## 0.8.0 - 2026-09-19

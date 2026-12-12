@@ -21,8 +21,7 @@ final class TimelineDiagramSerializer
         foreach ($diagram->sections as $index => $section) {
             $indent = '    ';
             if ('' !== $section->title) {
-                $this->assertSerializableText($section->title, 'timeline section');
-                $lines[] = '    section '.$section->title;
+                $lines[] = '    section '.self::breaks($section->title, 'timeline section');
                 $indent = '        ';
             } elseif ($index > 0) {
                 throw new InvalidArgumentException('Cannot render timeline diagram to Mermaid: only the first section may be unnamed.');
@@ -34,18 +33,13 @@ final class TimelineDiagramSerializer
             foreach ($section->events as $event) {
                 // A colon followed by a space separates a period from its
                 // events: an event may hold `10:30`, a period no colon at all.
-                // The timeline reads only the exact `<br>` as a break, so one
-                // written as text would read back as a break.
-                MermaidSerializable::text($event->label, 'timeline diagram', 'timeline event label', '/<br>/', 'contains "<br>" as text');
-                $label = (string) preg_replace('/[ \t]*(?:\r\n?|\n)[ \t]*/', '<br>', trim($event->label));
-                MermaidSerializable::text($label, 'timeline diagram', 'timeline event label', '/:(?:\s|$)/', 'contains a colon followed by a space');
-                MermaidSerializable::text($event->date, 'timeline diagram', 'timeline event date', '/[\r\n:#]/', 'contains a line break, a colon or a #');
+                $label = self::breaks($event->label, 'timeline event label', '/:(?:\s|$)/', 'contains a colon followed by a space');
                 if ($event->date === $period) {
                     $lines[array_key_last($lines)] .= ' : '.$label;
                     continue;
                 }
                 $period = $event->date;
-                $lines[] = $indent.$event->date.' : '.$label;
+                $lines[] = $indent.self::breaks($event->date, 'timeline event date', '/[:#]/', 'contains a colon or a #').' : '.$label;
             }
         }
 
@@ -55,5 +49,21 @@ final class TimelineDiagramSerializer
     private function assertSerializableText(string $text, string $what): void
     {
         MermaidSerializable::text($text, 'timeline diagram', $what, '/[\r\n]/', 'contains unsupported control characters');
+    }
+
+    /**
+     * $text with each line break written as `<br>`, the one spelling the
+     * timeline reads as a break; a `<br>` written as text would read back
+     * as a break, so it is rejected, and so is what $unsupported matches.
+     */
+    private static function breaks(string $text, string $what, ?string $unsupported = null, string $message = ''): string
+    {
+        MermaidSerializable::text($text, 'timeline diagram', $what, '/<br>/', 'contains "<br>" as text');
+        $text = (string) preg_replace('/[ \t]*(?:\r\n?|\n)[ \t]*/', '<br>', trim($text));
+        if (null !== $unsupported) {
+            MermaidSerializable::text($text, 'timeline diagram', $what, $unsupported, $message);
+        }
+
+        return $text;
     }
 }
