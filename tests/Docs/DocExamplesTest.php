@@ -37,7 +37,7 @@ final class DocExamplesTest extends TestCase
     public static function pages(): iterable
     {
         foreach (self::markdownFiles() as $file) {
-            if (!str_contains((string) file_get_contents($file), '<!-- example: ')) {
+            if (1 !== preg_match(self::MARKER, (string) file_get_contents($file))) {
                 continue;
             }
             yield substr($file, \strlen(self::root()) + 1) => [$file];
