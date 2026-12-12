@@ -36,8 +36,8 @@ final class StateLayoutEngineTest extends TestCase
     use ExampleFixtures;
 
     /**
-     * End-to-end snapshot: builder -> layout -> SvgRenderer against the
-     * frozen, visually reviewed examples/output/state-tb.svg artifact.
+     * End-to-end snapshot: builder -> layout -> SvgRenderer against a
+     * frozen, visually reviewed SVG snapshot.
      */
     public function testLayoutMatchesFrozenStateMachineSnapshot(): void
     {

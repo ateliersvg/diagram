@@ -297,7 +297,7 @@ final class ErLayoutEngineTest extends TestCase
 
     public function testRelationshipHalosDoNotReuseTheSameFrame(): void
     {
-        require_once dirname(__DIR__, 3).'/examples/er-diagram.php';
+        require_once dirname(__DIR__, 2).'/Fixtures/Examples/er-diagram.php';
         $theme = Theme::default();
         $scene = (new ErLayoutEngine())->layout(buildErDiagram(), $theme);
         $halos = array_values(array_filter(

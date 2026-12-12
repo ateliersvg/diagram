@@ -1,0 +1,12 @@
+---
+title: Order flow
+---
+flowchart TD
+    A([Order placed]) --> B{In stock?}
+    B -->|yes| C[[Charge card]]
+    B -. no .-> D[(Backlog)]
+    subgraph pay [Payment]
+        C --> E{{Fraud check}}
+    end
+    E ==>|passed| F((Shipped))
+    E --x|failed| G(Refund)

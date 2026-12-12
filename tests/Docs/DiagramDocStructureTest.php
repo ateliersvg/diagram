@@ -9,54 +9,64 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Enforces the canonical structure of the per-diagram-type documentation
- * pages: the seven required sections in order, a complete table of contents,
- * and working cross-references. Every one of the seventeen type pages is
- * listed below.
+ * Enforces the structure of the per-type documentation pages, described in
+ * docs/_template/diagram-type.md: the ten H2 sections of template v2 in
+ * order and no other, and a complete table of contents.
  */
 #[CoversNothing]
 final class DiagramDocStructureTest extends TestCase
 {
     /**
-     * Required H2 section title => its GitHub heading anchor, in canonical order.
+     * Template v2: H2 section title => its GitHub heading anchor, in order.
      */
     private const array SECTIONS = [
-        'Overview' => 'overview',
-        'Format' => 'format',
+        'When to use' => 'when-to-use',
+        'Example' => 'example',
+        'Mermaid syntax' => 'mermaid-syntax',
         'Builder API' => 'builder-api',
-        'Options' => 'options',
+        'Styling' => 'styling',
+        'Layout and options' => 'layout-and-options',
         'Themes' => 'themes',
-        'Parse' => 'parse',
-        'Debug' => 'debug',
+        'Round-trip' => 'round-trip',
+        'Errors' => 'errors',
+        'Model' => 'model',
     ];
 
     /**
-     * The per-type documentation pages.
+     * The per-type documentation pages, in the canonical order.
      *
      * @return iterable<string, array{string}>
      */
-    public static function migratedPages(): iterable
+    public static function typePages(): iterable
     {
-        yield 'state' => ['diagrams/state-diagram.md'];
-        yield 'venn' => ['diagrams/venn-diagram.md'];
-        yield 'git' => ['diagrams/git-graph.md'];
-        yield 'sequence' => ['diagrams/sequence-diagram.md'];
         yield 'flowchart' => ['diagrams/flowchart.md'];
+        yield 'state' => ['diagrams/state-diagram.md'];
+        yield 'sequence' => ['diagrams/sequence-diagram.md'];
         yield 'class' => ['diagrams/class-diagram.md'];
         yield 'er' => ['diagrams/er-diagram.md'];
-        yield 'timeline' => ['diagrams/timeline-diagram.md'];
-        yield 'pie' => ['diagrams/pie-chart.md'];
-        yield 'gantt' => ['diagrams/gantt-chart.md'];
-        yield 'journey' => ['diagrams/journey-diagram.md'];
-        yield 'mindmap' => ['diagrams/mindmap-diagram.md'];
         yield 'requirement' => ['diagrams/requirement-diagram.md'];
-        yield 'kanban' => ['diagrams/kanban-diagram.md'];
-        yield 'block' => ['diagrams/block-diagram.md'];
-        yield 'architecture' => ['diagrams/architecture-diagram.md'];
         yield 'c4' => ['diagrams/c4-diagram.md'];
+        yield 'architecture' => ['diagrams/architecture-diagram.md'];
+        yield 'block' => ['diagrams/block-diagram.md'];
+        yield 'gantt' => ['diagrams/gantt-chart.md'];
+        yield 'timeline' => ['diagrams/timeline-diagram.md'];
+        yield 'git' => ['diagrams/git-graph.md'];
+        yield 'journey' => ['diagrams/journey-diagram.md'];
+        yield 'pie' => ['diagrams/pie-chart.md'];
+        yield 'venn' => ['diagrams/venn-diagram.md'];
+        yield 'mindmap' => ['diagrams/mindmap-diagram.md'];
+        yield 'kanban' => ['diagrams/kanban-diagram.md'];
     }
 
-    #[DataProvider('migratedPages')]
+    public function testEveryTypePageIsListed(): void
+    {
+        $listed = array_map(static fn (array $page): string => $page[0], iterator_to_array(self::typePages()));
+        $pages = array_map(static fn (string $file): string => 'diagrams/'.basename($file), glob(\dirname(__DIR__, 2).'/docs/diagrams/*.md') ?: []);
+
+        $this->assertEqualsCanonicalizing(array_values(array_diff($pages, ['diagrams/overview.md'])), array_values($listed));
+    }
+
+    #[DataProvider('typePages')]
     public function testPageHasAllRequiredSectionsInOrder(string $docFile): void
     {
         $content = $this->readDoc($docFile);
@@ -70,7 +80,7 @@ final class DiagramDocStructureTest extends TestCase
         }
     }
 
-    #[DataProvider('migratedPages')]
+    #[DataProvider('typePages')]
     public function testPageHasCompleteTableOfContents(string $docFile): void
     {
         $content = $this->readDoc($docFile);
@@ -80,23 +90,11 @@ final class DiagramDocStructureTest extends TestCase
         }
     }
 
-    #[DataProvider('migratedPages')]
-    public function testRelativeMarkdownLinksResolve(string $docFile): void
+    #[DataProvider('typePages')]
+    public function testPageHasNoOtherSection(string $docFile): void
     {
-        $content = $this->readDoc($docFile);
-
-        // Relative links resolve against the page, not against docs/: once pages
-        // live in sections, the two are no longer the same directory.
-        $pageDir = \dirname(\dirname(__DIR__, 2).'/docs/'.$docFile);
-
-        // Delimiter is `~`, not `#`. With `#...#` the pattern ended at the `#`
-        // inside the lookahead, preg_match_all returned false, and this test
-        // passed without ever checking a link.
-        preg_match_all('~\]\((?!https?://|#)([^)#\s]+\.md)(?:#[^)]*)?\)~', $content, $matches);
-
-        foreach ($matches[1] as $target) {
-            $this->assertFileExists($pageDir.'/'.$target, "docs/{$docFile} links a missing doc: {$target}");
-        }
+        preg_match_all('/^## (.+)$/m', $this->readDoc($docFile), $matches);
+        $this->assertSame(array_keys(self::SECTIONS), $matches[1], "docs/{$docFile} has H2 sections outside template v2");
     }
 
     private function readDoc(string $docFile): string

@@ -1,0 +1,13 @@
+---
+title: Release history
+---
+gitGraph
+    commit id: "init"
+    branch feature
+    commit id: "parser"
+    commit id: "fix" tag: "beta"
+    checkout main
+    commit id: "docs"
+    cherry-pick id: "fix"
+    merge feature tag: "v1.0" type: HIGHLIGHT
+    commit id: "revert" type: REVERSE

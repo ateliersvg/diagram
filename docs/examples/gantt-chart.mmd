@@ -1,0 +1,14 @@
+gantt
+    title Release plan
+    dateFormat YYYY-MM-DD
+    axisFormat %b %d
+    section Design
+    Research : done, research, 2026-01-05, 10d
+    Prototype : active, proto, after research, 2w
+    section Build
+    API : crit, api, after proto, 3w
+    Client : client, after proto, 25d
+    Docs : 8d
+    section Launch
+    Beta : beta, after api client, 1w
+    Release : milestone, after beta, 0d

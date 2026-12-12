@@ -1,157 +1,274 @@
 ---
 order: 110
 title: Requirement
+description: Requirements and the elements that satisfy or verify them, joined by typed relationships. Mermaid requirementDiagram syntax, PHP builder, layout, themes and errors.
 ---
-# Requirement Diagrams
+# Requirement diagrams
 
 A requirement diagram is a small SysML-like view: requirement blocks, implementation or verification elements, and typed relationships between them.
 
 <figure class="diagram-intro">
-<img src="../images/requirement-diagram.svg" alt="A requirement diagram with requirements, elements, and relationships">
-<figcaption>Requirements, implementation elements, and typed relationships.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/requirement-diagram-dark.svg">
+<img src="../images/requirement-diagram.svg" alt="A requirement diagram: the checkout requirement contains the receipt requirement, the cart element satisfies it and the e2e element verifies it">
+</picture>
+<figcaption>The example below: two requirements, two elements, and three kinds of relationship.</figcaption>
 </figure>
 
-- [Overview](#overview)
-- [Format](#format)
+- [When to use](#when-to-use)
+- [Example](#example)
+- [Mermaid syntax](#mermaid-syntax)
 - [Builder API](#builder-api)
-- [Options](#options)
+- [Styling](#styling)
+- [Layout and options](#layout-and-options)
 - [Themes](#themes)
-- [Parse](#parse)
-- [Debug](#debug)
+- [Round-trip](#round-trip)
+- [Errors](#errors)
+- [Model](#model)
 
-## Overview
+## When to use
 
-The model lives in `Atelier\Diagram\Requirement\`: `RequirementDiagram` (the nodes and relationships), `RequirementNode` (`id`, `kind`, ordered `fields`), `RequirementNodeKind` (`Requirement` or `Element`), `RequirementRelationship` (`from`, `to`, `kind`), and `RequirementRelationshipKind`. All model classes are immutable.
+Use a requirement diagram to trace requirements to the parts of a system that satisfy, verify or derive from them: a checkout requirement satisfied by a cart component and verified by a test suite.
 
-Reach for it to show which parts of a system satisfy, verify, or derive from which requirements: a checkout requirement satisfied by a cart component, a safety requirement verified by a test. This is a strict subset, not full SysML: no nested packages, no formal type taxonomy, no generated ids.
+Use a [C4 diagram](c4-diagram.md) instead when the parts themselves and how they talk matter more than the requirements.
 
-## Format
+## Example
 
-Requirement diagrams round-trip through a `requirementDiagram` subset:
+Building in PHP? Skip to [Builder API](#builder-api).
 
+<!-- example: ../examples/requirement-diagram.mmd -->
 ```mermaid
 requirementDiagram
     requirement checkout {
         id: "REQ-1"
-        text: Customer can checkout
+        text: Customer can check out
         risk: medium
         verifymethod: test
+    }
+    requirement receipt {
+        id: "REQ-2"
+        text: Customer gets a receipt
+        risk: low
+        verifymethod: inspection
     }
     element cart {
         type: component
     }
+    element e2e {
+        type: "test suite"
+    }
+    checkout - contains -> receipt
     cart - satisfies -> checkout
+    e2e - verifies -> checkout
 ```
 
-A `requirement id { ... }` or `element id { ... }` block declares a node; `key: value` lines inside it are fields kept in declaration order. A `source - kind -> target` line declares a typed relationship. Relationship kinds are `contains`, `copies`, `derives`, `satisfies`, `verifies`, `refines`, and `traces`. Node ids match `[A-Za-z_][A-Za-z0-9_]*`, field names match `[A-Za-z][A-Za-z0-9_]*`, and a field value is single-line text, bare (`text: Customer can checkout`) or in double quotes when it holds more than letters, digits, spaces, `_` and `.` (`id: "REQ-1"`). Mermaid itself knows the fields `id`, `text`, `risk` and `verifymethod` on a requirement, `type` and `docref` on an element. Full grammar: [Mermaid support](../mermaid.md#requirement-diagram-subset).
+The same diagram, built in PHP:
 
-## Builder API
-
-`RequirementDiagramBuilder` (or `Diagram::requirement()`, which returns it) is the one way to build the model:
-
+<!-- example: ../examples/requirement-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 
 $diagram = Diagram::requirement()
     ->requirement('checkout', [
         'id' => 'REQ-1',
-        'text' => 'Customer can checkout',
+        'text' => 'Customer can check out',
         'risk' => 'medium',
         'verifymethod' => 'test',
     ])
-    ->element('cart', [
-        'type' => 'component',
+    ->requirement('receipt', [
+        'id' => 'REQ-2',
+        'text' => 'Customer gets a receipt',
+        'risk' => 'low',
+        'verifymethod' => 'inspection',
     ])
+    ->element('cart', ['type' => 'component'])
+    ->element('e2e', ['type' => 'test suite'])
+    ->relationship('checkout', 'contains', 'receipt')
     ->relationship('cart', 'satisfies', 'checkout')
-    ->build();
-
-Diagram::of($diagram)->saveSvg('requirements.svg');
+    ->relationship('e2e', 'verifies', 'checkout')
+    ->diagram();
 ```
 
-`requirement()` / `element()`
-: Declares a node of the selected kind with an optional field map. Re-declaration merges fields; changing an existing node's kind throws.
+Render either one with `$diagram->toSvg()`, or `Diagram::fromMermaid($source)->toSvg()` for the Mermaid text. Both give the figure above.
+
+## Mermaid syntax
+
+Header: `requirementDiagram`.
+
+| Statement | Meaning |
+|---|---|
+| `requirement checkout {` ... `}` | requirement, with one field per line |
+| `element cart {` ... `}` | element, with one field per line |
+| `id: "REQ-1"` / `risk: high` | field, the value bare or in double quotes |
+| `cart - satisfies -> checkout` | relationship: `contains`, `copies`, `derives`, `satisfies`, `verifies`, `refines` or `traces` |
+
+- Node ids match `[A-Za-z_][A-Za-z0-9_]*`; field names match `[A-Za-z][A-Za-z0-9_]*`.
+- A node declared twice takes the fields of both; a field given twice keeps the last value. A node cannot be both a requirement and an element.
+- Fields keep their order. Any field name is read, but Mermaid reads only `id`, `text`, `risk` (`low`, `medium` or `high`) and `verifymethod` (`analysis`, `inspection`, `test` or `demonstration`) in a requirement, and `type` and `docref` in an element.
+- A relationship names nodes declared anywhere in the source.
+- `<br>` stays text. See [line breaks](../reference/mermaid.md#line-breaks).
+- A statement may end with `;`.
+- A requirement diagram has no title: a frontmatter `title:` is read and dropped.
+
+**Not supported.** Mermaid's documentation has 9 requirement diagram examples: 1 reads as written, 8 are rejected.
+
+| Mermaid feature | Here | Write instead |
+|---|---|---|
+| `functionalRequirement`, `interfaceRequirement`, `designConstraint` and the other requirement types | rejected | `requirement` |
+| `requirement "__test_req__" {` (quoted name) | rejected | an id: `requirement test_req {` |
+| `checkout <- satisfies - cart` (reversed arrow) | rejected | `cart - satisfies -> checkout` |
+| `direction LR` | rejected | nothing: relationships run top to bottom |
+| `style`, `classDef`, `class`, `requirement a:::name {` | rejected, also when lenient | a Theme |
+
+## Builder API
+
+`Diagram::requirement()` returns a `RequirementDiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`. It has no `title()`.
+
+`requirement()`
+: Declares a requirement. Declared again, a node takes the new fields on top of its own; a node declared as an element throws.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$id` | `string` | Unique node identifier. |
-  | `$fields` | `array<string, string>` | Initial fields; defaults to an empty map. |
+  | `$id` | `string` | Node id; one that is not an id throws. |
+  | `$fields` | `array<string, string>` | Fields, in order. |
+
+`element()`
+: Declares an element, as `requirement()` declares a requirement.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$id` | `string` | Node id. |
+  | `$fields` | `array<string, string>` | Fields, in order. |
 
 `node()`
-: Calls the generic form behind `requirement()` and `element()`.
+: Declares a node of either kind: the form behind `requirement()` and `element()`.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$id` | `string` | Unique node identifier. |
-  | `$kind` | `RequirementNodeKind\|string` | Node kind enum case or keyword. |
-  | `$fields` | `array<string, string>` | Initial fields; defaults to an empty map. |
+  | `$id` | `string` | Node id. |
+  | `$kind` | `RequirementNodeKind` or `string` | `Requirement` or `Element`, or `'requirement'` or `'element'`; another word throws. |
+  | `$fields` | `array<string, string>` | Fields, in order. |
 
 `field()`
-: Adds or replaces one field on a declared node. Unknown nodes, invalid names, and empty values throw.
+: Sets one field of a declared node, replacing its value if it has one. An unknown node, a name that is not an id and an empty value throw.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$nodeId` | `string` | Existing node identifier. |
+  | `$nodeId` | `string` | Node id. |
   | `$name` | `string` | Field name. |
-  | `$value` | `string` | Non-empty field value. |
+  | `$value` | `string` | Value. |
 
 `relationship()`
-: Adds a typed relationship between nodes.
+: Adds a relationship. The nodes may be declared later; `build()` throws if one never is.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$from` | `string` | Source node identifier. |
-  | `$kind` | `RequirementRelationshipKind\|string` | Relationship enum case or keyword. |
-  | `$to` | `string` | Target node identifier. |
+  | `$from` | `string` | Source node id. |
+  | `$kind` | `RequirementRelationshipKind` or `string` | An enum case, or its keyword such as `'satisfies'`; another word throws. |
+  | `$to` | `string` | Target node id. |
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
-: Assembles the immutable `RequirementDiagram`; fields retain declaration order.
+: Returns the immutable `RequirementDiagram`. A diagram without a node throws.
 
-## Options
+## Styling
+
+No style statements: use a [theme](../guides/theming.md). `style`, `classDef`, `class` and `:::` are rejected, in lenient mode too.
+
+[Styling](../guides/styling.md) compares the style statements of every type.
+
+## Layout and options
 
 | Setting | Default | Effect |
 |---|---|---|
-| `Theme::spacingUnit` | per preset | node padding, row height, inter-node gaps, and a field-value cap of `20 * spacingUnit` |
+| `Theme::$spacingUnit` | per preset | box width from `20` to `38 * spacingUnit`; a field value wider than `20 * spacingUnit` wraps |
 
-This type has no direction or title knob: relationships run top to bottom, from source to target.
+There is no title and no direction: relationships run top to bottom, from source to target.
 
-- **Field-value width**: field values wrap to a measured cap (`20 * Theme::spacingUnit`), so long text stacks into extra rows rather than widening a box.
-- **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
+How it is drawn (`Layout\Requirement\RequirementLayoutEngine`):
 
-`Layout\Requirement\RequirementLayoutEngine` sizes each box to its title, kind band, and key/value rows, then ranks and routes them as a graph (`Layout\Graph\GraphLayout`), each relationship from its source down to its target, around the boxes, with the kind as a `<<label>>` over a halo. As in Mermaid, `contains` is a solid line from a circled cross on the container, and every other kind a dashed line ending in an open arrowhead.
+- Each node is a box: a header band with the id and the kind, then one row per field, the name in bold and the value beside it. A node without fields shows one row, `type:` and its kind.
+- Nodes are ranked from each relationship's source to its target. `Layout\Graph\GraphLayout` places them and routes every relationship as an orthogonal path around the boxes, with its kind as a `<<satisfies>>` label on a halo of the background.
+- As in Mermaid, `contains` is a solid line from a circled cross on the container; every other kind is a dashed line ending in an open arrowhead.
 
 ## Themes
 
-Requirement diagrams use `accentColors` for the header band of each box: requirement boxes take `accentColors[4]`, element boxes take `accentColors[2]` (wrapped modulo the palette size), so a palette of at least five colors keeps the two kinds visually distinct. The title and kind text on that band are in `inkOn()` of it. Box bodies use `nodeFillColor` and `nodeStrokeColor` with `strokeWidth`, relationships `edgeColor`, and field text uses `textColor`.
+| Theme field | Used for |
+|---|---|
+| `accentColors[4]` | requirement header bands; the id and kind are in `Theme::inkOn()` of it |
+| `accentColors[2]` | element header bands, the same way |
+| `nodeFillColor`, `nodeStrokeColor` | box bodies, outlines and the line under the header |
+| `edgeColor` | relationships, arrowheads and the circled cross |
+| `textColor` | field names, values and relationship labels |
+| `backgroundColor` | the circle and the halo behind labels |
+| `fontFamily`, `fontSize`, `spacingUnit`, `strokeWidth` | text, gaps and lines |
 
-All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`); with `mono()` the two kinds differ in gray only. See [Theming](../theming.md).
+An index past the end of `accentColors` wraps round.
 
-<img src="../images/requirement-diagram-theme.svg" alt="The same requirement diagram in the mono preset">
+`Theme::mono()` on the example: the two kinds of box differ by a shade of grey, and the relationships by their line and label.
 
-`Theme::mono()` on the same requirements. Relationship kinds are drawn by line style rather than colour, so they survive a single-ink theme.
+<img src="../images/gallery/requirement-diagram-mono.svg" alt="The checkout requirement diagram in the mono preset: dark grey header bands, black lines">
 
-## Parse
+See [Theming](../guides/theming.md).
 
-Header keyword: `requirementDiagram`.
+## Round-trip
 
-```php
-$diagram = Diagram::fromMermaid($source);        // throws ParseException
-$result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
+`$diagram->toMermaid()` on the example writes:
+
+<!-- mermaid-check: skip -->
+```mermaid
+requirementDiagram
+    requirement checkout {
+        id: "REQ-1"
+        text: Customer can check out
+        risk: medium
+        verifymethod: test
+    }
+    requirement receipt {
+        id: "REQ-2"
+        text: Customer gets a receipt
+        risk: low
+        verifymethod: inspection
+    }
+    element cart {
+        type: component
+    }
+    element e2e {
+        type: test suite
+    }
+    checkout - contains -> receipt
+    cart - satisfies -> checkout
+    e2e - verifies -> checkout
 ```
 
-`toMermaid()` / `toMarkdown()` serialize a built model back. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#requirement-diagram-subset).
+- Nodes come first, in order, then the relationships.
+- A value is quoted only when it holds more than letters, digits, spaces, `_` and `.`: `"test suite"` loses its quotes, and `REQ-1` gains them.
+- Mermaid rejects this output: it reads `test`, the first word of `test suite`, as a keyword. A bare value that starts with one of Mermaid's requirement keywords, such as `test`, `low`, `high`, `element` or `contains`, does not render in Mermaid.
+- Two blocks of one node become one. A `;` at the end of a statement is dropped.
+- A frontmatter title is lost.
+- `toMermaid()` rejects a field value that holds a line break or a double quote.
 
-## Debug
+## Errors
 
-On a rejected source, inspect `ParseResult::getDiagnostic()` (a `ParserDiagnostic` with a message, a stable `code`, and a source span) or catch `ParseException` (`getLineNumber()`, `getSourceLine()`). Render a code frame with `ParserDiagnosticFormatter`:
+| You write | Message | Write instead |
+|---|---|---|
+| `functionalRequirement login {` | `Unsupported requirement diagram syntax` | `requirement login {` |
+| `style checkout fill:#fee2e2` | `Unsupported requirement diagram syntax` | a Theme |
+| `cart - implements -> checkout` | `Unsupported requirement diagram syntax` | a kind such as `satisfies` |
+| `2x: y` in a block | `Unsupported requirement diagram node block syntax` | a name that starts with a letter |
+| `cart - satisfies -> chekout` | `Requirement relationship references unknown node "chekout"` | a declared node |
 
-```php
-$result = Diagram::tryFromMermaid($source);
-if ($result->isFailure()) {
-    echo \Atelier\Diagram\Parser\Support\ParserDiagnosticFormatter::format($result->getDiagnostic());
-}
-```
 
-See [parser diagnostics](../mermaid.md#debugging).
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
+
+## Model
+
+`Atelier\Diagram\Requirement\`, all `final readonly`:
+
+- `RequirementDiagram`: `nodes` (at least one), `relationships`.
+- `RequirementNode`: `id`, `kind` (`RequirementNodeKind`), `fields` (name to value, in order).
+- `RequirementRelationship`: `from`, `to`, `kind` (`RequirementRelationshipKind`).
+- `RequirementNodeKind`: an enum, `Requirement` or `Element`.
+- `RequirementRelationshipKind`: an enum, `Contains`, `Copies`, `Derives`, `Satisfies`, `Verifies`, `Refines` or `Traces`; the values are the keywords.

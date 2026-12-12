@@ -1,0 +1,13 @@
+C4Container
+    title Shop platform
+    Person(buyer, "Buyer", "Places and tracks orders")
+    System_Boundary(shop, "Shop Platform") {
+        Container(web, "Web App", "Symfony", "Checkout UI")
+        Container(api, "API", "PHP", "Order orchestration")
+        ContainerDb(db, "Orders DB", "PostgreSQL", "Order state")
+    }
+    System_Ext(stripe, "Stripe", "Payment provider")
+    Rel(buyer, web, "orders", "HTTPS")
+    Rel(web, api, "calls", "JSON")
+    Rel(api, db, "reads and writes")
+    Rel(buyer, stripe, "pays", "HTTPS")

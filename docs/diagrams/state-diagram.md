@@ -1,35 +1,46 @@
 ---
 order: 20
 title: State
+description: States, transitions, composite states, choices, forks, joins and notes. Mermaid stateDiagram-v2 syntax, PHP builder, styles, layout, themes and errors.
 ---
-# State Diagrams
+# State diagrams
 
-A state diagram is a set of named states and the labeled transitions between them, plus the initial and final pseudo-states.
+A state diagram is a set of named states and the labelled transitions between them, with an initial and a final pseudo-state.
 
 <figure class="diagram-intro">
-<img src="../images/state-diagram.svg" alt="A state machine for an order, flowing from top to bottom">
-<figcaption>States connected by labeled transitions and terminal nodes.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/state-diagram-dark.svg">
+<img src="../images/state-diagram.svg" alt="An order lifecycle from left to right: Idle, a Checking out composite state holding Cart and Paid, a choice, and Shipped, with a note under Idle">
+</picture>
+<figcaption>The example below: a composite state, a choice, a note, and the start and end pseudo-states.</figcaption>
 </figure>
 
-- [Overview](#overview)
-- [Format](#format)
+- [When to use](#when-to-use)
+- [Example](#example)
+- [Mermaid syntax](#mermaid-syntax)
 - [Builder API](#builder-api)
-- [Options](#options)
+- [Styling](#styling)
+- [Layout and options](#layout-and-options)
 - [Themes](#themes)
-- [Parse](#parse)
-- [Debug](#debug)
+- [Round-trip](#round-trip)
+- [Errors](#errors)
+- [Model](#model)
 
-## Overview
+## When to use
 
-The model lives in `Atelier\Diagram\State\`: `StateDiagram`, `State` (`id`, `label` defaulting to the id, `kind`, and for a composite state the nested `StateDiagram`), `Transition` (`from`, `to`, optional label), and `StateNote`. `StateKind` tells a plain state from a choice, a fork and a join. All model classes are immutable.
+Use a state diagram when one subject moves between states: an order from cart to shipped, a document through review, a connection through its handshake.
 
-Reach for it to show a lifecycle or workflow where a subject moves between discrete states: an order moving from draft to fulfilled, a document through review, a connection through its handshake. Use a [flowchart](flowchart.md) instead when you are modeling process steps and decisions rather than the states of a single subject.
+Use a [flowchart](flowchart.md) instead for the steps and decisions of a process, and a [sequence diagram](sequence-diagram.md) when the order of messages between parties matters.
 
-## Format
+## Example
 
-State diagrams round-trip through the Mermaid `stateDiagram-v2` grammar:
+Building in PHP? Skip to [Builder API](#builder-api).
 
+<!-- example: ../examples/state-diagram.mmd -->
 ```mermaid
+---
+title: Order lifecycle
+---
 stateDiagram-v2
     direction LR
     [*] --> Idle
@@ -42,40 +53,21 @@ stateDiagram-v2
     Checkout --> ready
     ready --> Shipped : authorized
     ready --> Idle : declined
-    note right of Idle: Waits for a visitor
+    Shipped --> [*]
+    note right of Idle : Waits for a visitor
 ```
 
-State ids match `[A-Za-z_][A-Za-z0-9_]*`. A `state X { }` block is a composite state with a diagram of its own, at any depth, and its own `direction`. `<<choice>>`, `<<fork>>` and `<<join>>` declare the routing pseudo-states; a state already used in a transition may be declared one afterwards, but a pseudo-state keeps its kind and never becomes a composite. A note is one line (`note right of A: text`) or a block closed by `end note`. Transitions stay inside a composite or join composites as a whole: a state id belongs to one scope. Concurrency regions (`--`) are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#state-diagram-subset).
+The same diagram, built in PHP:
 
-## Builder API
-
-`StateDiagramBuilder` (or `Diagram::state()`, which returns it) is the one way to build the model:
-
+<!-- example: ../examples/state-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Model\Direction;
-
-$diagram = Diagram::state()
-    ->direction(Direction::LeftToRight)
-    ->title('Order lifecycle')
-    ->state('Review', 'In review')              // id + display label
-    ->initial('Draft')                          // [*] --> Draft
-    ->transition('Draft', 'Review', 'submit')
-    ->transition('Review', 'Review', 'amend')   // self-transition
-    ->transition('Review', 'Draft', 'reject')
-    ->transition('Review', 'Approved', 'approve')
-    ->final('Approved')                         // Approved --> [*]
-    ->build();
-
-Diagram::of($diagram)->saveSvg('order.svg');
-```
-
-Composite states take a closure that builds the nested diagram:
-
-```php
 use Atelier\Diagram\State\StateDiagramBuilder;
 
-Diagram::state()
+$diagram = Diagram::state()
+    ->title('Order lifecycle')
+    ->direction(Direction::LeftToRight)
     ->initial('Idle')
     ->composite('Checkout', fn (StateDiagramBuilder $checkout) => $checkout
         ->initial('Cart')
@@ -83,134 +75,280 @@ Diagram::state()
     ->transition('Idle', 'Checkout', 'add to cart')
     ->choice('ready')
     ->transition('Checkout', 'ready')
+    ->transition('ready', 'Shipped', 'authorized')
     ->transition('ready', 'Idle', 'declined')
+    ->final('Shipped')
     ->noteRightOf('Idle', 'Waits for a visitor')
-    ->diagram()
-    ->saveSvg('checkout.svg');
+    ->diagram();
 ```
 
+Render either one with `$diagram->toSvg()`, or `Diagram::fromMermaid($source)->toSvg()` for the Mermaid text. Both give the figure above.
+
+## Mermaid syntax
+
+Header: `stateDiagram-v2` or `stateDiagram`. Without a `direction` line, the diagram runs top to bottom.
+
+| Statement | Meaning |
+|---|---|
+| `direction TB` / `LR` / `BT` / `RL` | direction; also valid inside a composite state |
+| `A --> B` / `A --> B : label` | transition, optionally labelled; endpoints are declared on first use |
+| `[*] --> A` / `A --> [*]` | transition from the initial pseudo-state, or to the final one |
+| `state A` / `state "Label" as A` | declares a state, optionally with a label |
+| `A : description` | sets the label of `A` |
+| `state A {` ... `}` / `state "Label" as A {` ... `}` | composite state holding a diagram of its own; composites nest |
+| `state A <<choice>>` / `<<fork>>` / `<<join>>` | choice diamond, or a bar that splits or merges transitions |
+| `note right of A : text` / `note left of A : text` | note beside a state |
+| `note right of A` ... `end note` | note over several lines |
+| `classDef`, `class`, `A --> B:::name`, `style` | styles, see [Styling](#styling) |
+
+- State ids match `[A-Za-z_][A-Za-z0-9_]*`.
+- A state id belongs to one scope. A transition that names a state declared inside another composite is an error: transitions stay inside a composite, or join composites as a whole.
+- A state already used in a transition may be declared a choice, fork or join afterwards. A choice, fork or join never becomes a composite.
+- `%%` starts a comment only on a line of its own, and `;` does not end a statement.
+- `<br>` breaks a state description, a composite label, a transition label or a note. See [line breaks](../reference/mermaid.md#line-breaks).
+
+**Not supported.** Mermaid's documentation has 22 state diagram examples: 16 read as written, 3 read in lenient mode, 3 are rejected.
+
+| Mermaid feature | Here | Write instead |
+|---|---|---|
+| `--` (concurrency regions inside a composite) | rejected | separate composites, or a `<<fork>>` and a `<<join>>` |
+| a bare state id on a line, such as `stateId` | rejected | `state stateId` |
+| `A --> B %% comment` (comment after a statement) | rejected | the comment on a line of its own |
+| a style with another property, such as `font-style:italic` | dropped when lenient | the properties listed under [Styling](#styling) |
+| `class end badBadEvent` (a style of a state that does not exist) | dropped when lenient | name a declared state |
+| `classDef`, `class`, `style` or `:::` inside a composite | dropped when lenient | the statement at the top level |
+| `classDef default`, a class on `[*]`, a style of a composite state | dropped when lenient | leave it out: Mermaid rejects or ignores it |
+| `A:::name` on a state written alone | rejected | `class A name` |
+| `look`, `layout` in the frontmatter `config:` | ignored, with a warning | nothing: this package lays the diagram out |
+
+## Builder API
+
+`Diagram::state()` returns a `StateDiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`.
+
 `state()`
-: Declares a state. Re-declaring it with a label replaces that label; without one it is a no-op.
+: Declares a state. Declared again, a state takes the new label when one is given; without one, the call does nothing.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$id` | `string` | State identifier. |
-  | `$label` | `?string` | Display label; defaults to `$id`. |
-
-`composite()`
-: Declares a composite state. Its content is a diagram of its own: transitions stay inside it, and its state ids are unique across the whole tree.
-
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$id` | `string` | State identifier. |
-  | `$content` | `\Closure` or `StateDiagram` | A closure receiving a fresh `StateDiagramBuilder`, or a built nested diagram. |
-  | `$label` | `?string` | Display label; defaults to `$id`. |
-
-`choice()` / `fork()` / `join()`
-: Declares a routing pseudo-state: a decision diamond, or a bar that splits or merges concurrent transitions.
-
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$id` | `string` | State identifier. |
-
-`noteRightOf()` / `noteLeftOf()`
-: Places a note beside a state. Line breaks in the text are kept.
-
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$state` | `string` | State identifier; auto-declared when unknown. |
-  | `$text` | `string` | Note text. |
+  | `$id` | `string` | State id. |
+  | `$label` | `?string` | Label; the id by default. |
 
 `transition()`
-: Adds a transition and auto-declares unknown endpoints. Declaration order is the layout tie-breaker.
+: Adds a transition. An endpoint never declared becomes a state labelled with its id. The pseudo-states are `StateDiagram::INITIAL` and `StateDiagram::FINAL`, not the string `'[*]'`.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$from` | `string` | Source state identifier. |
-  | `$to` | `string` | Target state identifier. |
-  | `$label` | `?string` | Optional transition label. |
+  | `$from` | `string` | Source state id, or `StateDiagram::INITIAL`. |
+  | `$to` | `string` | Target state id, or `StateDiagram::FINAL`. |
+  | `$label` | `?string` | Transition label. |
 
-`initial()` / `final()`
-: Adds a transition from or to the reserved pseudo-state. Reserved ids cannot be regular states.
+`initial()`
+: Adds a transition from the initial pseudo-state, as `[*] --> A`.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$to` / `$from` | `string` | State connected to the pseudo-state. |
+  | `$to` | `string` | Target state id. |
+
+`final()`
+: Adds a transition to the final pseudo-state, as `A --> [*]`.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$from` | `string` | Source state id. |
+
+`noteRightOf()` / `noteLeftOf()`
+: Adds a note beside a state. A state never declared becomes one. `"\n"` breaks the text.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$state` | `string` | State id. |
+  | `$text` | `string` | Note text. |
+
+`composite()`
+: Declares a composite state that holds a diagram of its own. A state already declared becomes the composite and keeps its label unless one is given. A choice, fork or join cannot become one.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$id` | `string` | State id. |
+  | `$content` | `\Closure` or `StateDiagram` | A closure that receives a new builder, or a built diagram. |
+  | `$label` | `?string` | Label; the id by default. |
+
+`choice()` / `fork()` / `join()`
+: Declares a choice diamond, or a bar that splits or merges transitions. A state declared with a label cannot become one.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$id` | `string` | State id. |
 
 `direction()`
-: Sets the flow direction.
+: Sets the direction.
 
   | Argument | Type | Description |
   |---|---|---|
   | `$direction` | `Direction` | `TopToBottom` by default, `LeftToRight`, `BottomToTop` or `RightToLeft`. |
 
+`classDef()`
+: Defines a style class, as `classDef`. Defined again, a class keeps its properties and takes the new ones on top. The name `default` throws at `build()`.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$name` | `string` | Class name, a word: no hyphen. |
+  | `$style` | `Style` or `string` | A `Model\Style`, or Mermaid's form: `'fill:#fee2e2,stroke:#b91c1c'`. |
+
+`addClass()`
+: Gives a class to states, as `class`. An id may name a state inside a composite; an id that names no state declares one. The class given last wins, and a class given again moves to the end.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$class` | `string` | Class name. |
+  | `...$ids` | `string` | State ids. |
+
+`style()`
+: Styles one state on top of its classes, as `style`. Styled again, a state keeps its properties and takes the new ones on top. A style of a composite state throws at `build()`.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$id` | `string` | State id. |
+  | `$style` | `Style` or `string` | The style. |
+
 `title()`
-: Sets a title, serialized as a frontmatter block in Mermaid output.
+: Sets the title, drawn above the diagram and written as frontmatter.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$title` | `string` | Non-empty title. |
-
-`classDef()` / `addClass()` / `style()`
-: Style states as Mermaid's `classDef`, `class` and `style` do, on top of the theme. `classDef default` throws when the diagram is built, as Mermaid rejects it; so does a style of a composite state.
-
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$name` / `$class` | `string` | Class name, a word. |
-  | `$style` | `Style\|string` | Properties such as `'fill:#fee2e2,stroke:#b91c1c'`. |
-  | `...$ids` / `$id` | `string` | States to style; an id that names none declares one. |
+  | `$title` | `string` | Title; a blank one throws. |
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
-: Assembles the immutable `StateDiagram`. A diagram without states throws, and so does a state id declared in two scopes.
+: Returns the immutable `StateDiagram`. A diagram without a state throws, and so does a state id declared in two scopes.
 
-## Options
+## Styling
+
+A state diagram reads `classDef`, `class`, `:::` and `style`, at the top level only:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Done:::ok
+    Pending --> Failed : timeout
+    classDef ok fill:#dcfce7,stroke:#15803d
+    classDef danger fill:#fee2e2,stroke:#b91c1c,color:#7f1d1d
+    class Failed danger
+    style Pending stroke-width:3px,font-weight:bold
+```
+
+The builder has the same statements: `classDef()`, `addClass()` and `style()`.
+
+```php
+use Atelier\Diagram\Diagram;
+
+$diagram = Diagram::state()
+    ->initial('Pending')
+    ->transition('Pending', 'Done')
+    ->transition('Pending', 'Failed', 'timeout')
+    ->classDef('ok', 'fill:#dcfce7,stroke:#15803d')
+    ->classDef('danger', 'fill:#fee2e2,stroke:#b91c1c,color:#7f1d1d')
+    ->addClass('ok', 'Done')
+    ->addClass('danger', 'Failed')
+    ->style('Pending', 'stroke-width:3px,font-weight:bold')
+    ->diagram();
+```
+
+- A style takes `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `color` (the text) and `font-weight`. A colour is a `#hex` or a name.
+- `:::name` works at the end of a transition, on either state: `A:::hot --> B`.
+- A state takes its classes in the order it was given them, then its own `style`. There is no `default` class.
+- In a source, a second `style` of the same state replaces the first. In the builder, a second `style()` adds to the first.
+- A style draws on plain states, choices, forks and joins; a composite state and the pseudo-states take none.
+- A fill with no `color` gets text in `Theme::inkOn()` of the fill: the text or background colour that reads best on it.
+
+[Styling](../guides/styling.md) compares the style statements of every type.
+
+## Layout and options
 
 | Setting | Default | Effect |
 |---|---|---|
-| `direction(Direction)` | `TopToBottom` | ranks states as rows or as columns |
-| `title(string)` | none | heading above the diagram |
-| `Theme::minNodeWidth` / `minNodeHeight` | `null` | floor for state boxes, so a row of states reads evenly |
+| `direction()` / `direction LR` | top to bottom | `TB`, `LR`, `BT` or `RL` |
+| `title()` / frontmatter `title:` | none | title above the diagram |
+| `Theme::$minNodeWidth`, `$minNodeHeight` | none | the smallest state box |
 
-- **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
-- **Line breaks**: `<br>` or `"\n"` breaks a state label, a composite label, a transition label or a note; the box grows for the lines.
+The example without its `direction LR` line:
 
-`Layout\State\StateLayoutEngine` ranks states with `Layout\Support\LayeredGraph`: longest path from the initial/source states (breaking cycles by ignoring back edges), then a few barycenter sweeps to reduce crossings. Ranks are placed as rows or columns, in either order. States render as rounded rectangles, the initial pseudo-state as a small filled circle, the final one as a double circle, a choice as a diamond, a fork or join as a bar. A composite state is laid out on its own, then placed as one box with its label in a header band. A note sits beside its state, joined by a dashed line. Nodes are placed and transitions routed as in a flowchart (`Layout\Graph\GraphLayout`): rounded orthogonal paths that leave and enter along the flow, take free channels past the ranks they skip and never cross a state; a self-loop goes round the state's far side. Labels sit on a free stretch of their path, over a background halo.
+<img src="../images/state-diagram-direction.svg" alt="The same state machine laid out from top to bottom">
 
-<img src="../images/state-diagram-direction.svg" alt="The same state machine laid out from left to right">
+How it is drawn (`Layout\State\StateLayoutEngine`):
 
-`direction(Direction::LeftToRight)` on the same states and transitions. Direction is a layout decision, so the graph is unchanged and only its shape moves.
+- States are ranked along the transitions from the initial state, back edges ignored, and each rank is ordered to avoid crossings. A composite state is laid out on its own, then placed as one box with its label in a header band.
+- Transitions are routed as in a flowchart: rounded orthogonal paths that leave and enter along the flow and take free channels past the ranks they skip. Labels sit on a free stretch of their path, over a halo of the background.
+- A note joins the rank of its state, after it for `right of` and before it for `left of`, joined by a dashed line. Top to bottom, that is beside the state; left to right, below or above it, as in the figure at the top.
 
 ## Themes
 
-State diagrams use `nodeFillColor` and `nodeStrokeColor` for the state boxes, `edgeColor` for edges and the pseudo-states, `textColor` for state labels, `mutedTextColor` for transition labels and for note outlines and links, and `backgroundColor` for the halo behind each transition label.
+| Theme field | Used for |
+|---|---|
+| `nodeFillColor`, `nodeStrokeColor` | state boxes, choice diamonds; `nodeFillColor` also fills notes |
+| `nodeStrokeColor`, `backgroundColor` | composite frames and their header line |
+| `edgeColor` | transitions, arrowheads, the pseudo-states, fork and join bars (follows `nodeStrokeColor` when null) |
+| `textColor` | state labels, composite headers, note text |
+| `mutedTextColor` | transition labels, note outlines and links |
+| `backgroundColor` | the halo behind transition labels |
+| `fontFamily`, `fontSize`, `spacingUnit`, `strokeWidth` | text, gaps and lines |
 
-A state can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. See [Mermaid support](../mermaid.md#state-diagram-subset).
+`Theme::neutral()` on the example: a warm grey canvas, beige states, brown-grey lines and an Optima-style font. The boxes keep their size.
 
-All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`), and a `Scene\BackgroundPattern` (as in `blueprint()`) sits behind the states. See [Theming](../theming.md).
+<img src="../images/gallery/state-diagram-neutral.svg" alt="The order lifecycle in the neutral preset: beige states and grey lines on a warm grey canvas">
 
-## Parse
+See [Theming](../guides/theming.md).
 
-Header keyword: `stateDiagram-v2` (or `stateDiagram`).
+## Round-trip
 
-```php
-$diagram = Diagram::fromMermaid($source);        // throws ParseException
-$result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
+`$diagram->toMermaid()` on the example writes:
+
+```mermaid
+---
+title: Order lifecycle
+---
+stateDiagram-v2
+    direction LR
+    [*] --> Idle
+    state "Checking out" as Checkout {
+        [*] --> Cart
+        Cart --> Paid : pay
+    }
+    Idle --> Checkout : add to cart
+    state ready <<choice>>
+    Checkout --> ready
+    ready --> Shipped : authorized
+    ready --> Idle : declined
+    Shipped --> [*]
+    note right of Idle: Waits for a visitor
 ```
 
-`toMermaid()` / `toMarkdown()` serialize a built model back, composites, pseudo-states and notes included; the title travels in a frontmatter block. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#state-diagram-subset).
+- A state declaration moves before the first transition that names the state: here the composite moves above `Idle --> Checkout`.
+- `A : description` becomes `state "description" as A`; `stateDiagram` becomes `stateDiagram-v2`; `note right of A : text` loses the space before the colon.
+- Notes come after the structure, then the styles. `:::name` becomes a `class` line.
+- Comments are lost, and so is what lenient mode drops.
+- `toMermaid()` rejects a model it cannot write: a state id that holds a space or is not a word, such as `'[*]'` passed as a plain id.
 
-## Debug
+## Errors
 
-On a rejected source, inspect `ParseResult::getDiagnostic()` (a `ParserDiagnostic` with a message, a stable `code`, and a source span) or catch `ParseException` (`getLineNumber()`, `getSourceLine()`). Render a code frame with `ParserDiagnosticFormatter`:
+| You write | Message | Write instead |
+|---|---|---|
+| `A -> B` | `Unsupported state diagram syntax: a transition takes two dashes, as in "A --> B"` | `A --> B` |
+| `--` inside a composite | `Unsupported state diagram syntax: concurrency regions ("--") are not supported` | separate composites, or `<<fork>>` and `<<join>>` |
+| `classDef default fill:#fff` | `A state diagram takes no "default" class: Mermaid rejects "classDef default" there; it only changes the look: parse with strict: false to drop it` | a named class, given with `class` |
+| `D --> B`, `B` inside composite `A` | `State "B" is declared in two scopes; transitions cannot cross a composite state boundary` | `D --> A` |
+| `classDef hot font-style:italic` | `Unsupported style property "font-style"; supported: fill, stroke, color, stroke-width, stroke-dasharray, font-weight; it only changes the look: parse with strict: false to drop it` | a supported property |
 
-```php
-$result = Diagram::tryFromMermaid($source);
-if ($result->isFailure()) {
-    echo \Atelier\Diagram\Parser\Support\ParserDiagnosticFormatter::format($result->getDiagnostic());
-}
-```
 
-See [parser diagnostics](../mermaid.md#debugging).
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
+
+## Model
+
+`Atelier\Diagram\State\`, all `final readonly`:
+
+- `StateDiagram`: `direction`, `states` (at least one), `transitions`, `title`, `notes`, `styles` (a `Model\StyleSheet`). The constants `INITIAL` and `FINAL` name the pseudo-states in transitions; they are never in `states`.
+- `State`: `id`, `label`, `kind` (`StateKind`: `State`, `Choice`, `Fork` or `Join`), `composite` (the nested `StateDiagram`, or null).
+- `Transition`: `from`, `to`, `label` (a `Model\Label`, or null).
+- `StateNote`: `state`, `text`, `left` (true for `left of`).

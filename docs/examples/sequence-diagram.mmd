@@ -1,0 +1,17 @@
+sequenceDiagram
+    title Checkout
+    autonumber
+    actor User as Customer
+    participant Api as API
+    participant Db as Database
+    User->>+Api: Pay
+    Note over Api,Db: Unique index on cart id
+    loop Up to 3 times
+        Api->>Db: INSERT order
+        alt Saved
+            Db-->>Api: id
+        else Conflict
+            Db--xApi: duplicate key
+        end
+    end
+    Api-->>-User: Receipt

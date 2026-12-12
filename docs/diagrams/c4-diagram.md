@@ -1,56 +1,61 @@
 ---
 order: 150
 title: C4
+description: People, systems, containers and components in boundaries, joined by relationships with a technology. Mermaid C4 syntax, PHP builder, layout, themes and errors.
 ---
-# C4 Diagrams
+# C4 diagrams
 
 A C4 diagram models software architecture as people, systems, containers, and components, grouped into boundaries and joined by directed relationships.
 
 <figure class="diagram-intro">
-<img src="../images/c4-diagram.svg" alt="A C4 diagram showing systems, people, and their relationships">
-<figcaption>People, systems, containers, and their directed relationships.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/c4-diagram-dark.svg">
+<img src="../images/c4-diagram.svg" alt="A C4 container diagram: a Buyer uses the Web App inside the Shop Platform boundary, which calls the API, which reads and writes the Orders DB; the Buyer also pays through Stripe, an external system">
+</picture>
+<figcaption>The example below: a person, a system boundary with three containers, an external system, and relationships with a technology.</figcaption>
 </figure>
 
-- [Overview](#overview)
-- [Format](#format)
+- [When to use](#when-to-use)
+- [Example](#example)
+- [Mermaid syntax](#mermaid-syntax)
 - [Builder API](#builder-api)
-- [Options](#options)
+- [Styling](#styling)
+- [Layout and options](#layout-and-options)
 - [Themes](#themes)
-- [Parse](#parse)
-- [Debug](#debug)
+- [Round-trip](#round-trip)
+- [Errors](#errors)
+- [Model](#model)
 
-## Overview
+## When to use
 
-The model lives in `Atelier\Diagram\C4\`: `C4Diagram`, `C4Element` (`id`, `kind`, `label`, optional `technology` and `description`, optional `boundaryId`), `C4Boundary` (`id`, `label`, `kind`, the `C4BoundaryKind` enum: `System`, `Container` or a plain `Generic` boundary), and `C4Relationship` (`from`, `to`, `label`, optional `technology`). Element kinds are the `C4ElementKind` enum (person, system, container, component, each with an external variant, plus container and component databases); the view level is the `C4View` enum (`Context`, `Container`, `Component`). All model classes are immutable.
+Use a C4 diagram to document a system in the C4 style: who uses it, which systems it talks to, and how it splits into containers and components.
 
-Reach for it to document a system in the C4 style: who uses it, which systems it talks to, and how it decomposes into containers and components. This is a documentation-oriented subset, not full Mermaid C4 parity: one-level boundaries, relationship and technology labels, strict parsing, deterministic SVG. Nested boundaries, deployment nodes, dynamic views, sprites, tags, and styling macros are rejected, not skipped.
+Use an [architecture diagram](architecture-diagram.md) instead for services and groups drawn with icons, and a [flowchart](flowchart.md) for the steps of a process.
 
-## Format
+## Example
 
-C4 diagrams round-trip through a Mermaid C4 subset. The header is one of `C4Context`, `C4Container`, or `C4Component`:
+Building in PHP? Skip to [Builder API](#builder-api).
 
+<!-- example: ../examples/c4-diagram.mmd -->
 ```mermaid
-C4Context
+C4Container
     title Shop platform
     Person(buyer, "Buyer", "Places and tracks orders")
-    System_Ext(stripe, "Stripe", "Payment provider")
     System_Boundary(shop, "Shop Platform") {
-        Container(web, "Web App", "Symfony", "Customer checkout UI")
+        Container(web, "Web App", "Symfony", "Checkout UI")
         Container(api, "API", "PHP", "Order orchestration")
-        ContainerDb(db, "Orders DB", "PostgreSQL", "Stores order state")
+        ContainerDb(db, "Orders DB", "PostgreSQL", "Order state")
     }
-    Rel(buyer, web, "uses")
-    Rel(web, api, "submits checkout", "HTTPS")
+    System_Ext(stripe, "Stripe", "Payment provider")
+    Rel(buyer, web, "orders", "HTTPS")
+    Rel(web, api, "calls", "JSON")
     Rel(api, db, "reads and writes")
-    Rel(api, stripe, "charges card", "HTTPS")
+    Rel(buyer, stripe, "pays", "HTTPS")
 ```
 
-Ids match `[A-Za-z_][A-Za-z0-9_]*`. Full grammar: [Mermaid support](../mermaid.md#c4-subset).
+The same diagram, built in PHP:
 
-## Builder API
-
-`C4DiagramBuilder` (or `Diagram::c4()`, which returns it) is the one way to build the model:
-
+<!-- example: ../examples/c4-diagram.php -->
 ```php
 use Atelier\Diagram\Diagram;
 
@@ -58,157 +63,235 @@ $diagram = Diagram::c4()
     ->containerView()
     ->title('Shop platform')
     ->person('buyer', 'Buyer', 'Places and tracks orders')
-    ->externalSystem('stripe', 'Stripe', 'Payment provider')
     ->boundary('shop', 'Shop Platform')
-        ->container('web', 'Web App', 'Symfony', 'Customer checkout UI')
+        ->container('web', 'Web App', 'Symfony', 'Checkout UI')
         ->container('api', 'API', 'PHP', 'Order orchestration')
-        ->database('db', 'Orders DB', 'PostgreSQL', 'Stores order state')
+        ->database('db', 'Orders DB', 'PostgreSQL', 'Order state')
     ->endBoundary()
-    ->relationship('buyer', 'web', 'uses')
-    ->relationship('web', 'api', 'submits checkout', 'HTTPS')
+    ->externalSystem('stripe', 'Stripe', 'Payment provider')
+    ->relationship('buyer', 'web', 'orders', 'HTTPS')
+    ->relationship('web', 'api', 'calls', 'JSON')
     ->relationship('api', 'db', 'reads and writes')
-    ->relationship('api', 'stripe', 'charges card', 'HTTPS')
-    ->build();
-
-Diagram::of($diagram)->saveSvg('out.svg');
+    ->relationship('buyer', 'stripe', 'pays', 'HTTPS')
+    ->diagram();
 ```
 
-`contextView()` / `containerView()` / `componentView()`
-: Set the view level (`C4Context` / `C4Container` / `C4Component`). `view(C4View)` is the underlying setter; the default is context.
+Render either one with `$diagram->toSvg()`, or `Diagram::fromMermaid($source)->toSvg()` for the Mermaid text. Both give the figure above.
 
-`title()`
-: Sets a title, written to Mermaid as a `title` statement.
+## Mermaid syntax
 
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$text` | `string` | Non-empty title. |
+Header: `C4Context`, `C4Container` or `C4Component`.
 
-`boundary()`
-: Opens a one-level boundary. Elements declared after it land inside until `endBoundary()`. Duplicate boundary ids throw.
+| Statement | Meaning |
+|---|---|
+| `title Shop platform` | title |
+| `Person(buyer, "Buyer", "Places orders")` / `Person_Ext(…)` | person, external person; the description is optional |
+| `System(shop, "Shop")` / `System_Ext(…)` | software system, external system; the description is optional |
+| `Container(web, "Web App", "Symfony", "Checkout UI")` / `Container_Ext(…)` / `ContainerDb(…)` | container, external container, container database; the technology and description are optional |
+| `Component(api, "Orders", "PHP")` / `Component_Ext(…)` / `ComponentDb(…)` | component, external component, component database; the same arguments |
+| `System_Boundary(shop, "Shop") {` ... `}` | boundary; also `Container_Boundary` and `Boundary` |
+| `Rel(web, api, "calls", "HTTPS")` | relationship; the technology is optional |
 
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$id` | `string` | Unique boundary identifier. |
-  | `$label` | `?string` | Display label; defaults to `$id`. |
-  | `$kind` | `C4BoundaryKind` | `System` by default, `Container` or `Generic`; drawn under the label as Mermaid draws it, `[SYSTEM]`, `[CONTAINER]` or `[system]`. |
+- Element and boundary ids match `[A-Za-z_][A-Za-z0-9_]*`. An id is used once.
+- Text arguments are in double quotes, or bare. They hold no double quote and no line break.
+- Boundaries do not nest: `{` ends the boundary line, `}` stands alone.
+- A relationship names elements declared above it.
+- A frontmatter `title:` is read as the title.
+- `<br>` stays text. See [line breaks](../reference/mermaid.md#line-breaks).
+- A statement takes no `;`.
 
-`endBoundary()`
-: Closes the current boundary. Throws if none is open.
+**Not supported.** Mermaid's documentation has 6 C4 examples, and all 6 are rejected.
+
+| Mermaid feature | Here | Write instead |
+|---|---|---|
+| `C4Dynamic`, `C4Deployment` | rejected | `C4Container` |
+| `Enterprise_Boundary(…) {` | rejected | `System_Boundary(…) {` or `Boundary(…) {` |
+| a boundary inside a boundary | rejected | one level of boundaries |
+| `Rel_Back`, `Rel_U`, `Rel_D`, `Rel_L`, `Rel_R`, `BiRel` | rejected | `Rel` (for `Rel_Back`, swap the ends) |
+| `SystemDb`, `SystemQueue`, `ContainerQueue` and the other macros not listed above | rejected | a macro of the table above |
+| `$tags=`, `$link=`, `$sprite=` | rejected past the last argument; in a free argument they are read as its text | leave them out |
+| `AddElementTag`, `AddRelTag` | rejected, also when lenient | leave them out |
+| `UpdateElementStyle`, `UpdateRelStyle`, `UpdateLayoutConfig` and the other `Update*()` macros | dropped when lenient | a Theme |
+
+## Builder API
+
+`Diagram::c4()` returns a `C4DiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`.
 
 `person()` / `externalPerson()`
-: Declares a person (`Person` / `Person_Ext`).
+: Declares a person, as `Person` / `Person_Ext`. An id used twice throws.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$id` | `string` | Unique element identifier. |
-  | `$label` | `?string` | Display label; defaults to `$id`. |
-  | `$description` | `?string` | Optional secondary text. |
-  | `$boundaryId` | `?string` | Known boundary; defaults to the current boundary. |
+  | `$id` | `string` | Element id. |
+  | `$label` | `?string` | Label; the id by default. |
+  | `$description` | `?string` | Description. |
+  | `$boundaryId` | `?string` | A declared boundary; the open boundary by default. An unknown one throws. |
 
 `system()` / `externalSystem()`
-: Declares a software system (`System` / `System_Ext`).
-
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$id` | `string` | Unique element identifier. |
-  | `$label` | `?string` | Display label; defaults to `$id`. |
-  | `$description` | `?string` | Optional secondary text. |
-  | `$boundaryId` | `?string` | Known boundary; defaults to the current boundary. |
+: Declares a software system, as `System` / `System_Ext`. Same arguments as `person()`.
 
 `container()` / `externalContainer()` / `database()`
-: Declares a container, external container, or container database (`Container` / `Container_Ext` / `ContainerDb`).
+: Declares a container, as `Container` / `Container_Ext` / `ContainerDb`.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$id` | `string` | Unique element identifier. |
-  | `$label` | `?string` | Display label; defaults to `$id`. |
-  | `$technology` | `?string` | Optional technology label. |
-  | `$description` | `?string` | Optional secondary text. |
-  | `$boundaryId` | `?string` | Known boundary; defaults to the current boundary. |
+  | `$id` | `string` | Element id. |
+  | `$label` | `?string` | Label; the id by default. |
+  | `$technology` | `?string` | Technology. |
+  | `$description` | `?string` | Description. |
+  | `$boundaryId` | `?string` | A declared boundary; the open boundary by default. |
 
 `component()` / `externalComponent()` / `componentDatabase()`
-: Declares a component, external component, or component database (`Component` / `Component_Ext` / `ComponentDb`).
-
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$id` | `string` | Unique element identifier. |
-  | `$label` | `?string` | Display label; defaults to `$id`. |
-  | `$technology` | `?string` | Optional technology label. |
-  | `$description` | `?string` | Optional secondary text. |
-  | `$boundaryId` | `?string` | Known boundary; defaults to the current boundary. |
+: Declares a component, as `Component` / `Component_Ext` / `ComponentDb`. Same arguments as `container()`.
 
 `element()`
-: Calls the generic form behind the typed helpers. Duplicate element ids and unknown `boundaryId` values throw.
+: Declares an element of any kind: the form behind the methods above.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$kind` | `C4ElementKind` | Element notation kind. |
-  | `$id` | `string` | Unique element identifier. |
-  | `$label` | `?string` | Display label; defaults to `$id`. |
-  | `$technology` | `?string` | Optional technology label. |
-  | `$description` | `?string` | Optional secondary text. |
-  | `$boundaryId` | `?string` | Known boundary; defaults to the current boundary. |
+  | `$kind` | `C4ElementKind` | Kind, such as `C4ElementKind::ContainerDatabase`. |
+  | `$id` | `string` | Element id. |
+  | `$label` | `?string` | Label; the id by default. |
+  | `$technology` | `?string` | Technology. |
+  | `$description` | `?string` | Description. |
+  | `$boundaryId` | `?string` | A declared boundary; the open boundary by default. |
 
 `relationship()`
-: Adds a directed relationship. Both endpoints must already be declared, or it throws.
+: Adds a relationship. Both elements must be declared already, or it throws.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$from` | `string` | Existing source element identifier. |
-  | `$to` | `string` | Existing target element identifier. |
-  | `$label` | `string` | Non-empty relationship label. |
-  | `$technology` | `?string` | Optional technology label. |
+  | `$from` | `string` | Source element id. |
+  | `$to` | `string` | Target element id. |
+  | `$label` | `string` | Label; an empty one throws. |
+  | `$technology` | `?string` | Technology. |
+
+`boundary()`
+: Declares a boundary and opens it: the elements declared next go inside, until `endBoundary()`. Boundaries do not nest: opening one while another is open moves to the new one. An id used twice throws.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$id` | `string` | Boundary id. |
+  | `$label` | `?string` | Label; the id by default. |
+  | `$kind` | `C4BoundaryKind` | `System` by default (`System_Boundary`), `Container` (`Container_Boundary`) or `Generic` (`Boundary`). |
+
+`endBoundary()`
+: Closes the open boundary. Without one, it throws.
+
+`view()`
+: Sets the view level, written as the header.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$view` | `C4View` | `Context` by default, `Container` or `Component`. |
+
+`contextView()` / `containerView()` / `componentView()`
+: Shorthands for `view()`.
+
+`title()`
+: Sets the title, drawn above the diagram and written as a `title` line.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$text` | `string` | Title; an empty one throws. |
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
-: Assembles the immutable `C4Diagram` in declaration order.
+: Returns the immutable `C4Diagram`. A diagram without an element throws.
 
-## Options
+## Styling
+
+No style statements: use a [theme](../guides/theming.md). Strict mode rejects the `Update*()` macros; lenient mode drops them with a warning.
+
+[Styling](../guides/styling.md) compares the style statements of every type.
+
+## Layout and options
 
 | Setting | Default | Effect |
 |---|---|---|
-| `view(C4View)` | `C4View::Context` | abstraction level and Mermaid header |
-| `contextView()` / `containerView()` / `componentView()` | `contextView()` | shorthand for the three levels |
-| `title(string)` | none | heading above the view |
-| `boundary()` / `endBoundary()` | none | groups elements into one dashed cluster; no nesting |
+| `view()` / the header | `C4View::Context` | the header written; the drawing is the same |
+| `title()` / `title` | none | title above the diagram |
+| `boundary()` / `System_Boundary` | none | a dashed frame around its elements |
 
-- **Text lanes**: the room a relationship label needs is kept between ranks and beside the channel its edge takes, and labels keep off elements, boundary titles and other relationships.
-- **Determinism**: layout is source-order based; the same model always yields the same SVG.
+There is no direction: relationships run top to bottom.
 
-`Layout\C4\C4LayoutEngine` ranks elements along their relationships, persons first, and places them with `Layout\Graph\GraphLayout`, which routes every relationship around the elements; it draws boundaries as dashed cluster boxes around their elements with a header band, folds technology into a bracketed stereotype line (for example `[Container: Symfony]`), keeps the description as secondary text inside the box, and draws relationships as orthogonal arrows with label backgrounds via the shared route-label helper.
+How it is drawn (`Layout\C4\C4LayoutEngine`):
+
+- Elements are ranked along the relationships, persons first, and placed by `Layout\Graph\GraphLayout`, which keeps a boundary's elements together and routes every relationship as an orthogonal arrow around the boxes.
+- An element is a box with up to three lines: its kind in brackets, with the technology of a container or component (`[Container: Symfony]`), its label in bold, and its description. The box widens to fit the longest line. A boundary is a dashed frame whose header holds the label and the type: `[SYSTEM]`, `[CONTAINER]` or `[system]`.
+- A relationship label reads `label / technology`, on a halo: the background outside boundaries, the boundary's fill inside one. Labels keep off the elements, the boundary titles and the other relationships.
 
 ## Themes
 
-C4 diagrams draw their notation colors from `accentColors`: people, internal systems, containers, and components stroke and wash with the first accent, databases with the fourth (cycled on shorter palettes), and external elements use `nodeFillColor` with a muted dashed outline. Fills are translucent washes of the accent, so they adapt to light and dark canvases.
+| Theme field | Used for |
+|---|---|
+| `accentColors[0]` | outlines of persons, systems, containers and components, and their fill: the colour at 15% opacity when it is a 6-digit hex, `nodeFillColor` otherwise; boundary frames and header bands |
+| `accentColors[3]` | databases, the same way |
+| `nodeFillColor`, `mutedTextColor` | external elements: the fill and the dashed outline |
+| `nodeFillColor` | boundary panels |
+| `nodeStrokeColor` | the line under a boundary's header |
+| `edgeColor` | relationship arrows |
+| `textColor` | labels and relationship labels |
+| `mutedTextColor` | kind lines, descriptions and boundary types |
+| `backgroundColor` | the canvas and the halo behind labels outside boundaries |
+| `fontFamily`, `fontSize`, `spacingUnit`, `strokeWidth` | text, gaps and lines |
 
-From the theme the layout also reads `fontFamily`, `fontSize`, `textColor`, and `mutedTextColor` for labels and stereotypes, `nodeFillColor` for boundary panels, `nodeStrokeColor` for separators, `edgeColor` for relationship arrows, `strokeWidth` for both, `spacingUnit` for spacing, and `backgroundColor` for the canvas. Every preset restyles the full drawing, including element fills. See [Theming](../theming.md).
+An index past the end of `accentColors` wraps round.
 
-<img src="../images/c4-diagram-theme.svg" alt="The same C4 view in the neutral preset">
+`Theme::neutral()` on the example: warm paper, rust outlines for the buyer and the containers, a plum database, and a grey dashed outline for Stripe. The `orders / HTTPS` arrow enters the boundary through its header, beside the title.
 
-`Theme::neutral()` tells elements apart by shape and boundary rather than hue. Its relationship strokes (`#d8d2c8` on a `#f5f3ef` field) are faint; `default()` and `mono()` draw them in a dark stroke.
+<img src="../images/gallery/c4-diagram-neutral.svg" alt="The shop platform C4 view in the neutral preset: rust and plum boxes on warm paper, the boundary dashed">
 
-## Parse
+See [Theming](../guides/theming.md).
 
-Header keyword: `C4Context` (also `C4Container` and `C4Component`).
+## Round-trip
 
-```php
-$diagram = Diagram::fromMermaid($source);        // throws ParseException
-$result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
+`$diagram->toMermaid()` on the example writes:
+
+```mermaid
+C4Container
+    title Shop platform
+    System_Boundary(shop, "Shop Platform") {
+        Container(web, "Web App", "Symfony", "Checkout UI")
+        Container(api, "API", "PHP", "Order orchestration")
+        ContainerDb(db, "Orders DB", "PostgreSQL", "Order state")
+    }
+    Person(buyer, "Buyer", "Places and tracks orders")
+    System_Ext(stripe, "Stripe", "Payment provider")
+    Rel(buyer, web, "orders", "HTTPS")
+    Rel(web, api, "calls", "JSON")
+    Rel(api, db, "reads and writes")
+    Rel(buyer, stripe, "pays", "HTTPS")
 ```
 
-The parser accepts quoted labels, descriptions, and technology fields, and does not preserve original formatting; `toMermaid()` emits canonical macro calls. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#c4-subset).
+- The boundaries come first, each with its elements, then the elements outside any boundary, then the relationships. Here `Person(buyer, …)` moves below the boundary.
+- Every text argument is quoted. A frontmatter title becomes a `title` line.
+- What lenient mode drops is lost.
+- `toMermaid()` rejects a model it cannot write: an id that is not an id, a text that holds a double quote or a line break.
 
-## Debug
+## Errors
 
-On a rejected source, inspect `ParseResult::getDiagnostic()` (a `ParserDiagnostic` with a message, a stable `code`, and a source span) or catch `ParseException` (`getLineNumber()`, `getSourceLine()`). Render a code frame with `ParserDiagnosticFormatter`:
+| You write | Message | Write instead |
+|---|---|---|
+| `Enterprise_Boundary(corp, "Corp") {` | `Unsupported C4 diagram syntax` | `System_Boundary(corp, "Corp") {` |
+| a `System_Boundary` inside another | `Nested C4 boundaries are not supported` | one level of boundaries |
+| `Container(web, "Web App", "Symfony", "Checkout UI", $tags="v1")` | `Invalid C4 element argument count` | `Container(web, "Web App", "Symfony", "Checkout UI")` |
+| `Rel(web, apl, "calls")` | `C4 relationship references unknown element "apl"` | an element declared above |
+| `UpdateElementStyle(web, $fontColor="red")` | `Unsupported C4 diagram syntax; it only changes the look: parse with strict: false to drop it` | a Theme, or parse with `strict: false` |
 
-```php
-$result = Diagram::tryFromMermaid($source);
-if ($result->isFailure()) {
-    echo \Atelier\Diagram\Parser\Support\ParserDiagnosticFormatter::format($result->getDiagnostic());
-}
-```
 
-See [parser diagnostics](../mermaid.md#debugging).
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
+
+## Model
+
+`Atelier\Diagram\C4\`, all `final readonly`:
+
+- `C4Diagram`: `view` (`C4View`), `boundaries`, `elements` (at least one), `relationships`, `title` (`Model\Title`).
+- `C4Element`: `id`, `kind` (`C4ElementKind`), `label`, `technology`, `description` (each a `Model\Label`), `boundaryId`.
+- `C4Boundary`: `id`, `label` (`Model\Label`), `kind` (`C4BoundaryKind`).
+- `C4Relationship`: `from`, `to`, `label`, `technology` (each a `Model\Label`).
+- `C4View`: an enum, `Context`, `Container` or `Component`; the values are the headers.
+- `C4ElementKind`: an enum, `Person`, `PersonExternal`, `System`, `SystemExternal`, `Container`, `ContainerExternal`, `ContainerDatabase`, `Component`, `ComponentExternal`, `ComponentDatabase`.
+- `C4BoundaryKind`: an enum, `System`, `Container` or `Generic`.

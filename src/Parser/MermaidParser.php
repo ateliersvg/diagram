@@ -34,7 +34,7 @@ final class MermaidParser
     }
 
     /**
-     * @param bool $strict false drops the presentation statements listed in docs/mermaid.md and keeps parsing
+     * @param bool $strict false drops the presentation statements listed in docs/reference/mermaid.md and keeps parsing
      */
     public function parse(string $source, ?ParserInputLimits $limits = null, bool $strict = true): DiagramModel
     {

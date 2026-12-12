@@ -1,0 +1,15 @@
+---
+title: Shapes and orders
+---
+classDiagram
+    class Shape {
+        <<interface>>
+        +area() float
+    }
+    class Circle {
+        -float radius
+        +area() float
+    }
+    Circle ..|> Shape
+    Order "1" *-- "1..*" OrderLine : contains
+    OrderLine --> Product

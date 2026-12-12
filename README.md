@@ -78,9 +78,9 @@ The grammar is detected from the first significant line. See
 | classes, their members and relations | [Class](docs/diagrams/class-diagram.md) | `classDiagram` |
 | entities, attributes and cardinalities | [ER](docs/diagrams/er-diagram.md) | `erDiagram` |
 | requirements and what satisfies or verifies them | [Requirement](docs/diagrams/requirement-diagram.md) | `requirementDiagram` |
-| people, systems, containers and components | [C4](docs/diagrams/c4-diagram.md) | `C4Context` |
-| services and their links, grouped | [Architecture](docs/diagrams/architecture-diagram.md) | `architecture` |
-| blocks on a grid, joined by arrows | [Block](docs/diagrams/block-diagram.md) | `block` |
+| people, systems, containers and components | [C4](docs/diagrams/c4-diagram.md) | `C4Context`, `C4Container`, `C4Component` |
+| services and their links, grouped | [Architecture](docs/diagrams/architecture-diagram.md) | `architecture-beta` |
+| blocks on a grid, joined by arrows | [Block](docs/diagrams/block-diagram.md) | `block-beta` |
 | tasks on a time axis, with dependencies | [Gantt](docs/diagrams/gantt-chart.md) | `gantt` |
 | events by period, in sections | [Timeline](docs/diagrams/timeline-diagram.md) | `timeline` |
 | commits, branches and merges | [Git graph](docs/diagrams/git-graph.md) | `gitGraph` |
@@ -96,20 +96,23 @@ rendered figures. Venn diagrams have no text form in this package.
 ## Build from PHP
 
 Every type has a fluent builder reached from the facade, and each one speaks its own domain:
-states and transitions, participants and messages, commits and branches.
+states and transitions, participants and messages, commits and branches. The order machine of
+the Quick start, built in PHP and given a title:
 
 ```php
 use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Model\Direction;
 
 Diagram::state()
     ->title('Order lifecycle')
+    ->direction(Direction::LeftToRight)
     ->initial('Draft')
     ->transition('Draft', 'Review', 'submit')
     ->transition('Review', 'Approved', 'approve')
     ->transition('Review', 'Draft', 'reject')
     ->final('Approved')
     ->diagram()
-    ->saveSvg('order.svg');
+    ->saveSvg('order-php.svg');
 ```
 
 `diagram()` wraps the model for rendering. `build()` returns the model itself, typed and
@@ -142,12 +145,12 @@ $maybe   = Diagram::tryFromMermaid($source); // a ParseResult instead of an exce
 $lenient = Diagram::fromMermaid($source, strict: false); // drops the presentation statements it cannot draw
 ```
 
-`strict: false` drops the presentation statements listed under [Lenient mode](docs/mermaid.md#lenient-mode), such as `click` or a style statement with a property outside the supported set, and `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()`; the styles a grammar reads are drawn in both modes.
+`strict: false` drops the presentation statements listed under [Lenient mode](docs/reference/mermaid.md#lenient-mode), such as `click` or a style statement with a property outside the supported set, and `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()`; the styles a grammar reads are drawn in both modes.
 
 Frontmatter titles, `accTitle` / `accDescr` and `%%` comment lines are read for every grammar.
 
 What the parser accepts, the Markdown renderer emits, and round-trip tests hold both sides to
-it. See [Mermaid support](docs/mermaid.md).
+it. See the [Mermaid reference](docs/reference/mermaid.md), and [Coming from Mermaid](docs/coming-from-mermaid.md) to check sources written for Mermaid.
 
 ## Render
 
@@ -161,7 +164,7 @@ $diagram->toMarkdown();   // a fenced Mermaid block, for a README
 ```
 
 `toSvgDocument()` hands back an `atelier/svg` document when the diagram has to compose into a
-larger drawing. See [Renderers](docs/renderers.md).
+larger drawing. See [Renderers](docs/reference/renderers.md).
 
 ## Theming
 
@@ -173,15 +176,25 @@ use Atelier\Diagram\Theme\Theme;
 $diagram->toSvg(Theme::dark());
 ```
 
-`default`, `dark`, `blueprint`, `mono`, and `neutral`. See [Theming](docs/theming.md).
+`default`, `dark`, `blueprint`, `mono`, and `neutral`. A Mermaid source's `config: theme:` picks
+`default`, `dark` or `neutral`; a theme passed to `toSvg()` wins. See [Theming](docs/guides/theming.md),
+and the [gallery](docs/gallery.md) for every type in every preset.
 
 ## Documentation
 
 - [Getting started](docs/getting-started.md): install, first diagram, first render.
+- [Coming from Mermaid](docs/coming-from-mermaid.md): what reads the same, what differs, and how to check your sources.
 - [Every diagram type](docs/diagrams/overview.md): the seventeen side by side.
-- [Theming](docs/theming.md): presets, and the fields each one sets.
-- [Renderers](docs/renderers.md): SVG, Markdown, and canonical Mermaid.
-- [Mermaid support](docs/mermaid.md): the accepted subset, grammar by grammar.
+- [Theming](docs/guides/theming.md): presets and their values, your own theme, CSS variables.
+- [Gallery](docs/gallery.md): every diagram type in the five presets.
+- [Styling](docs/guides/styling.md): classDef, class, style and linkStyle, type by type.
+- [Embedding](docs/guides/embedding.md): inline SVG, images, files, dark mode, caching.
+- [Untrusted input](docs/guides/untrusted-input.md): drawing Mermaid that users write.
+- [Accessibility](docs/guides/accessibility.md): names, descriptions, alt text and contrast.
+- [Troubleshooting](docs/guides/troubleshooting.md): parse errors and drawings that look wrong.
+- [Mermaid reference](docs/reference/mermaid.md): detection, common syntax, lenient mode, diagnostics, and a compatibility matrix.
+- [API](docs/reference/api.md), [Renderers](docs/reference/renderers.md) and [Diagnostic codes](docs/reference/diagnostic-codes.md).
+- [Upgrading](UPGRADE.md) from 0.8.0.
 
 The full documentation is published at [ateliersvg.com/diagram](https://ateliersvg.com/diagram/).
 
@@ -199,6 +212,8 @@ composer qa   # PHP-CS-Fixer, PHPStan at level max, and PHPUnit
 ```
 
 Changes to public behaviour need a test and a documentation update.
+The documentation figures are drawn from the examples in `docs/examples`: after changing one,
+or the rendering, run `php tools/generate-doc-figures.php`. `tests/Docs` fails on a stale figure.
 
 ## Support
 

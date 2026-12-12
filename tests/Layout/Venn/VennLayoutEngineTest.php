@@ -22,9 +22,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * End-to-end snapshot: builder -> layout -> SvgRenderer against the frozen
- * reference artifacts reviewed in examples/output/. Builder validation and
- * layout edge cases are deliberately untested until part 3.3.
+ * End-to-end snapshot: builder -> layout -> SvgRenderer against frozen,
+ * visually reviewed SVG snapshots of the fixtures in tests/Fixtures/Examples.
  */
 #[CoversClass(VennLayoutEngine::class)]
 #[CoversClass(VennDiagram::class)]

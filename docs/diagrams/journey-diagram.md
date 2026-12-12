@@ -1,31 +1,171 @@
 ---
 order: 90
 title: Journey
+description: A user's tasks in sections, each scored from 1 to 5. Mermaid journey syntax, PHP builder, layout, themes and errors.
 ---
-# Journey Diagrams
+# Journey diagrams
 
-A journey diagram models a user experience as ordered tasks grouped into sections, each task scored 1 to 5 and attributed to one or more actors.
+A journey diagram lists the tasks of a user experience in sections, each task scored from 1 to 5 and done by one or more actors.
 
 <figure class="diagram-intro">
-<img src="../images/journey-diagram.svg" alt="A user journey with sections and scored tasks">
-<figcaption>A user journey organized into sections and scored tasks.</figcaption>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/journey-diagram-dark.svg">
+<img src="../images/journey-diagram.svg" alt="A checkout user journey in two sections, Browse and Payment, with four tasks scored from 3 to 5 and a face under each">
+</picture>
+<figcaption>The example below: sections, scored tasks and their actors.</figcaption>
 </figure>
 
-- [Overview](#overview)
-- [Format](#format)
+- [When to use](#when-to-use)
+- [Example](#example)
+- [Mermaid syntax](#mermaid-syntax)
 - [Builder API](#builder-api)
-- [Options](#options)
+- [Styling](#styling)
+- [Layout and options](#layout-and-options)
 - [Themes](#themes)
-- [Parse](#parse)
-- [Debug](#debug)
+- [Round-trip](#round-trip)
+- [Errors](#errors)
+- [Model](#model)
 
-## Overview
+## When to use
 
-The model lives in `Atelier\Diagram\Journey\`: `JourneyDiagram` (sections plus an optional `Title`), `JourneySection` (a title and a non-empty list of tasks), `JourneyTask` (`text`, integer `score`, non-empty list of actors), and `JourneyActor` (a name). All model classes are immutable.
+Use a journey to show how each step of a flow feels: a checkout, an onboarding, a support case. The score is drawn on a badge and as a face under each card, so the faces trace the mood of the journey. There is no axis and no scale.
 
-Reach for it to trace how a user moves through a flow and how each step feels: a checkout, an onboarding, a support case. It is a diagram type, not a chart type. The score renders as a badge on the card and, as in Mermaid, as a face below it, as high as the score, so the faces trace how the journey feels; there are no axes or scales. Use a [timeline](timeline-diagram.md) instead when you are ordering events over time rather than scoring experience steps.
+Use a [timeline](timeline-diagram.md) instead to order events without scoring them, and a [flowchart](flowchart.md) when the flow branches.
 
-## Format
+## Example
+
+Building in PHP? Skip to [Builder API](#builder-api).
+
+<!-- example: ../examples/journey-diagram.mmd -->
+```mermaid
+journey
+    title Checkout experience
+    section Browse
+        Open product page: 5: Customer
+        Add to cart: 4: Customer
+    section Payment
+        Enter card: 3: Customer, PSP
+        Confirm order: 5: Customer
+```
+
+The same journey, built in PHP:
+
+<!-- example: ../examples/journey-diagram.php -->
+```php
+use Atelier\Diagram\Diagram;
+
+$diagram = Diagram::journey()
+    ->title('Checkout experience')
+    ->section('Browse')
+    ->task('Open product page', 5, ['Customer'])
+    ->task('Add to cart', 4, ['Customer'])
+    ->section('Payment')
+    ->task('Enter card', 3, ['Customer', 'PSP'])
+    ->task('Confirm order', 5, ['Customer'])
+    ->diagram();
+```
+
+Render either one with `$diagram->toSvg()`, or `Diagram::fromMermaid($source)->toSvg()` for the Mermaid text. Both give the figure above.
+
+## Mermaid syntax
+
+Header: `journey`.
+
+| Statement | Meaning |
+|---|---|
+| `title Checkout experience` | title |
+| `section Browse` | starts a section |
+| `Open product page: 5: Customer` | a task: its text, its score, its actor |
+| `Enter card: 3: Customer, PSP` | a task with several actors, separated by commas |
+
+- A score is a whole number from 1 to 5.
+- A task belongs to a section and has at least one actor.
+- `<br>` is text in a journey, as Mermaid's journey draws the tag.
+
+Style statements are rejected in both modes: lenient mode drops nothing in a journey.
+
+**Not supported.** Mermaid's documentation has 1 journey example, and it reads as written. What Mermaid reads and this package does not:
+
+| Mermaid feature | Here | Write instead |
+|---|---|---|
+| a score outside 1 to 5, or not a whole number | rejected | a score from 1 to 5 |
+| a task before the first `section` | rejected | a `section` line first |
+| a task without an actor | rejected | `Task: 3: Me` |
+
+## Builder API
+
+`Diagram::journey()` returns a `JourneyDiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`.
+
+`task()`
+: Adds a task to the current section. Called before `section()`, it throws.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$text` | `string` | The task. |
+  | `$score` | `int` | From `1` to `5`. |
+  | `$actors` | `non-empty-list<string>` | Who does it. |
+
+`section()`
+: Starts a section. A blank title throws.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$title` | `string` | Section title. |
+
+`title()`
+: Sets the title, drawn above the cards and written as a `title` statement.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$text` | `string` | Title; a blank one throws. |
+
+`diagram()`
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+
+`build()`
+: Returns the immutable `JourneyDiagram`. A journey without a section throws, and so does a section without a task.
+
+## Styling
+
+No style statements: use a [theme](../guides/theming.md). A journey rejects `classDef`, `class` and `style`, in both modes.
+
+[Styling](../guides/styling.md) compares the style statements of every type.
+
+## Layout and options
+
+| Setting | Default | Effect |
+|---|---|---|
+| `title()` / `title` | none | title above the cards; a long one widens the canvas |
+| `Theme::$spacingUnit` | per preset | card size, gaps, face size |
+
+How it is drawn (`Layout\Journey\JourneyLayoutEngine`):
+
+- One row of equal cards, in source order, under a header per section that spans its tasks.
+- A card holds the wrapped task text, the score on a badge and the actors joined with `+`; every card is as tall as the fullest one.
+- Under each card a dashed line holds a face as high as the score: smiling above 3, neutral at 3, sad below.
+
+## Themes
+
+| Theme field | Used for |
+|---|---|
+| `accentColors` | one per section: its header, and the edge, wash and score badge of its cards; then lighter and darker versions past the last accent |
+| `textColor` | task text, and the eyes and mouth of the faces |
+| `mutedTextColor` | actors, and the dashed line under each card |
+| `nodeFillColor`, `nodeStrokeColor` | the faces |
+| `backgroundColor` | the canvas, under the card wash |
+| `fontFamily`, `fontSize`, `spacingUnit`, `strokeWidth` | text, gaps and lines |
+
+Section titles and scores are written in `inkOn()` of the section colour.
+
+`Theme::neutral()` on the example: a rust and a slate section on warm paper.
+
+<img src="../images/gallery/journey-diagram-neutral.svg" alt="The checkout journey in the neutral preset: a rust Browse section and a slate Payment section on a beige canvas">
+
+See [Theming](../guides/theming.md).
+
+## Round-trip
+
+`$diagram->toMermaid()` on the example writes it back unchanged:
 
 ```mermaid
 journey
@@ -38,98 +178,27 @@ journey
         Confirm order: 5: Customer
 ```
 
-Scores are integers from 1 to 5. A task must belong to a section and must declare at least one actor; multiple actors are comma-separated. Unsupported journey syntax is rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#journey-diagram-subset).
+- Tasks are indented under their section, written `Text: score: actors`, actors separated by `, `.
+- Two sections with the same title stay two sections.
+- Nothing the grammar reads is lost.
 
-## Builder API
+## Errors
 
-`JourneyDiagramBuilder` (or `Diagram::journey()`, which returns it) is the one way to build the model:
-
-```php
-use Atelier\Diagram\Diagram;
-
-$diagram = Diagram::journey()
-    ->title('Checkout experience')
-    ->section('Browse')
-    ->task('Open product page', 5, ['Customer'])
-    ->task('Add to cart', 4, ['Customer'])
-    ->section('Payment')
-    ->task('Enter card', 3, ['Customer', 'PSP'])
-    ->task('Confirm order', 5, ['Customer'])
-    ->build();
-
-Diagram::of($diagram)->saveSvg('checkout.svg');
-```
-
-`title()`
-: Sets the diagram title.
-
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$text` | `string` | Non-empty title. |
-
-`section()`
-: Starts a new section. An empty title throws.
-
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$title` | `string` | Section title. |
-
-`task()`
-: Appends a task to the current section. Calling it before `section()` throws.
-
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$text` | `string` | Task label. |
-  | `$score` | `int` | Experience score from `1` to `5`. |
-  | `$actors` | `non-empty-list<string>` | Actors involved in the task. |
-
-`diagram()`
-: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
-
-`build()`
-: Assembles the immutable `JourneyDiagram`. A diagram without sections or a section without tasks throws.
-
-## Options
-
-| Setting | Default | Effect |
+| You write | Message | Write instead |
 |---|---|---|
-| `title(string)` | none | heading above the tasks |
-| `Theme::accentColors` | per preset | one per section: its header, and the edge, wash and badge of its task cards |
+| `Task: 6: Me` | `Journey task score must be between 1 and 5, got 6` | a score from 1 to 5 |
+| `Task: 3.5: Me` | `Unsupported journey diagram syntax` | a whole number: `Task: 3: Me` |
+| `Task: 3` | `Unsupported journey diagram syntax` | an actor: `Task: 3: Me` |
+| `Task: 3: Me` before any `section` | `Journey task must belong to a section` | a `section` line first |
 
-- **Determinism**: layout is source-order based; the tasks of every section run left to right on one row, so the same model always yields the same SVG.
 
-`Layout\Journey\JourneyLayoutEngine` lays the tasks out as Mermaid does: one row of equal cards under a header per section that spans its tasks, each card carrying wrapped task text, a score badge and its actors joined with `+`, all as tall as the fullest card. Below each card, a dashed line holds a face as high as the score: smiling above 3, neutral at 3, sad below.
+Errors common to every type are in [Troubleshooting](../guides/troubleshooting.md).
 
-## Themes
+## Model
 
-Each section takes the next of `accentColors`: its header is filled with it, its title in `inkOn()` of it, and its task cards are edged in it, washed with it over `backgroundColor`, and carry a badge in it with the score in `inkOn()`. Task text uses `textColor`, actors `mutedTextColor`; faces are filled with `nodeFillColor`, outlined in `nodeStrokeColor`, their eyes and mouth in `textColor`, on dashed lines in `mutedTextColor`. Text uses the `fontFamily` / `fontSize` pair.
+`Atelier\Diagram\Journey\`, all `final readonly`:
 
-All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
-
-<img src="../images/journey-diagram-theme.svg" alt="The same journey in the mono preset">
-
-`Theme::mono()` keeps task scores legible without colour.
-
-## Parse
-
-Header keyword: `journey`.
-
-```php
-$diagram = Diagram::fromMermaid($source);        // throws ParseException
-$result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
-```
-
-Full grammar and round-trip rules: [Mermaid support](../mermaid.md#journey-diagram-subset).
-
-## Debug
-
-On a rejected source, inspect `ParseResult::getDiagnostic()` (a `ParserDiagnostic` with a message, a stable `code`, and a source span) or catch `ParseException` (`getLineNumber()`, `getSourceLine()`). Render a code frame with `ParserDiagnosticFormatter`:
-
-```php
-$result = Diagram::tryFromMermaid($source);
-if ($result->isFailure()) {
-    echo \Atelier\Diagram\Parser\Support\ParserDiagnosticFormatter::format($result->getDiagnostic());
-}
-```
-
-See [parser diagnostics](../mermaid.md#debugging).
+- `JourneyDiagram`: `sections` (at least one), `title`.
+- `JourneySection`: `title`, `tasks` (at least one).
+- `JourneyTask`: `text`, `score` (1 to 5), `actors` (at least one `JourneyActor`).
+- `JourneyActor`: `name`.
