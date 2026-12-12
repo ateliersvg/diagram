@@ -145,6 +145,34 @@ final class MindmapLayoutEngineTest extends TestCase
         $this->assertSame('#334155', $mono['B']->style->stroke);
     }
 
+    public function testElevenBranchesTakeElevenColoursAsMermaidsSections(): void
+    {
+        $source = "mindmap\n  Root\n";
+        foreach (range(1, 12) as $n) {
+            $source .= "    B{$n}\n";
+        }
+        $boxes = $this->boxes($this->scene($source, Theme::default()));
+        $strokes = array_map(static fn (int $n): ?string => $boxes['B'.$n]->style->stroke, range(1, 12));
+
+        $this->assertCount(11, array_unique(\array_slice($strokes, 0, 11)));
+        $this->assertNotContains($boxes['Root']->style->fill, \array_slice($strokes, 0, 11));
+        // The twelfth starts the round again, as Mermaid's section 0.
+        $this->assertSame($strokes[0], $strokes[11]);
+    }
+
+    public function testColourByDepthGivesEachLevelOneColourAcrossTheBranches(): void
+    {
+        $theme = Theme::default();
+        $boxes = $this->boxes($this->scene("---\nconfig:\n  mindmap:\n    colorBy: depth\n---\nmindmap\n  Root\n    A\n      A1\n        A2\n    B\n      B1\n", $theme));
+
+        $this->assertSame($boxes['A']->style->stroke, $boxes['B']->style->stroke);
+        $this->assertSame($boxes['A1']->style->stroke, $boxes['B1']->style->stroke);
+        $this->assertNotSame($boxes['A']->style->stroke, $boxes['A1']->style->stroke);
+        $this->assertNotSame($boxes['A1']->style->stroke, $boxes['A2']->style->stroke);
+        $this->assertSame($theme->accentColors[1], $boxes['A']->style->stroke);
+        $this->assertSame($theme->accentColors[2], $boxes['B1']->style->stroke);
+    }
+
     public function testTheCanvasHugsTheContentWithEvenMargins(): void
     {
         $theme = Theme::default();

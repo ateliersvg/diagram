@@ -8,8 +8,12 @@ use Atelier\Diagram\Model\DiagramModel;
 
 final readonly class MindmapDiagram implements DiagramModel
 {
+    /**
+     * @param bool $colorByDepth whether the nodes take a color per depth, as Mermaid's `colorBy: depth`, rather than per top-level branch
+     */
     public function __construct(
         public MindmapNode $root,
+        public bool $colorByDepth = false,
     ) {
     }
 

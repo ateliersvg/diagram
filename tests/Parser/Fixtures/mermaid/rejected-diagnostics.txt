@@ -259,9 +259,9 @@ Journey section "Browse" must contain at least one task [parser.semantic_error] 
   | ^^^^^^^^^^^^^^
 
 # mindmap-markdown-string
-Mindmap Markdown strings ("`...`") are not supported: write the label plainly, with <br> for a line break [parser.unsupported_syntax] at line 3
-3 |     child["`**Bold** text`"]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Mindmap Markdown strings ("`...`") are read on one line only: write the label plainly, with <br> for a line break [parser.unsupported_syntax] at line 3
+3 |     child["`**Bold** text
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 # mindmap-indentation-tabs
 Mindmap indentation must use spaces only [parser.indentation_tabs] at line 2

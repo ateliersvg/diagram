@@ -289,7 +289,7 @@ return [
     'mindmap/12' => 'strict',
     'mindmap/13' => 'strict',
     'mindmap/14' => 'strict',
-    'mindmap/15' => ['line' => 2, 'code' => 'parser.unsupported_syntax', 'message' => 'Mindmap Markdown strings ("`...`") are not supported: write the label plainly, with <br> for a line break'],
+    'mindmap/15' => ['line' => 2, 'code' => 'parser.unsupported_syntax', 'message' => 'Mindmap Markdown strings ("`...`") are read on one line only: write the label plainly, with <br> for a line break'],
     'pie/01' => 'strict',
     'pie/02' => 'strict',
     'requirement/01' => 'strict',

@@ -43,6 +43,10 @@ final class MindmapDiagramParser implements MermaidDiagramParserInterface
         if ('mindmap' !== $headerLine->content) {
             throw ParseErrors::expectedHeader($headerLine, '"mindmap"');
         }
+        // Read and checked by the preamble, from the frontmatter or an init directive.
+        if ('depth' === ($header->settings['mindmap']['colorBy'] ?? null)) {
+            $builder->colorByDepth();
+        }
 
         // A generated id keeps clear of the ids written in the source.
         preg_match_all('/^[ ]*([A-Za-z_][A-Za-z0-9_-]*)(?:\(|\[|\{\{|\))/m', $source, $written);
@@ -118,11 +122,17 @@ final class MindmapDiagramParser implements MermaidDiagramParserInterface
     private function nodeForLine(SourceLine $sourceLine): array
     {
         $content = $sourceLine->trimmed;
-        $matcher = SourceStatementMatcher::for($sourceLine);
 
+        // A Markdown string on one line is read as its text, its emphasis dropped; one over several lines is not read.
         if (str_contains($content, '"`')) {
-            throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap Markdown strings ("`...`") are not supported: write the label plainly, with <br> for a line break', ParserDiagnosticCode::UnsupportedSyntax);
+            if (1 !== preg_match('/^(.*?)"`(.*?)`"(.*)$/', $content, $markdown)) {
+                throw ParseErrors::sourceSyntax($sourceLine, 'Mindmap Markdown strings ("`...`") are read on one line only: write the label plainly, with <br> for a line break', ParserDiagnosticCode::UnsupportedSyntax);
+            }
+            $text = (string) preg_replace('/(\*\*?)(\S(?:.*?\S)?)\1/', '$2', $markdown[2]);
+            $content = '' === $markdown[1] ? $text : $markdown[1].'"'.$text.'"'.$markdown[3];
+            $sourceLine = new SourceLine($sourceLine->number, str_repeat(' ', $sourceLine->indent).$content);
         }
+        $matcher = SourceStatementMatcher::for($sourceLine);
 
         if (null !== ($match = $matcher->matchRule(self::rule(self::SHAPED, '/^([A-Za-z_][A-Za-z0-9_-]*)?(\(\(|\{\{|\[|\(|\)\)|\))(.*?)(\)\)|\}\}|\]|\)|\(\(|\()$/')))) {
             // The pattern only lets through delimiters Mermaid reads.

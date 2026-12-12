@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Parser;
 
+use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Mindmap\MindmapDiagram;
 use Atelier\Diagram\Mindmap\MindmapDiagramBuilder;
@@ -11,6 +12,7 @@ use Atelier\Diagram\Mindmap\MindmapNode;
 use Atelier\Diagram\Mindmap\MindmapShape;
 use Atelier\Diagram\Parser\MindmapDiagramParser;
 use Atelier\Diagram\Renderer\Markdown\MindmapDiagramSerializer;
+use Atelier\Diagram\Theme\Theme;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -221,9 +223,35 @@ final class MindmapDiagramParserTest extends TestCase
         }
     }
 
-    public function testRejectsMarkdownStringsWithAPreciseMessage(): void
+    public function testReadsAndWritesMermaidsColourByDepth(): void
     {
-        $this->expectExceptionMessage('Mindmap Markdown strings ("`...`") are not supported');
+        $source = "---\nconfig:\n  mindmap:\n    colorBy: depth\n---\nmindmap\n  Root\n    A\n";
+        $diagram = Diagram::fromMermaid($source);
+        $model = $diagram->getModel();
+        $this->assertInstanceOf(MindmapDiagram::class, $model);
+
+        $this->assertTrue($model->colorByDepth);
+        $this->assertSame($source, $diagram->toMermaid());
+        $this->assertFalse((new MindmapDiagramParser())->parse("%%{init: {\"mindmap\": {\"colorBy\": \"branch\"}}}%%\nmindmap\n  Root\n")->colorByDepth);
+        // One config map holds the theme and the setting.
+        $this->assertSame("---\nconfig:\n  theme: dark\n  mindmap:\n    colorBy: depth\n---\nmindmap\n  Root\n    A\n", $diagram->withTheme(Theme::dark())->toMermaid());
+        $warnings = Diagram::tryFromMermaid("%%{init: {\"mindmap\": {\"colorBy\": \"level\"}}}%%\nmindmap\n  Root\n")->getWarnings();
+        $this->assertSame(['Ignored setting mindmap.colorBy'], array_map(static fn ($warning): string => $warning->message, $warnings));
+    }
+
+    public function testReadsAMarkdownStringOnOneLineAsItsText(): void
+    {
+        $diagram = (new MindmapDiagramParser())->parse("mindmap\n  \"`The **root**`\"\n    id1[\"`**Bold** and *slanted* (text)`\"]\n    id2((\"`snake_case * 2`\"))\n");
+
+        $this->assertSame('The root', $diagram->root->label);
+        $this->assertSame(['Bold and slanted (text)', 'snake_case * 2'], array_map(static fn ($node): string => $node->label, $diagram->root->children));
+        $this->assertSame([MindmapShape::Square, MindmapShape::Circle], array_map(static fn ($node): MindmapShape => $node->shape, $diagram->root->children));
+        $this->assertSame("mindmap\n  The root\n    id1[\"Bold and slanted (text)\"]\n    id2((snake_case * 2))\n", (new MindmapDiagramSerializer())->serialize($diagram));
+    }
+
+    public function testRejectsMarkdownStringsOverSeveralLinesWithAPreciseMessage(): void
+    {
+        $this->expectExceptionMessage('Mindmap Markdown strings ("`...`") are read on one line only');
 
         (new MindmapDiagramParser())->parse("mindmap\n    id1[\"`**Root** with\na second line`\"]\n");
     }

@@ -27,7 +27,7 @@ What surrounds a diagram body is read once, for every grammar, by `Parser\Suppor
 | Syntax | Meaning |
 |---|---|
 | `---` / `title: Text` / `---` | frontmatter block before the header; the `title` key sets the diagram title (mindmap and requirement diagrams have none) |
-| `config:` / `  theme: dark` | in the frontmatter, the diagram's theme (see [Theme](#theme)); the `gitGraph` settings the [git graph](#git-graph-subset) reads; every other `config` key, and `displayMode`, is reported as a warning |
+| `config:` / `  theme: dark` | in the frontmatter, the diagram's theme (see [Theme](#theme)); the `gitGraph` settings the [git graph](#git-graph-subset) reads, and the `mindmap` setting `colorBy` the [mindmap](#mindmap-subset) reads; every other `config` key, and `displayMode`, is reported as a warning |
 | `%%{init: {"theme": "dark"}}%%` | init directive, single or double quotes, on one line or several; its `theme` is read like the frontmatter's, and wins over it |
 | `accTitle: Text` | accessible name, emitted as the SVG `<title>` |
 | `accDescr: Text` or `accDescr { ... }` | accessible description, emitted as the SVG `<desc>`; the block form keeps its line breaks |
@@ -308,8 +308,9 @@ Header: `mindmap`. Then:
 | `  id[Square]` / `id(Rounded)` / `id((Circle))` / `id))Bang((` / `id)Cloud(` / `id{{Hexagon}}` | shaped node; as in Mermaid, the opening delimiter decides, and `(` closed by anything but `)` is a cloud |
 | `  ::icon(fa fa-book)` / `  :::urgent large` | icon or classes of the node above; written back, not drawn |
 | `  id["Mermaid (in, out)"]` | quoted label, for text holding brackets |
+| `` id["`**Bold** text`"] `` | Markdown string on one line, read as its text: `Bold text`; written back plainly |
 
-Indentation is relative, in spaces. A shaped node keeps its written id, and a plain one gets a generated id. Markdown labels and multiple roots are rejected.
+Indentation is relative, in spaces. A shaped node keeps its written id, and a plain one gets a generated id. A Markdown string over several lines, and multiple roots, are rejected. The `mindmap` setting `colorBy: depth`, from the frontmatter's `config:` or an init directive, colors the nodes by depth rather than by top-level branch, as in Mermaid, and is written back to the frontmatter.
 
 ## Requirement diagram subset
 

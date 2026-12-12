@@ -33,6 +33,8 @@ final class MindmapDiagramBuilder
 
     private int $autoIdSequence = 0;
 
+    private bool $colorByDepth = false;
+
     /**
      * @param string|null  $icon    an icon font class, as Mermaid's `::icon(fa fa-book)`; written back, not drawn
      * @param list<string> $classes CSS classes, as Mermaid's `:::urgent large`; written back, not drawn
@@ -68,6 +70,17 @@ final class MindmapDiagramBuilder
     }
 
     /**
+     * Colors the nodes by their depth, as Mermaid's `colorBy: depth`, or,
+     * with false, by their top-level branch, the default.
+     */
+    public function colorByDepth(bool $byDepth = true): self
+    {
+        $this->colorByDepth = $byDepth;
+
+        return $this;
+    }
+
+    /**
      * Builds the model and wraps it, ready to render: `->diagram()->toSvg()`.
      */
     public function diagram(): Diagram
@@ -81,7 +94,7 @@ final class MindmapDiagramBuilder
             throw new InvalidArgumentException('Mindmap diagram must contain exactly one root.');
         }
 
-        return new MindmapDiagram($this->buildNode($this->rootId));
+        return new MindmapDiagram($this->buildNode($this->rootId), $this->colorByDepth);
     }
 
     /**

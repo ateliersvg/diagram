@@ -85,6 +85,9 @@ Diagram::of($diagram)->saveSvg('mindmap.svg');
   | `$icon` | `?string` | Icon font class; written back, not drawn. |
   | `$classes` | `list<string>` | CSS classes; written back, not drawn. |
 
+`colorByDepth()`
+: Colours the nodes by their depth, as Mermaid's `colorBy: depth`, rather than by their top-level branch; `false` goes back to the branches.
+
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
@@ -107,13 +110,13 @@ There is no direction or title knob: the root sits in the middle and the layout 
 
 ## Themes
 
-The root uses `accentColors[0]` for its fill and stroke, with its label in `inkOn()` of it. Each top-level branch takes the next accent, cycling over the others, as Mermaid colours its sections: its nodes are outlined in it and filled with it at 15% over the background, and its connectors are drawn in it.
+The root uses `accentColors[0]` for its fill and stroke, with its label in `inkOn()` of it. Each top-level branch takes a colour of its own, as Mermaid colours its eleven sections: the next accents, then lighter and darker versions of them, the twelfth branch starting the round again; with `colorBy: depth` (`MindmapDiagramBuilder::colorByDepth()`) each depth takes one instead, across the branches. A node is outlined in its colour and filled with it at 15% over the background, and the connector to it is drawn in it.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 
 <img src="../images/mindmap-diagram-theme.svg" alt="The same mindmap in the blueprint preset">
 
-`Theme::blueprint()` on the same tree. Branch colours cycle through `accentColors` by top-level branch.
+`Theme::blueprint()` on the same tree. Branch colours follow `accentColors` by top-level branch.
 
 ## Parse
 
@@ -124,7 +127,7 @@ $diagram = Diagram::fromMermaid($source);        // throws ParseException
 $result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
 ```
 
-Indentation is relative and uses spaces only, with one root. Markdown labels and multiple roots are rejected, never skipped. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#mindmap-subset).
+Indentation is relative and uses spaces only, with one root. A Markdown string on one line is read as its text, its emphasis dropped; one over several lines, and multiple roots, are rejected, never skipped. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#mindmap-subset).
 
 ## Debug
 

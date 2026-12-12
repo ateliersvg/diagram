@@ -12,7 +12,9 @@ final class MindmapDiagramSerializer
 {
     public function serialize(MindmapDiagram $diagram): string
     {
-        return implode("\n", ['mindmap', ...$this->nodeLines($diagram->root, 1)])."\n";
+        $settings = $diagram->colorByDepth ? ['---', 'config:', '  mindmap:', '    colorBy: depth', '---'] : [];
+
+        return implode("\n", [...$settings, 'mindmap', ...$this->nodeLines($diagram->root, 1)])."\n";
     }
 
     /**

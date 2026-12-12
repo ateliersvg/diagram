@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Layout\Mindmap;
 
 use Atelier\Diagram\Layout\Support\LabelLines;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\SeriesColors;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Mindmap\MindmapDiagram;
 use Atelier\Diagram\Mindmap\MindmapNode;
@@ -28,12 +29,16 @@ use Atelier\Layout\Text\TextMeasurerInterface;
  * Lays a mindmap out as Mermaid spreads it: the root in the middle, its
  * branches shared between the right and the left side so both hold about
  * the same height, each child one gap beyond its own parent, and every
- * top-level branch in an accent colour of its own.
+ * top-level branch, or every depth with `colorBy: depth`, in a colour of
+ * its own.
  */
 final class MindmapLayoutEngine
 {
     /** Mermaid's mindmap wrapping width, 200px, in spacing units. */
     private const float WRAP_UNITS = 25.0;
+
+    /** Mermaid's section colors past the root's, which the branches or the depths cycle through. */
+    private const int SECTIONS = 11;
 
     /** How much of the branch colour tints a node, over the background. */
     private const float TINT = 0.15;
@@ -70,20 +75,28 @@ final class MindmapLayoutEngine
         $root = $diagram->root;
         $frames = [$root->id => new Rect(0.0, 0.0, $sizes[$root->id]['width'], $sizes[$root->id]['height'])];
         $sides = $this->split($root->children, $subtreeHeights, $rowGap);
+        // The root takes the first color, then each top-level branch, or each depth, one of its own, as
+        // Mermaid's eleven section colors: the accents, then lighter and darker versions of them.
+        $depths = $diagram->colorByDepth ? self::depths($root) : [];
+        $count = $diagram->colorByDepth ? max([0, ...$depths]) : \count($root->children);
+        $series = SeriesColors::of($theme, 1 + min(max(1, $count), self::SECTIONS));
+        $section = static fn (int $index): string => $series[1 + $index % self::SECTIONS];
         /** @var array<string, array{0: int, 1: string}> $branches side (1 right, -1 left) and colour of every non-root node */
         $branches = [];
-        $accents = $theme->accentColors;
         foreach ($root->children as $index => $child) {
-            $branches[$child->id] = [$index < $sides ? 1 : -1, $accents[1 === \count($accents) ? 0 : 1 + $index % (\count($accents) - 1)]];
+            $branches[$child->id] = [$index < $sides ? 1 : -1, $section($index)];
         }
         foreach ([1 => \array_slice($root->children, 0, $sides), -1 => \array_slice($root->children, $sides)] as $side => $children) {
             $this->placeChildren($children, $frames[$root->id], $side, $sizes, $subtreeHeights, $rowGap, $theme, $frames);
         }
 
-        // Every node inherits the side and the colour of its top-level branch.
+        // Every node inherits the side and the colour of its top-level branch, or takes the colour of its depth.
         foreach ($diagram->nodesDepthFirst() as $node) {
             foreach ($node->children as $child) {
                 $branches[$child->id] ??= $branches[$node->id];
+                if ($diagram->colorByDepth) {
+                    $branches[$child->id][1] = $section($depths[$child->id] - 1);
+                }
             }
         }
 
@@ -109,7 +122,7 @@ final class MindmapLayoutEngine
         foreach ($diagram->nodesDepthFirst() as $node) {
             $frame = $frames[$node->id];
             $isRoot = $node === $root;
-            $accent = $isRoot ? $accents[0] : $branches[$node->id][1];
+            $accent = $isRoot ? $series[0] : $branches[$node->id][1];
             $fill = $isRoot ? $accent : Contrast::over($accent, self::TINT, $theme->backgroundColor);
             $style = new ShapeStyle(fill: $fill, stroke: $accent, strokeWidth: $theme->strokeWidth);
             $label = $labels[$node->id];
@@ -119,6 +132,21 @@ final class MindmapLayoutEngine
         }
 
         return new Scene($width, $height, $theme->backgroundColor, $nodes);
+    }
+
+    /**
+     * How deep each node stands, the root at 0.
+     *
+     * @return array<string, int>
+     */
+    private static function depths(MindmapNode $node, int $depth = 0): array
+    {
+        $depths = [$node->id => $depth];
+        foreach ($node->children as $child) {
+            $depths = [...$depths, ...self::depths($child, $depth + 1)];
+        }
+
+        return $depths;
     }
 
     /**

@@ -42,10 +42,12 @@ final readonly class Preamble
 
     /**
      * The diagram settings a grammar reads, by diagram key, each with the
-     * type it takes. The others are reported as ignored.
+     * type it takes: `a|b` takes one of those words. The others are
+     * reported as ignored.
      */
     private const array DIAGRAM_SETTINGS = [
         'gitGraph' => ['mainBranchName' => 'name', 'mainBranchOrder' => 'int', 'showBranches' => 'bool', 'showCommitLabel' => 'bool'],
+        'mindmap' => ['colorBy' => 'branch|depth'],
     ];
 
     /**
@@ -319,7 +321,8 @@ final readonly class Preamble
         return match ($type) {
             'bool' => ['true' => true, 'false' => false][strtolower($text)] ?? null,
             'int' => 1 === preg_match('/^-?\d+$/', $text) ? (int) $text : null,
-            default => 1 === preg_match('/^\S+$/', $text) ? $text : null,
+            'name' => 1 === preg_match('/^\S+$/', $text) ? $text : null,
+            default => \in_array($text, explode('|', $type), true) ? $text : null,
         };
     }
 
