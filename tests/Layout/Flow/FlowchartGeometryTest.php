@@ -221,6 +221,26 @@ final class FlowchartGeometryTest extends TestCase
         }
     }
 
+    #[DataProvider('sources')]
+    public function testEdgeLabelsKeepClearOfTheOtherEdges(string $source): void
+    {
+        $flowchart = (new FlowchartParser())->parse($source);
+        $arrangement = (new FlowchartLayoutEngine())->arrange($flowchart, Theme::default());
+
+        $this->assertCount(\count(array_filter($flowchart->edges, static fn ($edge): bool => null !== $edge->label)), $arrangement->labelFrames);
+        foreach ($arrangement->labelFrames as $index => $label) {
+            foreach ($arrangement->connections as $other => $connection) {
+                if ($other === $index) {
+                    continue;
+                }
+                $points = $connection->points;
+                for ($i = 1, $n = \count($points); $i < $n; ++$i) {
+                    $this->assertFalse(self::crossesInside($points[$i - 1], $points[$i], $label), \sprintf('the label of edge %d covers edge %d', $index, $other));
+                }
+            }
+        }
+    }
+
     /**
      * @return iterable<string, array{string}>
      */

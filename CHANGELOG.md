@@ -92,6 +92,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 - Flowchart edges leave and enter their nodes along the flow, bend at levels of their own between ranks, end on the shape's outline and run beside the ranks they skip, so they no longer cross nodes or end in sideways arrowheads; edge labels get room of their own; subgraphs are laid out with their nodes, keeping non-members out, nested frames inset and each title clear, and a node listed in two subgraphs goes to the first to close, as in Mermaid
 - A flowchart edge sent around a node in its way ran along the borders of its source and target, and ended in a sideways arrowhead
+- A flowchart edge label could sit over the segments of another edge, as on the far exit of a decision with a long label
 - ER relationships serialized with a left-hand token Mermaid rejects: `A o{--|| B` is now `A }o--|| B`; the mirrored spelling still parses
 - A state diagram read back from Mermaid kept its states in another order when a transition reached a labelled state declared after it
 - A class relation detouring inside one row could run above the drawing, and a widened class diagram left its title off-centre
