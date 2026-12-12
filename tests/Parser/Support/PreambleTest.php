@@ -86,7 +86,7 @@ final class PreambleTest extends TestCase
         } catch (ParseException $exception) {
             $this->assertSame(2, $exception->getLineNumber());
             $this->assertSame('parser.unsupported_syntax', $exception->getDiagnostic()->code);
-            $this->assertStringStartsWith(\sprintf('Mermaid reads no accTitle or accDescr in a %s diagram; parse with strict: false', $header), $exception->getMessage());
+            $this->assertStringStartsWith(\sprintf('Mermaid reads no %s in a %s diagram; parse with strict: false', str_starts_with($header, 'block') ? 'accTitle or accDescr' : 'accDescr block', $header), $exception->getMessage());
         }
     }
 
@@ -112,7 +112,35 @@ final class PreambleTest extends TestCase
         yield 'block title' => ['block-beta', 'accTitle: Blocks'];
         yield 'block description' => ['block', 'accDescr: Blocks'];
         yield 'mindmap description block' => ['mindmap', "accDescr {\n        Ideas\n    }"];
+        yield 'kanban description block' => ['kanban', "accDescr {\n        Board\n    }"];
+    }
+
+    /**
+     * Mermaid reads a one-line accTitle or accDescr in a mindmap or a
+     * kanban board as a node or a card, like any other text.
+     */
+    #[DataProvider('grammarsReadingAccessibilityAsText')]
+    public function testAMindmapOrKanbanKeepsAOneLineAccessibilityStatementAsText(string $header, string $statement): void
+    {
+        foreach ([true, false] as $strict) {
+            $preamble = Preamble::read($header."\n    A\n        ".$statement."\n", strict: $strict);
+
+            $this->assertNull($preamble->accessibleTitle);
+            $this->assertNull($preamble->accessibleDescription);
+            $this->assertSame($header."\n    A\n        ".$statement, $preamble->source);
+            $this->assertSame([], $preamble->warnings);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function grammarsReadingAccessibilityAsText(): iterable
+    {
+        yield 'mindmap title' => ['mindmap', 'accTitle: Ideas'];
+        yield 'mindmap description' => ['mindmap', 'accDescr: Ideas'];
         yield 'kanban title' => ['kanban', 'accTitle: Board'];
+        yield 'kanban description' => ['kanban', 'accDescr : Board'];
     }
 
     public function testCapturesAMultiLineAccessibleDescription(): void

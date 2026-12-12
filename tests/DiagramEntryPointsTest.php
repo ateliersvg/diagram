@@ -160,8 +160,9 @@ final class DiagramEntryPointsTest extends TestCase
 
     /**
      * Mermaid has no accTitle or accDescr in a block diagram, a mindmap or a
-     * kanban board: it rejects them in the first two, and reads them as a
-     * card in the third. The SVG keeps them.
+     * kanban board: it rejects them in the first, and reads them as a node
+     * or a card in the other two. toMermaid() leaves them out; the SVG
+     * keeps them.
      *
      * @param \Closure(): Diagram $diagram
      */
@@ -184,6 +185,21 @@ final class DiagramEntryPointsTest extends TestCase
             $this->assertStringContainsString("    accTitle: Overview\n    accDescr: What it shows\n", $mermaid);
         }
         $this->assertSame($mermaid, Diagram::fromMermaid($mermaid)->toMermaid());
+    }
+
+    /**
+     * As in Mermaid, a one-line accTitle in a mindmap is a node, and in a
+     * kanban board a card, written back as such.
+     */
+    public function testAMindmapOrKanbanReadsAnAccessibilityLineAsText(): void
+    {
+        $mindmap = Diagram::fromMermaid("mindmap\n  root\n    accTitle: Hello\n");
+        $this->assertSame("mindmap\n  root\n    accTitle: Hello\n", $mindmap->toMermaid());
+        $this->assertStringContainsString('>accTitle: Hello</text>', $mindmap->toSvg());
+        $this->assertStringNotContainsString('<title>', $mindmap->toSvg());
+
+        $kanban = Diagram::fromMermaid("kanban\n  todo[Todo]\n    accDescr: Hello\n");
+        $this->assertSame("kanban\n    todo[Todo]\n        card1[accDescr: Hello]\n", $kanban->toMermaid());
     }
 
     public function testHeaderResolutionReadsThePreambleWhenNoHeaderIsGiven(): void

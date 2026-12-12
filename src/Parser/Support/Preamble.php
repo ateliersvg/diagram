@@ -59,11 +59,18 @@ final readonly class Preamble
     private const array TERMINATED_GRAMMARS = ['flowchart', 'graph', 'sequenceDiagram', 'erDiagram', 'requirementDiagram'];
 
     /**
-     * Grammars whose Mermaid lexer has no accTitle or accDescr: Mermaid
-     * rejects them in a block diagram or a mindmap, and reads them as a
-     * card in a kanban board.
+     * Grammars that read no accTitle or accDescr: Mermaid rejects them in
+     * a block diagram, and in a mindmap or a kanban board reads a one-line
+     * one as a node or a card, like any other text, and rejects an
+     * accDescr block.
      */
     private const array WITHOUT_ACCESSIBILITY = ['block', 'block-beta', 'mindmap', 'kanban'];
+
+    /**
+     * Of those, the grammars that read a one-line accTitle or accDescr as
+     * a node or a card.
+     */
+    private const array ACCESSIBILITY_AS_TEXT = ['mindmap', 'kanban'];
 
     /**
      * Grammars that read their style statements, and those statements: in
@@ -224,10 +231,14 @@ final readonly class Preamble
             }
 
             $readsAccessibility = self::readsAccessibility($keyword);
+            if (!$readsAccessibility && \in_array($keyword, self::ACCESSIBILITY_AS_TEXT, true) && 1 === preg_match('/^acc(?:Title|Descr)\s*:/', $trimmed)) {
+                // A node or a card, as Mermaid reads it.
+                continue;
+            }
             if (!$readsAccessibility && 1 === preg_match('/^acc(?:Title\s*:|Descr\s*[:{])/', $trimmed)) {
                 $start = new Line($index + 1, $trimmed);
                 if ($strict) {
-                    throw ParseErrors::syntax($start, \sprintf('Mermaid reads no accTitle or accDescr in a %s diagram; parse with strict: false to drop it', $keyword), ParserDiagnosticCode::UnsupportedSyntax);
+                    throw ParseErrors::syntax($start, \sprintf('Mermaid reads no %s in a %s diagram; parse with strict: false to drop it', \in_array($keyword, self::ACCESSIBILITY_AS_TEXT, true) ? 'accDescr block' : 'accTitle or accDescr', $keyword), ParserDiagnosticCode::UnsupportedSyntax);
                 }
                 $warnings[] = self::ignored($start, 'accessibility statement, which Mermaid does not read in a '.$keyword.' diagram');
             }

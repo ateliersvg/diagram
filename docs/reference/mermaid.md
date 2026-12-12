@@ -95,14 +95,14 @@ What surrounds a diagram body is read the same way for every grammar, whether th
 | `---` / `title: Text` / `---` | frontmatter before the header; `title` sets the title. A mindmap has none, as in Mermaid: its `title` is dropped with an `Ignored setting title` warning |
 | `config:` / `  theme: dark` | in the frontmatter: the [theme](#theme); the git graph reads some `gitGraph` settings and the mindmap `colorBy` (see their pages); every other key, and `displayMode`, is reported as a warning |
 | `%%{init: {"theme": "dark"}}%%` | init directive, in single or double quotes, on one line or several; its `theme` wins over the frontmatter's |
-| `accTitle: Text` | accessible name: the SVG `<title>`; not in block, mindmap or kanban, whose Mermaid grammars have none: a strict parse rejects it, a lenient one drops it with a warning |
-| `accDescr: Text` or `accDescr { … }` | accessible description: the SVG `<desc>`; the block form keeps its line breaks; the same grammars as `accTitle` |
+| `accTitle: Text` | accessible name: the SVG `<title>`; not in block, mindmap or kanban, whose Mermaid grammars have none: in a block diagram a strict parse rejects it and a lenient one drops it with a warning; in a mindmap or a kanban board it is a node or a card, as Mermaid reads it |
+| `accDescr: Text` or `accDescr { … }` | accessible description: the SVG `<desc>`; the block form keeps its line breaks; the same grammars as `accTitle`, but Mermaid rejects the block form in a mindmap or a kanban board too |
 | `%% note` | a comment, on a line of its own. After a statement, `%%` is rejected, except in text that runs to the end of the line, where it is kept as text: sequence messages and notes, ER relationship labels, timeline events, journey tasks, mindmap and kanban labels |
 | `A --> B;` | the `;` that ends a statement, in flowchart, sequence, ER and requirement diagrams; elsewhere `;` is text |
 
 Line numbers in diagnostics always count from the first line of the source as written.
 
-`Diagram::describedAs(title:, description:)` sets the accessible name and description of a diagram built in PHP. `toMermaid()` writes them back as `accTitle` and `accDescr` after the header, except in a block diagram, mindmap or kanban board, where Mermaid has no place for them; a description on several lines becomes an `accDescr { }` block, so it cannot hold `}`. See [Accessibility](../guides/accessibility.md).
+`Diagram::describedAs(title:, description:)` sets the accessible name and description of a diagram built in PHP. `toMermaid()` writes them back as `accTitle` and `accDescr` after the header, except in a block diagram, mindmap or kanban board, where Mermaid has no place for them: there they are left out, and kept in the SVG only; a description on several lines becomes an `accDescr { }` block, so it cannot hold `}`. See [Accessibility](../guides/accessibility.md).
 
 ## Theme
 
@@ -163,7 +163,7 @@ Ignored presentation statement [parser.ignored_statement] at line 3
 | state, ER | a `classDef`, `class` or `style` that a strict parse rejects, and the `:::name` of such a statement |
 | class | `click`, `link`, `callback`, a `classDef`, `cssClass` or `style` that a strict parse rejects, and the `:::name` of such a statement |
 | block | a `classDef`, `class` or `style` that a strict parse rejects, and `accTitle` / `accDescr` |
-| mindmap, kanban | `accTitle` / `accDescr` |
+| mindmap, kanban | an `accDescr { … }` block |
 | sequence | `link`, `links`, `properties` |
 | gantt | `click`, `topAxis`, and a `todayMarker` other than `off` |
 | C4 | the `Update*()` macros |
