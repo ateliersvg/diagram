@@ -96,6 +96,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 ### Fixed
 
+- A relationship label inside a C4 boundary, or an edge label inside a flowchart subgraph with a `fill` style, sat on a patch of the page colour; its halo takes the fill of the innermost boundary or subgraph holding it
 - State transitions at a choice, or at the start or end, stopped on the square around the diamond or circle, short of the shape when off its middle; they end on the diamond or circle, as flowchart edges end on their shapes
 - A flowchart subgraph whose id is listed inside another subgraph nests in it, as in Mermaid, instead of failing with "references unknown node"; a subgraph that lists only itself, or only subgraphs that end up elsewhere, is drawn as a box with its title
 - Flowchart edges leave and enter their nodes along the flow, bend at levels of their own between ranks, end on the shape's outline and run beside the ranks they skip, so they no longer cross nodes or end in sideways arrowheads; edge labels get room of their own; subgraphs are laid out with their nodes, keeping non-members out, nested frames inset and each title clear, and a node listed in two subgraphs goes to the first to close, as in Mermaid

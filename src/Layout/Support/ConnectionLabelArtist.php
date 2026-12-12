@@ -116,7 +116,11 @@ final readonly class ConnectionLabelArtist
     /**
      * The label's halo and text, and the frame of the halo, placed clear of
      * what the space holds but the segments of the label's own edge. The
-     * frame does not join the space: the caller adds it once kept.
+     * frame does not join the space: the caller adds it once kept. A halo
+     * in one of the $grounds, areas filled in another colour than the page
+     * such as a cluster, takes the colour of the innermost holding it.
+     *
+     * @param list<array{0: Rect, 1: string}> $grounds innermost last
      *
      * @return array{frame: Rect, nodes: list<NodeInterface>}
      */
@@ -128,6 +132,7 @@ final readonly class ConnectionLabelArtist
         TextStyle $textStyle,
         ConnectionLabelPlacement $placement = ConnectionLabelPlacement::Centered,
         ?int $owner = null,
+        array $grounds = [],
     ): array {
         $unit = $theme->spacingUnit;
         [$size, $metrics, $safeTextWidth] = $this->measured($text, $unit, $textStyle);
@@ -156,7 +161,7 @@ final readonly class ConnectionLabelArtist
                 foreach (self::ALONG as $along) {
                     $frame = self::frameOn($connection->segmentAt($index), $candidate, $size, $padding, $along);
                     if ($space->isFree($frame, $owner)) {
-                        return $this->drawn($text, $frame, $metrics, $safeTextWidth, $theme, $textStyle);
+                        return $this->drawn($text, $frame, $metrics, $safeTextWidth, $theme, $textStyle, $grounds);
                     }
                     $candidates[] = $frame;
                 }
@@ -170,7 +175,7 @@ final readonly class ConnectionLabelArtist
             }
         }
 
-        return $this->drawn($text, $best[1], $metrics, $safeTextWidth, $theme, $textStyle);
+        return $this->drawn($text, $best[1], $metrics, $safeTextWidth, $theme, $textStyle, $grounds);
     }
 
     /**
@@ -215,10 +220,19 @@ final readonly class ConnectionLabelArtist
     }
 
     /**
+     * @param list<array{0: Rect, 1: string}> $grounds innermost last
+     *
      * @return array{frame: Rect, nodes: list<NodeInterface>}
      */
-    private function drawn(string $text, Rect $frame, TextBlockMetrics $metrics, float $safeTextWidth, Theme $theme, TextStyle $textStyle): array
+    private function drawn(string $text, Rect $frame, TextBlockMetrics $metrics, float $safeTextWidth, Theme $theme, TextStyle $textStyle, array $grounds = []): array
     {
+        $fill = $theme->backgroundColor;
+        [$cx, $cy] = [$frame->x + $frame->width / 2.0, $frame->y + $frame->height / 2.0];
+        foreach ($grounds as [$area, $color]) {
+            if ($cx >= $area->x && $cx <= $area->right() && $cy >= $area->y && $cy <= $area->bottom()) {
+                $fill = $color;
+            }
+        }
         $unit = $theme->spacingUnit;
         $textFrame = new Rect(
             $frame->x + self::HORIZONTAL_PADDING_UNITS * $unit,
@@ -239,7 +253,7 @@ final readonly class ConnectionLabelArtist
                 $frame->y,
                 $frame->width,
                 $frame->height,
-                new ShapeStyle(fill: $theme->backgroundColor, opacity: 0.96),
+                new ShapeStyle(fill: $fill, opacity: 0.96),
                 cornerRadius: self::CORNER_RADIUS_UNITS * $unit,
             ),
         ];

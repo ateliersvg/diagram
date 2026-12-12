@@ -247,6 +247,16 @@ final class FlowchartLayoutEngine
                 $space->add($border);
             }
         }
+        // A label in a subgraph filled in a colour of its own takes that colour.
+        $grounds = [];
+        foreach ($placed->clusters as $id => $frame) {
+            $fill = $flowchart->styles->forElement((string) $id)?->fill();
+            if (null !== $fill) {
+                $grounds[$clusters->depths[$id] ?? 0][] = [$frame, $fill];
+            }
+        }
+        ksort($grounds);
+        $grounds = array_merge(...array_values($grounds));
         $labels = [];
         $labelFrames = [];
         foreach ($flowchart->edges as $index => $edge) {
@@ -254,7 +264,7 @@ final class FlowchartLayoutEngine
                 continue;
             }
             $color = $flowchart->styles->forLink($index)?->color();
-            $label = $this->connectionLabels->place($edge->label->text, $onOutlines[$index], $space, $theme, null === $color ? $labelStyle : new TextStyle($labelStyle->fontFamily, $labelStyle->fontSize, $labelStyle->fontWeight, $labelStyle->anchor, $color), $edge->from === $edge->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered, $index);
+            $label = $this->connectionLabels->place($edge->label->text, $onOutlines[$index], $space, $theme, null === $color ? $labelStyle : new TextStyle($labelStyle->fontFamily, $labelStyle->fontSize, $labelStyle->fontWeight, $labelStyle->anchor, $color), $edge->from === $edge->to ? ConnectionLabelPlacement::Below : ConnectionLabelPlacement::Centered, $index, $grounds);
             $labels[$index] = $label['nodes'];
             $space->add($labelFrames[$index] = $label['frame']);
         }

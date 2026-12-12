@@ -220,4 +220,24 @@ final class C4LayoutEngineTest extends TestCase
         $this->assertStringContainsString('    Container_Boundary(c, "Core") {', (new C4DiagramSerializer())->serialize($diagram));
         $this->assertStringContainsString('    Boundary(g, "Group") {', (new C4DiagramSerializer())->serialize($diagram));
     }
+
+    public function testALabelInABoundaryTakesTheBoundarysFill(): void
+    {
+        $diagram = (new C4DiagramParser())->parse("C4Container\n    Person(u, \"User\")\n    Container_Boundary(c, \"Core\") {\n        Container(a, \"A\")\n        Container(b, \"B\")\n    }\n    System_Ext(e, \"Mail\")\n    Rel(u, a, \"uses\")\n    Rel(u, e, \"outside\")\n    Rel(a, b, \"inside\")\n");
+        $theme = Theme::default()->withNodeFillColor('#fafaf0');
+        $scene = (new C4LayoutEngine())->layout($diagram, $theme);
+
+        $halos = [];
+        foreach ($scene->nodes as $node) {
+            if ($node instanceof RectNode && 0.96 === $node->style->opacity) {
+                foreach (['outside', 'inside'] as $label) {
+                    $text = self::textFrame($scene, $label);
+                    if ($text->x >= $node->x && $text->right() <= $node->x + $node->width) {
+                        $halos[$label] = $node->style->fill;
+                    }
+                }
+            }
+        }
+        $this->assertSame(['outside' => $theme->backgroundColor, 'inside' => '#fafaf0'], $halos);
+    }
 }

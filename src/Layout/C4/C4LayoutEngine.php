@@ -128,9 +128,12 @@ final class C4LayoutEngine
         }
 
         // Labels keep off the elements, the boundary titles and the other relationships.
+        // A label in a boundary takes the boundary's fill.
         $space = LabelSpace::of($elementFrames, 8.0 * $su)->within(new Rect(0.0, 0.0, $width, $height));
+        $grounds = [];
         foreach ($diagram->boundaries as $boundary) {
             if (isset($placed->clusters[$boundary->id])) {
+                $grounds[] = [$placed->clusters[$boundary->id], $theme->nodeFillColor];
                 $nodes = [...$nodes, ...$this->boundaryNodes($placed->clusters[$boundary->id], $placed->clusterTitles[$boundary->id], $boundary, $theme, $boundaryStyle)];
                 $space->add($placed->clusterTitles[$boundary->id]);
             }
@@ -145,7 +148,7 @@ final class C4LayoutEngine
             $connection = $placed->connections[$position];
             $nodes = [...$nodes, ...$this->relationshipNodes($connection, $theme)];
             if (isset($labelRoom[$position])) {
-                $label = $this->connectionLabels->place(self::label($relationship), $connection, $space, $theme, $labelStyle, owner: $position);
+                $label = $this->connectionLabels->place(self::label($relationship), $connection, $space, $theme, $labelStyle, owner: $position, grounds: $grounds);
                 $space->add($label['frame']);
                 $relationshipLabelNodes = [...$relationshipLabelNodes, ...$label['nodes']];
             }
