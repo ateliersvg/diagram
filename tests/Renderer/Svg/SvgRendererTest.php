@@ -22,6 +22,7 @@ use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Tests\ExampleFixtures;
 use Atelier\Svg\Document;
+use Atelier\Svg\Dumper\CompactXmlDumper;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -62,10 +63,31 @@ final class SvgRendererTest extends TestCase
         $svg = (new SvgRenderer())->render($scene);
 
         $this->assertStringContainsString('<pattern', $svg);
-        $this->assertStringContainsString('id="adi-bg-grid"', $svg);
-        $this->assertStringContainsString('fill="url(#adi-bg-grid)"', $svg);
-        $this->assertStringContainsString('id="adi-bg-grid-major"', $svg);
-        $this->assertStringContainsString('fill="url(#adi-bg-grid-major)"', $svg);
+        $this->assertSame(1, preg_match('/id="(adi-bg-grid-[0-9a-f]{10})"/', $svg, $id));
+        $this->assertStringContainsString('fill="url(#'.$id[1].')"', $svg);
+        $this->assertStringContainsString('id="'.$id[1].'-major"', $svg);
+        $this->assertStringContainsString('fill="url(#'.$id[1].'-major)"', $svg);
+    }
+
+    /**
+     * Two inline SVGs with different backgrounds keep their own pattern, and
+     * Document::prefixAllIds() renames the patterns with their uses.
+     */
+    public function testPatternIdsFollowWhatTheyDrawAndTheDocumentPrefix(): void
+    {
+        $scene = static fn (string $color): Scene => new Scene(100.0, 100.0, '#ffffff', [new RectNode(0.0, 0.0, 10.0, 10.0, new ShapeStyle(fill: '#fff', hatch: '#000'))], backgroundPattern: new BackgroundPattern(PatternKind::Grid, $color, majorColor: '#000', majorSize: 80.0));
+        $renderer = new SvgRenderer();
+
+        $id = static fn (string $svg): string => preg_match('/id="(adi-bg-[^"]+)"/', $svg, $match) ? $match[1] : '';
+        $this->assertNotSame($id($renderer->render($scene('#111111'))), $id($renderer->render($scene('#222222'))));
+
+        $svg = (new CompactXmlDumper())->dump($renderer->renderToDocument($scene('#111111'))->prefixAllIds('one-'));
+        preg_match_all('/id="([^"]+)"/', $svg, $ids);
+        $this->assertCount(3, $ids[1]);
+        foreach ($ids[1] as $id) {
+            $this->assertStringStartsWith('one-adi-', $id);
+            $this->assertStringContainsString('url(#'.$id.')', $svg);
+        }
     }
 
     public function testDotsBackgroundPatternEmitsASinglePattern(): void
@@ -80,8 +102,8 @@ final class SvgRendererTest extends TestCase
 
         $svg = (new SvgRenderer())->render($scene);
 
-        $this->assertStringContainsString('id="adi-bg-dots"', $svg);
-        $this->assertStringContainsString('fill="url(#adi-bg-dots)"', $svg);
+        $this->assertSame(1, preg_match('/id="(adi-bg-dots-[0-9a-f]{10})"/', $svg, $id));
+        $this->assertStringContainsString('fill="url(#'.$id[1].')"', $svg);
         $this->assertStringNotContainsString('adi-bg-dots-major', $svg);
     }
 

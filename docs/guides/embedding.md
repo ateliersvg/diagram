@@ -227,7 +227,7 @@ Inline, a web font of the page can be used: name it in the theme with `withFont(
 
 Several inline SVGs can share a page. Each one sets its own colours in attributes, so their themes do not mix.
 
-A theme with a background pattern defines it with an id fixed by its kind: `adi-bg-grid` or `adi-bg-dots`. Two inline diagrams with different grids on one page both draw the first one's; give them the same pattern, or use images. Pie hatches take ids derived from their colours and angle, so two equal ids always draw equal hatches.
+A background pattern and a pie hatch take an id derived from what they draw, such as `adi-bg-grid-5d3f41f69f`, so two equal ids on one page always draw the same thing. `toSvgDocument()->prefixAllIds()` renames them with their uses, to keep each diagram's ids its own.
 
 ## Caching
 

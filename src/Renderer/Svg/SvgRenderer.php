@@ -97,7 +97,9 @@ final class SvgRenderer implements RendererInterface
      */
     private function renderBackgroundPattern(Builder $builder, float $width, float $height, BackgroundPattern $pattern): void
     {
-        $baseId = 'adi-bg-'.$pattern->kind->value;
+        // Named after what it draws, as the hatches are: two inline SVGs with
+        // different backgrounds keep their own.
+        $baseId = 'adi-bg-'.$pattern->kind->value.'-'.substr(hash('sha1', serialize($pattern)), 0, 10);
         $this->buildPatternLayer($builder->getDocument(), $baseId, $pattern->kind, $pattern->color, $pattern->size, $pattern->lineWidth, $pattern->opacity);
         $this->fillCanvasWithPattern($builder, $width, $height, $baseId);
 
@@ -134,6 +136,8 @@ final class SvgRenderer implements RendererInterface
         }
 
         $pattern->addToDefs();
+        // Registered, so that Document::prefixAllIds() renames it and its uses.
+        $document->registerElementId($id, $pattern->getPattern());
     }
 
     private function stylePatternShape(RectElement|CircleElement $shape, string $color, ?float $opacity): void
@@ -158,13 +162,14 @@ final class SvgRenderer implements RendererInterface
             $line = new RectElement();
             $line->setX('0')->setY('0')->setWidth('1')->setHeight('8');
             $line->setAttribute('fill', $hatch);
-            PatternBuilder::create($document, $id)
+            $pattern = PatternBuilder::create($document, $id)
                 ->size(8, 8)
                 ->units('userSpaceOnUse')
                 ->transform(\sprintf('rotate(%s)', $this->format($angle)))
                 ->addElement($background)
                 ->addElement($line)
                 ->addToDefs();
+            $document->registerElementId($id, $pattern->getPattern());
             $this->hatches[$id] = true;
         }
 

@@ -84,6 +84,7 @@ Entries marked **Breaking** can need a change to code, to Mermaid sources or to 
 
 ### Fixed
 
+- SVG background patterns take an id derived from what they draw instead of `adi-bg-grid` / `adi-bg-dots`, so two inline diagrams with different backgrounds keep their own, and `Document::prefixAllIds()` now renames background and hatch patterns with their uses
 - `classDiagram-v2` is read as a class diagram header, as Mermaid reads it; the list of headers in an unknown-header message names it
 - C4 `$sprite`, `$tags` and `$link` are read as Mermaid reads them, kept in a new `C4Attributes` and written back, instead of being drawn as text or rejected; a parse warns when one names a shape Mermaid would draw, and a double quote inside a C4 text gets a message that says Mermaid ends the text there
 - A requirement relationship to an unknown node, and an ER class named with a word Mermaid reads as a keyword, were reported at line 1; they are now reported at the line of the statement, and lenient mode drops such an ER class statement as it drops the other style statements it rejects
