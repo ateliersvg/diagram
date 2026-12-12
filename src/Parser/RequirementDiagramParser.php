@@ -10,6 +10,7 @@ use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Parser\Support\IdentifierPattern;
 use Atelier\Diagram\Parser\Support\LineParserRunner;
 use Atelier\Diagram\Parser\Support\ParseErrors;
+use Atelier\Diagram\Parser\Support\ParserDiagnosticCode;
 use Atelier\Diagram\Parser\Support\ParserInputLimits;
 use Atelier\Diagram\Parser\Support\ParserValues;
 use Atelier\Diagram\Parser\Support\StatementMatcher;
@@ -34,27 +35,45 @@ final class RequirementDiagramParser implements MermaidDiagramParserInterface
     {
         [$source, $header] = HeaderParser::resolve($source, $limits, $header);
         $blocks = new BlockScanner();
+        // Nodes declared, and each relationship with its line: a
+        // relationship may name a node declared after it, so they are
+        // checked once the source is read, at their own line.
+        /** @var array<string, true> $declared */
+        $declared = [];
+        /** @var list<array{0: Line, 1: array{string, string}}> $links */
+        $links = [];
         $runner = LineParserRunner::exact(['requirementDiagram'], '"requirementDiagram"');
 
         return $runner->parseWithHeader(
             $source,
             new RequirementDiagramBuilder(),
-            function (RequirementDiagramBuilder $builder, Line $line) use ($blocks): void {
-                $this->parseLine($builder, $line, $blocks);
+            function (RequirementDiagramBuilder $builder, Line $line) use ($blocks, &$declared, &$links): void {
+                $this->parseLine($builder, $line, $blocks, $declared, $links);
             },
             static fn (RequirementDiagramBuilder $builder): RequirementDiagram => $builder->build(),
             $header,
-            static function (RequirementDiagramBuilder $_builder, Line $_header) use ($blocks): void {
+            static function (RequirementDiagramBuilder $_builder, Line $_header) use ($blocks, &$declared, &$links): void {
                 $frame = $blocks->current();
                 if (null !== $frame) {
                     throw ParseErrors::unclosedBlock($frame->startLine, \sprintf('requirement diagram node "%s"', $frame->id), $blocks->lastLine());
+                }
+                foreach ($links as [$line, $ends]) {
+                    foreach ($ends as $end) {
+                        if (!isset($declared[$end])) {
+                            throw ParseErrors::syntax($line, \sprintf('Requirement relationship references unknown node "%s"', $end), ParserDiagnosticCode::SemanticError);
+                        }
+                    }
                 }
             },
             $limits,
         );
     }
 
-    private function parseLine(RequirementDiagramBuilder $builder, Line $line, BlockScanner $blocks): void
+    /**
+     * @param array<string, true>                            $declared
+     * @param list<array{0: Line, 1: array{string, string}}> $links
+     */
+    private function parseLine(RequirementDiagramBuilder $builder, Line $line, BlockScanner $blocks, array &$declared, array &$links): void
     {
         $blocks->observe($line);
 
@@ -86,6 +105,7 @@ final class RequirementDiagramParser implements MermaidDiagramParserInterface
 
         if (null !== $match = $matcher->matchRule(self::rule(self::NODE, '/^(requirement|element)\s+('.$id.')\s*\{$/'))) {
             $builder->node($match->get(2), RequirementNodeKind::fromKeyword($match->get(1)));
+            $declared[$match->get(2)] = true;
             $blocks->begin('node', $match->get(2), $match->get(2), $line);
 
             return;
@@ -93,6 +113,7 @@ final class RequirementDiagramParser implements MermaidDiagramParserInterface
 
         if (null !== $match = $matcher->matchRule(self::rule(self::RELATIONSHIP, '/^('.$id.')\s+-\s+('.RequirementRelationshipKind::pattern().')\s+->\s+('.$id.')$/'))) {
             $builder->relationship($match->get(1), RequirementRelationshipKind::fromToken($match->get(2)), $match->get(3));
+            $links[] = [$line, [$match->get(1), $match->get(3)]];
 
             return;
         }
@@ -100,6 +121,7 @@ final class RequirementDiagramParser implements MermaidDiagramParserInterface
         // Written the other way round, as Mermaid allows: `b <- satisfies - a`.
         if (null !== $match = $matcher->matchRule(self::rule(self::REVERSED_RELATIONSHIP, '/^('.$id.')\s+<-\s+('.RequirementRelationshipKind::pattern().')\s+-\s+('.$id.')$/'))) {
             $builder->relationship($match->get(3), RequirementRelationshipKind::fromToken($match->get(2)), $match->get(1));
+            $links[] = [$line, [$match->get(3), $match->get(1)]];
 
             return;
         }

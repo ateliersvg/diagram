@@ -60,7 +60,7 @@ return [
     'mindmap-duplicate-root' => ['code' => 'parser.semantic_error', 'startLine' => 3, 'endLine' => 3, 'source' => '  root((Other))'],
     'requirement-unsupported-syntax' => ['code' => 'parser.unsupported_syntax'],
     'requirement-empty-diagram' => ['code' => 'parser.semantic_error', 'startLine' => 1, 'endLine' => 1, 'source' => 'requirementDiagram'],
-    'requirement-unknown-relationship-node' => ['code' => 'parser.semantic_error', 'startLine' => 1, 'endLine' => 1, 'source' => 'requirementDiagram'],
+    'requirement-unknown-relationship-node' => ['code' => 'parser.semantic_error', 'startLine' => 5, 'endLine' => 5, 'source' => 'cart - satisfies -> checkout'],
     'requirement-duplicate-node-kind' => ['code' => 'parser.semantic_error', 'startLine' => 5, 'endLine' => 5, 'source' => 'element checkout {'],
     'requirement-unclosed-node-span' => ['code' => 'parser.unclosed_block', 'startLine' => 2, 'endLine' => 3],
     'kanban-indentation-tabs' => ['code' => 'parser.indentation_tabs', 'startLine' => 2, 'endLine' => 2],

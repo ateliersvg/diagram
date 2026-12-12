@@ -107,11 +107,11 @@ final class RequirementDiagramParserTest extends TestCase
             (new RequirementDiagramParser())->parse("requirementDiagram\nrequirement checkout {\n    id: REQ-1\n}\ncart - satisfies -> checkout\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Requirement relationship references unknown node "cart" at line 1: "requirementDiagram"', $exception->getMessage());
+            $this->assertSame('Requirement relationship references unknown node "cart" at line 5: "cart - satisfies -> checkout"', $exception->getMessage());
             $this->assertSame('parser.semantic_error', $exception->getDiagnostic()->code);
-            $this->assertSame('requirementDiagram', $exception->getDiagnostic()->source?->content);
-            $this->assertSame(1, $exception->getDiagnostic()->span->startLine);
-            $this->assertSame(1, $exception->getDiagnostic()->span->endLine);
+            $this->assertSame('cart - satisfies -> checkout', $exception->getDiagnostic()->source?->content);
+            $this->assertSame(5, $exception->getDiagnostic()->span->startLine);
+            $this->assertSame(5, $exception->getDiagnostic()->span->endLine);
         }
     }
 

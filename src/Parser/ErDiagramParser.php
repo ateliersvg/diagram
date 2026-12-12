@@ -115,14 +115,14 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
 
         $classes = '(?::::('.self::CLASS_LIST.'))?';
         if (null !== $match = $matcher->matchRule(self::rule(self::ENTITY, '/^('.$id.')'.$classes.'\s*\{$/'))) {
-            $this->declare($builder, $known, $match->get(1), $match->optional(2) ?? '');
+            $this->declare($line, $builder, $known, $match->get(1), $match->optional(2) ?? '');
             $blocks->begin('entity', $match->get(1), $match->get(1), $line);
 
             return;
         }
 
         if (null !== $match = $matcher->matchRule(self::rule(self::BARE_ENTITY, '/^('.$id.')'.$classes.'$/'))) {
-            $this->declare($builder, $known, $match->get(1), $match->optional(2) ?? '');
+            $this->declare($line, $builder, $known, $match->get(1), $match->optional(2) ?? '');
 
             return;
         }
@@ -147,8 +147,8 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
                 '--' === $match->get(4),
             );
             // Mermaid adds both entities, then gives each its classes.
-            $this->declare($builder, $known, $match->get(1), $match->get(2));
-            $this->declare($builder, $known, $match->get(6), $match->optional(7) ?? '');
+            $this->declare($line, $builder, $known, $match->get(1), $match->get(2));
+            $this->declare($line, $builder, $known, $match->get(6), $match->optional(7) ?? '');
 
             return;
         }
@@ -168,7 +168,7 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
 
         if (null !== $match = $matcher->matchRule(self::rule(self::CLASS_DEF, '/^classDef\s+('.self::CLASS_LIST.')\s+(.+)$/'))) {
             self::withoutDot($line, $match->get(2));
-            foreach (self::split($match->get(1)) as $name) {
+            foreach (self::classes($line, $match->get(1)) as $name) {
                 $builder->classDef($name, $match->get(2));
             }
 
@@ -178,7 +178,7 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
         if (null !== $match = $matcher->matchRule(self::rule(self::CLASS_STATEMENT, '/^class\s+('.$ids.')\s+('.self::CLASS_LIST.')$/'))) {
             foreach (self::split($match->get(1)) as $target) {
                 self::known($line, $known, $target);
-                foreach (self::split($match->get(2)) as $name) {
+                foreach (self::classes($line, $match->get(2)) as $name) {
                     $builder->addClass($name, $target);
                 }
             }
@@ -204,11 +204,11 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
      *
      * @param array<string, true> $known
      */
-    private function declare(ErDiagramBuilder $builder, array &$known, string $id, string $classes): void
+    private function declare(Line $line, ErDiagramBuilder $builder, array &$known, string $id, string $classes): void
     {
         $builder->entity($id);
         $known[$id] = true;
-        foreach ('' !== $classes ? self::split($classes) : [] as $name) {
+        foreach ('' !== $classes ? self::classes($line, $classes) : [] as $name) {
             $builder->addClass($name, $id);
         }
     }
@@ -240,6 +240,24 @@ final class ErDiagramParser implements MermaidDiagramParserInterface
     private static function split(string $list): array
     {
         return preg_split('/\s*,\s*/', $list) ?: [];
+    }
+
+    /**
+     * Class names, checked on the line that gives them: Mermaid's ER lexer
+     * reads some words as keywords, never as a class.
+     *
+     * @return list<string>
+     */
+    private static function classes(Line $line, string $list): array
+    {
+        $names = self::split($list);
+        foreach ($names as $name) {
+            if (ErDiagram::readsAsKeyword($name)) {
+                throw ParseErrors::syntax($line, \sprintf('ER style class "%s" is a word Mermaid\'s ER grammar reads as a keyword', $name), ParserDiagnosticCode::SemanticError);
+            }
+        }
+
+        return $names;
     }
 
     private static function rule(string $name, string $pattern): StatementRule
