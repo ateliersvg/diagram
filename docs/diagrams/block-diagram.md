@@ -264,7 +264,7 @@ How it is drawn (`Layout\Block\BlockLayoutEngine`), as Mermaid lays out its grid
 
 - Blocks, spaces and groups fill the cells row by row in source order, each spanning its width. Every block of a grid has the same size, two spacing units apart, more where a link label stands between two blocks.
 - A group is a block with a grid of its own, framed in dashes, its label inside the frame when it differs from its id.
-- A link runs straight between the centres of its blocks, cut at their borders, or through the gaps when a block stands in the way. Its label sits half way, over a halo.
+- A link runs straight between the centres of its blocks, cut at their borders, or through the gaps when a block stands in the way. Its label sits half way, above a line across or left of a line down, on a halo; on a slanted line, over it. The line stops at the base of its arrowhead.
 
 ## Themes
 

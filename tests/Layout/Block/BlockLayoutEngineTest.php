@@ -112,6 +112,32 @@ final class BlockLayoutEngineTest extends TestCase
         $this->assertSame(LineStyle::Dotted, $lines[1]->style->lineStyle);
     }
 
+    /**
+     * The shaft stops at the base of the head, so a thick one does not blunt
+     * its tip; a dotted line keeps square ends, so its dots stay apart; and
+     * a label goes beside the line, not over it.
+     */
+    public function testALinkStopsAtItsHeadAndItsLabelLeavesItInSight(): void
+    {
+        $theme = Theme::default();
+        $su = $theme->spacingUnit;
+        $scene = (new BlockLayoutEngine())->layout(Diagram::fromMermaid("block-beta\n  columns 2\n  a[\"Alpha\"] b[\"Beta\"]\n  c[\"Gamma\"] d[\"Delta\"]\n  a == \"thick label\" ==> b\n  b -.-> d\n  c --> d\n")->getModel(), $theme);
+        $lines = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
+        $heads = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode && str_ends_with($node->data, 'Z')));
+        $this->assertCount(3, $lines);
+        $this->assertCount(3, $heads);
+
+        foreach ($lines as $index => $line) {
+            preg_match_all('/-?\d+(?:\.\d+)?/', $heads[$index]->data, $numbers);
+            [$tipX, $tipY] = [(float) $numbers[0][0], (float) $numbers[0][1]];
+            $this->assertEqualsWithDelta(1.15 * $su, hypot($tipX - $line->x2, $tipY - $line->y2), 0.01, 'The shaft stops at the base of the head.');
+        }
+        $this->assertNull($lines[1]->style->strokeLineCap);
+
+        $halo = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 0.96 === $node->style->opacity))[0];
+        $this->assertLessThanOrEqual($lines[0]->y1 - 0.5 * $lines[0]->style->strokeWidth, $halo->y + $halo->height, 'The label sits above the line.');
+    }
+
     public function testBlocksKeepTheirSourceOrderOnOneRowWithoutColumns(): void
     {
         $diagram = Diagram::fromMermaid("block-beta\n    Solver[\"LayoutSolver\"] Grid Text[\"TextBlock\"]\n    block:primitives[\"Primitives\"]\n        Rect\n        Insets\n    end\n    Solver -- \"solves\" --> Grid\n")->getModel();
@@ -306,10 +332,10 @@ final class BlockLayoutEngineTest extends TestCase
             }
         }
 
-        // On the straight link, half way between the blocks it joins.
+        // Above the straight link, half way between the blocks it joins.
         $this->assertEqualsWithDelta(($blocks['a'][2] + $blocks['b'][0]) / 2.0, $labels['across']->x, 1.0);
-        $this->assertGreaterThan($blocks['a'][1], $labels['across']->y);
-        $this->assertLessThan($blocks['a'][3], $labels['across']->y);
+        $this->assertGreaterThan($blocks['a'][1] - 32.0, $labels['across']->y);
+        $this->assertLessThan(($blocks['a'][1] + $blocks['a'][3]) / 2.0, $labels['across']->y);
         // On the slanted one, between its blocks too, not at its start.
         $this->assertGreaterThan($blocks['a'][2], $labels['slant']->x);
         $this->assertLessThan($blocks['c'][0] + 0.01, $labels['slant']->x);
@@ -326,7 +352,8 @@ final class BlockLayoutEngineTest extends TestCase
 
         $this->assertSame(['a', 'c'], array_keys($blocks));
         $this->assertEqualsWithDelta($frame->x + $frame->width, $line->x1, 0.01);
-        $this->assertEqualsWithDelta($blocks['c'][0], $line->x2, 0.01);
+        // The shaft stops at the base of the head.
+        $this->assertEqualsWithDelta($blocks['c'][0] - 1.15 * Theme::default()->spacingUnit, $line->x2, 0.01);
     }
 
     public function testALinkOverTheRowKeepsClearOfTheTitle(): void

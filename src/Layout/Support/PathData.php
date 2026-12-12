@@ -227,7 +227,7 @@ final class PathData
     /**
      * @param non-empty-list<Point> $points
      */
-    private static function polyline(array $points): string
+    public static function polyline(array $points): string
     {
         $commands = [];
         foreach ($points as $index => $point) {
