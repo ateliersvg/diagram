@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Atelier\Diagram\Tests\Layout\Flow;
+namespace Atelier\Diagram\Tests\Layout\Graph;
 
-use Atelier\Diagram\Layout\Flow\FlowRouter;
+use Atelier\Diagram\Layout\Graph\GraphRouter;
 use Atelier\Diagram\Layout\Support\RankRouter;
 use Atelier\Diagram\Model\Direction;
 use Atelier\Layout\Connection\OrthogonalConnection;
@@ -15,8 +15,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-#[CoversClass(FlowRouter::class)]
-final class FlowRouterTest extends TestCase
+#[CoversClass(GraphRouter::class)]
+final class GraphRouterTest extends TestCase
 {
     private const float SU = 8.0;
 
@@ -50,7 +50,7 @@ final class FlowRouterTest extends TestCase
             : [[$first->y, $first->y + $first->height], [$second->y, $second->y + $second->height]];
         $rankOf = $direction->isReversed() ? ['a' => 1, 'b' => 0] : ['a' => 0, 'b' => 1];
 
-        $routed = (new FlowRouter())->route([['a', 'b']], ['a' => $from, 'b' => $to], $rankOf, $spans, $direction, self::SU);
+        $routed = (new GraphRouter())->route([['a', 'b']], ['a' => $from, 'b' => $to], $rankOf, $spans, $direction, self::SU);
         $connection = $routed['connections'][0];
 
         $this->assertSame($out, $connection->start->side);
@@ -69,7 +69,7 @@ final class FlowRouterTest extends TestCase
     public function testAnEdgeBackAgainstTheFlowLeavesTheNearSideOfItsSource(): void
     {
         $frames = ['a' => new Rect(0.0, 0.0, 100.0, 40.0), 'b' => new Rect(0.0, 100.0, 100.0, 40.0)];
-        $routed = (new FlowRouter())->route([['a', 'b'], ['b', 'a']], $frames, ['a' => 0, 'b' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU);
+        $routed = (new GraphRouter())->route([['a', 'b'], ['b', 'a']], $frames, ['a' => 0, 'b' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU);
         [$forward, $back] = $routed['connections'];
 
         $this->assertSame(PortSide::Top, $back->start->side);
@@ -92,7 +92,7 @@ final class FlowRouterTest extends TestCase
             'd' => new Rect(440.0, 100.0, 60.0, 40.0),
         ];
         $edges = [['r', 'a'], ['r', 'b'], ['r', 'c'], ['r', 'd']];
-        $routed = (new FlowRouter())->route($edges, $frames, ['r' => 0, 'a' => 1, 'b' => 1, 'c' => 1, 'd' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU);
+        $routed = (new GraphRouter())->route($edges, $frames, ['r' => 0, 'a' => 1, 'b' => 1, 'c' => 1, 'd' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU);
         $levels = array_map(static fn (OrthogonalConnection $connection): float => $connection->points[1]->y, $routed['connections']);
 
         // Outer bends first on each side; a left and a right bend share a level.
@@ -113,7 +113,7 @@ final class FlowRouterTest extends TestCase
             'c' => new Rect(300.0, 100.0, 60.0, 40.0),
             'd' => new Rect(-100.0, 100.0, 60.0, 40.0),
         ];
-        $routed = (new FlowRouter())->route([['a', 'c'], ['b', 'd']], $frames, ['a' => 0, 'b' => 0, 'c' => 1, 'd' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU);
+        $routed = (new GraphRouter())->route([['a', 'c'], ['b', 'd']], $frames, ['a' => 0, 'b' => 0, 'c' => 1, 'd' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU);
 
         $this->assertNotSame($routed['connections'][0]->points[1]->y, $routed['connections'][1]->points[1]->y);
         $this->assertSame([0 => 3.0 * 1.25 * self::SU], $routed['gaps']);
@@ -127,7 +127,7 @@ final class FlowRouterTest extends TestCase
             'c' => new Rect(0.0, 200.0, 100.0, 40.0),
         ];
         $edges = [['a', 'b'], ['b', 'c'], ['a', 'c'], ['c', 'a']];
-        $routed = (new FlowRouter())->route($edges, $frames, ['a' => 0, 'b' => 1, 'c' => 2], [[0.0, 40.0], [100.0, 140.0], [200.0, 240.0]], Direction::TopToBottom, self::SU);
+        $routed = (new GraphRouter())->route($edges, $frames, ['a' => 0, 'b' => 1, 'c' => 2], [[0.0, 40.0], [100.0, 140.0], [200.0, 240.0]], Direction::TopToBottom, self::SU);
         [, , $skip, $back] = $routed['connections'];
 
         $this->assertNoCrossings($routed['connections'], $frames);
@@ -147,7 +147,7 @@ final class FlowRouterTest extends TestCase
             'b' => new Rect(0.0, 100.0, 100.0, 40.0),
             'c' => new Rect(0.0, 200.0, 100.0, 40.0),
         ];
-        $routed = (new FlowRouter())->route([['a', 'c'], ['a', 'c'], ['a', 'c']], $frames, ['a' => 0, 'b' => 1, 'c' => 2], [[0.0, 40.0], [100.0, 140.0], [200.0, 240.0]], Direction::TopToBottom, self::SU);
+        $routed = (new GraphRouter())->route([['a', 'c'], ['a', 'c'], ['a', 'c']], $frames, ['a' => 0, 'b' => 1, 'c' => 2], [[0.0, 40.0], [100.0, 140.0], [200.0, 240.0]], Direction::TopToBottom, self::SU);
         $channels = array_map(static fn (OrthogonalConnection $connection): float => $connection->points[2]->x, $routed['connections']);
 
         $this->assertSame([112.0, -12.0, 124.0], $channels);
@@ -162,7 +162,7 @@ final class FlowRouterTest extends TestCase
             'b' => new Rect(0.0, 100.0, 100.0, 40.0),
             'c' => new Rect(300.0, 100.0, 100.0, 40.0),
         ];
-        $routed = (new FlowRouter())->route([['a', 'b'], ['a', 'c']], $frames, ['a' => 0, 'b' => 1, 'c' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU);
+        $routed = (new GraphRouter())->route([['a', 'b'], ['a', 'c']], $frames, ['a' => 0, 'b' => 1, 'c' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU);
         [$straight, $bent] = $routed['connections'];
 
         $this->assertTrue($straight->isStraight());
@@ -178,7 +178,7 @@ final class FlowRouterTest extends TestCase
             'c' => new Rect(0.0, 200.0, 100.0, 40.0),
             'd' => new Rect(200.0, 300.0, 100.0, 40.0),
         ];
-        $routed = (new FlowRouter())->route([['a', 'b'], ['c', 'd']], $frames, ['a' => 0, 'b' => 1, 'c' => 2, 'd' => 3], [[0.0, 40.0], [100.0, 140.0], [200.0, 240.0], [300.0, 340.0]], Direction::TopToBottom, self::SU);
+        $routed = (new GraphRouter())->route([['a', 'b'], ['c', 'd']], $frames, ['a' => 0, 'b' => 1, 'c' => 2, 'd' => 3], [[0.0, 40.0], [100.0, 140.0], [200.0, 240.0], [300.0, 340.0]], Direction::TopToBottom, self::SU);
         [$near, $far] = $routed['connections'];
 
         $this->assertTrue($near->isStraight());
@@ -194,7 +194,7 @@ final class FlowRouterTest extends TestCase
             'b' => new Rect(0.0, 100.0, 100.0, 40.0),
             'c' => new Rect(300.0, 100.0, 100.0, 40.0),
         ];
-        $routed = (new FlowRouter())->route([['a', 'b'], ['a', 'c']], $frames, ['a' => 0, 'b' => 1, 'c' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU, [0 => [30.0, 20.0], 1 => [20.0, 20.0]]);
+        $routed = (new GraphRouter())->route([['a', 'b'], ['a', 'c']], $frames, ['a' => 0, 'b' => 1, 'c' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU, [0 => [30.0, 20.0], 1 => [20.0, 20.0]]);
         [$straight, $bent] = $routed['connections'];
 
         $this->assertSame([0 => 30.0 + 20.0 + 3.0 * 1.25 * self::SU], $routed['gaps']);
@@ -209,7 +209,7 @@ final class FlowRouterTest extends TestCase
     public function testAStraightLabelledEdgeAgainstTheFlowCarriesItsLabelTheSameWay(): void
     {
         $frames = ['a' => new Rect(0.0, 0.0, 100.0, 40.0), 'b' => new Rect(0.0, 100.0, 100.0, 40.0)];
-        $routed = (new FlowRouter())->route([['b', 'a']], $frames, ['a' => 0, 'b' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU, [0 => [30.0, 20.0]]);
+        $routed = (new GraphRouter())->route([['b', 'a']], $frames, ['a' => 0, 'b' => 1], [[0.0, 40.0], [100.0, 140.0]], Direction::TopToBottom, self::SU, [0 => [30.0, 20.0]]);
         $points = $routed['connections'][0]->points;
 
         $this->assertSame([100.0, 85.0, 55.0, 40.0], array_map(static fn (Point $point): float => $point->y, $points));
@@ -221,7 +221,7 @@ final class FlowRouterTest extends TestCase
             'a' => new Rect(0.0, 0.0, 100.0, 40.0),
             'b' => new Rect(150.0, 0.0, 100.0, 40.0),
         ];
-        $routed = (new FlowRouter())->route([['a', 'b'], ['a', 'a']], $frames, ['a' => 0, 'b' => 0], [[0.0, 40.0]], Direction::TopToBottom, self::SU);
+        $routed = (new GraphRouter())->route([['a', 'b'], ['a', 'a']], $frames, ['a' => 0, 'b' => 0], [[0.0, 40.0]], Direction::TopToBottom, self::SU);
         $lanes = 0;
         $rankRouter = new RankRouter();
 
@@ -271,7 +271,7 @@ final class FlowRouterTest extends TestCase
             $rankOf['c'.$child] = 1;
         }
 
-        $routed = (new FlowRouter())->route($edges, $frames, $rankOf, [[0.0, 40.0], [200.0, 240.0]], Direction::TopToBottom, self::SU);
+        $routed = (new GraphRouter())->route($edges, $frames, $rankOf, [[0.0, 40.0], [200.0, 240.0]], Direction::TopToBottom, self::SU);
 
         $ports = array_values(array_unique(array_map(static fn (OrthogonalConnection $connection): float => round($connection->startPoint()->x, 3), $routed['connections'])));
         sort($ports);

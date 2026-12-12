@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atelier\Diagram\Layout\Flow;
+namespace Atelier\Diagram\Layout\Graph;
 
 /**
  * Where an edge that skips ranks can run beside them: across the flow,
@@ -17,7 +17,7 @@ namespace Atelier\Diagram\Layout\Flow;
  *
  * @internal
  */
-final class FlowChannels
+final class RankChannels
 {
     /** Binary searches made, counted to keep the search's cost in check. */
     public int $probes = 0;

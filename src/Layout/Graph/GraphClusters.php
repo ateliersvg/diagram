@@ -2,13 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Atelier\Diagram\Layout\Flow;
-
-use Atelier\Diagram\Flow\Flowchart;
+namespace Atelier\Diagram\Layout\Graph;
 
 /**
- * A flowchart's subgraphs as a tree, laid out with the nodes rather than
- * drawn around them afterwards.
+ * A graph's clusters (a flowchart's subgraphs, a C4 diagram's boundaries)
+ * as a tree, laid out with the nodes rather than drawn around them
+ * afterwards.
  *
  * In each rank the members of a cluster sit next to each other, and a
  * cluster keeps its nodes, its child clusters and the room around them
@@ -16,7 +15,7 @@ use Atelier\Diagram\Flow\Flowchart;
  *
  * @internal
  */
-final readonly class FlowClusters
+final readonly class GraphClusters
 {
     /** Passes over the ranks before giving up on pushing items apart; each pass only moves items one way. */
     private const int MAX_PASSES = 200;
@@ -38,7 +37,7 @@ final readonly class FlowClusters
     }
 
     /**
-     * The clusters of a flowchart, nested as their parent ids say.
+     * The clusters of a graph, nested as their parent ids say.
      *
      * A node sits in one cluster, as in Mermaid: the first one to close
      * that lists it, inner subgraphs closing before the ones around them.
@@ -47,15 +46,19 @@ final readonly class FlowClusters
      * the depths given with them; a parent id closing a loop leaves the
      * subgraph at the top.
      */
-    public static function of(Flowchart $flowchart): self
+    /**
+     * @param list<string>                                                                 $nodeIds  every node, in order
+     * @param list<array{id: string, label: string, parent: ?string, nodes: list<string>}> $clusters in the order they close
+     */
+    public static function of(array $nodeIds, array $clusters): self
     {
         $listed = [];
         $labels = [];
         $parentOf = [];
-        foreach ($flowchart->subgraphs as $subgraph) {
-            $listed[$subgraph->id] = array_map(strval(...), $subgraph->nodeIds);
-            $labels[$subgraph->id] = $subgraph->label;
-            $parentOf[$subgraph->id] = $subgraph->parentId;
+        foreach ($clusters as $cluster) {
+            $listed[$cluster['id']] = $cluster['nodes'];
+            $labels[$cluster['id']] = $cluster['label'];
+            $parentOf[$cluster['id']] = $cluster['parent'];
         }
         $ids = array_map(strval(...), array_keys($listed));
         // A loop of parent ids is cut at its first subgraph; a subgraph
@@ -92,13 +95,13 @@ final readonly class FlowClusters
 
         $paths = [];
         $members = array_fill_keys($ids, []);
-        foreach ($flowchart->nodes as $node) {
+        foreach ($nodeIds as $node) {
             $path = [];
-            for ($cluster = $owner[$node->id] ?? null; null !== $cluster; $cluster = $parentOf[$cluster]) {
+            for ($cluster = $owner[$node] ?? null; null !== $cluster; $cluster = $parentOf[$cluster]) {
                 array_unshift($path, $cluster);
-                $members[$cluster][] = $node->id;
+                $members[$cluster][] = $node;
             }
-            $paths[$node->id] = $path;
+            $paths[$node] = $path;
         }
 
         $members = array_filter($members, static fn (array $nodes): bool => [] !== $nodes);

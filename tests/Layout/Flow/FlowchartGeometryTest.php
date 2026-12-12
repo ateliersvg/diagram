@@ -8,8 +8,11 @@ use Atelier\Diagram\Flow\Flowchart;
 use Atelier\Diagram\Flow\FlowShape;
 use Atelier\Diagram\Layout\Flow\FlowchartArrangement;
 use Atelier\Diagram\Layout\Flow\FlowchartLayoutEngine;
-use Atelier\Diagram\Layout\Flow\FlowRouter;
-use Atelier\Diagram\Layout\Flow\RankPlacement;
+use Atelier\Diagram\Layout\Graph\Graph;
+use Atelier\Diagram\Layout\Graph\GraphArrangement;
+use Atelier\Diagram\Layout\Graph\GraphLayout;
+use Atelier\Diagram\Layout\Graph\GraphRouter;
+use Atelier\Diagram\Layout\Graph\RankPlacement;
 use Atelier\Diagram\Parser\FlowchartParser;
 use Atelier\Diagram\Tests\ExampleFixtures;
 use Atelier\Diagram\Theme\Theme;
@@ -25,7 +28,10 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(FlowchartLayoutEngine::class)]
 #[CoversClass(FlowchartArrangement::class)]
-#[CoversClass(FlowRouter::class)]
+#[CoversClass(GraphRouter::class)]
+#[CoversClass(GraphLayout::class)]
+#[CoversClass(Graph::class)]
+#[CoversClass(GraphArrangement::class)]
 #[CoversClass(RankPlacement::class)]
 final class FlowchartGeometryTest extends TestCase
 {
@@ -155,7 +161,7 @@ final class FlowchartGeometryTest extends TestCase
     {
         $arrangement = (new FlowchartLayoutEngine())->arrange((new FlowchartParser())->parse($source), Theme::default());
 
-        $this->assertLessThan(FlowchartLayoutEngine::MAX_PASSES, $arrangement->passes);
+        $this->assertLessThan(GraphLayout::MAX_PASSES, $arrangement->passes);
     }
 
     #[DataProvider('sources')]

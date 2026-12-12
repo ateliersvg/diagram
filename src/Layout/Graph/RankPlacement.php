@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atelier\Diagram\Layout\Flow;
+namespace Atelier\Diagram\Layout\Graph;
 
 /**
  * Places the nodes of each rank across the flow.

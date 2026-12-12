@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atelier\Diagram\Layout\Flow;
+namespace Atelier\Diagram\Layout\Graph;
 
 use Atelier\Diagram\Layout\Support\RankRouter;
 use Atelier\Diagram\Model\Direction;
@@ -13,7 +13,7 @@ use Atelier\Layout\Geometry\Point;
 use Atelier\Layout\Geometry\Rect;
 
 /**
- * Routes flowchart edges along the flow.
+ * Routes the edges of a layered graph along the flow.
  *
  * An edge between two ranks leaves the side of its source that faces its
  * target and enters the side of its target that faces its source: with the
@@ -32,7 +32,7 @@ use Atelier\Layout\Geometry\Rect;
  *
  * @internal
  */
-final readonly class FlowRouter
+final readonly class GraphRouter
 {
     /** Largest spacing between two ports on one side, in spacing units. */
     private const float PORT_PITCH = 1.5;
@@ -92,7 +92,7 @@ final readonly class FlowRouter
         foreach ($rects as $id => $rect) {
             $nodeSpans[$rankOf[$id]][] = [$rect->x, $rect->x + $rect->width];
         }
-        $free = new FlowChannels(\count($rankSpans), $nodeSpans, $clusters, self::CHANNEL_PITCH * $su);
+        $free = new RankChannels(\count($rankSpans), $nodeSpans, $clusters, self::CHANNEL_PITCH * $su);
         $channelOf = [];
         foreach ($long as $index) {
             [$from, $to] = $edges[$index];

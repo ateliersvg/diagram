@@ -7,7 +7,8 @@ namespace Atelier\Diagram\Tests\Layout\Flow;
 use Atelier\Diagram\Flow\Flowchart;
 use Atelier\Diagram\Layout\Flow\FlowchartArrangement;
 use Atelier\Diagram\Layout\Flow\FlowchartLayoutEngine;
-use Atelier\Diagram\Layout\Flow\FlowClusters;
+use Atelier\Diagram\Layout\Graph\GraphClusters;
+use Atelier\Diagram\Layout\Graph\GraphLayout;
 use Atelier\Diagram\Parser\FlowchartParser;
 use Atelier\Diagram\Tests\ExampleFixtures;
 use Atelier\Diagram\Theme\Theme;
@@ -22,7 +23,8 @@ use PHPUnit\Framework\TestCase;
  * not drawn around them afterwards.
  */
 #[CoversClass(FlowchartLayoutEngine::class)]
-#[CoversClass(FlowClusters::class)]
+#[CoversClass(GraphClusters::class)]
+#[CoversClass(GraphLayout::class)]
 final class FlowchartClusterGeometryTest extends TestCase
 {
     use ExampleFixtures;
@@ -56,7 +58,7 @@ final class FlowchartClusterGeometryTest extends TestCase
         [$flowchart, $arrangement] = self::arranged($source);
         $su = Theme::default()->spacingUnit;
 
-        foreach (FlowClusters::of($flowchart)->members as $cluster => $members) {
+        foreach (FlowchartLayoutEngine::clusters($flowchart)->members as $cluster => $members) {
             $frame = $arrangement->clusters[$cluster];
             foreach ($arrangement->frames as $id => $node) {
                 if (\in_array((string) $id, $members, true)) {
@@ -73,7 +75,7 @@ final class FlowchartClusterGeometryTest extends TestCase
     {
         [, $arrangement] = self::arranged($source);
 
-        $this->assertLessThan(FlowchartLayoutEngine::MAX_PASSES, $arrangement->passes);
+        $this->assertLessThan(GraphLayout::MAX_PASSES, $arrangement->passes);
         $this->assertLessThan(1500.0, $arrangement->width);
     }
 
@@ -83,7 +85,7 @@ final class FlowchartClusterGeometryTest extends TestCase
         [$flowchart, $arrangement] = self::arranged($source);
         $su = Theme::default()->spacingUnit;
 
-        $clusters = FlowClusters::of($flowchart);
+        $clusters = FlowchartLayoutEngine::clusters($flowchart);
         $this->assertNotEmpty($clusters->members);
         foreach ($clusters->children as $parent => $children) {
             foreach ($children as $child) {
@@ -109,7 +111,7 @@ final class FlowchartClusterGeometryTest extends TestCase
     {
         [$flowchart, $arrangement] = self::arranged($source);
 
-        foreach (FlowClusters::of($flowchart)->members as $cluster => $members) {
+        foreach (FlowchartLayoutEngine::clusters($flowchart)->members as $cluster => $members) {
             foreach ($flowchart->edges as $index => $edge) {
                 if (\in_array($edge->from, $members, true) || \in_array($edge->to, $members, true)) {
                     continue;
@@ -142,7 +144,7 @@ final class FlowchartClusterGeometryTest extends TestCase
                 $this->assertFalse(self::overlap($label, $arrangement->clusterTitles[$id]), \sprintf('the label of edge %d keeps off the title of %s', $index, $id));
             }
         }
-        $this->assertSame(\count(FlowClusters::of($flowchart)->members), \count($arrangement->clusterTitles));
+        $this->assertSame(\count(FlowchartLayoutEngine::clusters($flowchart)->members), \count($arrangement->clusterTitles));
     }
 
     public function testATitleWiderThanItsContentsWidensTheCluster(): void

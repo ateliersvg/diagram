@@ -143,7 +143,7 @@ Diagram::flowchart()
 - **Subgraph nesting**: subgraphs render as cluster boxes around their members and nest, through nested closures or `$parentId` / `$depth`.
 - **Node labels break and wrap**: `<br>` or `"\n"` breaks a label, and a long label wraps at `25 * spacingUnit` (200px on the default theme, Mermaid's width). A diamond wraps at `16 * spacingUnit` and grows taller rather than flatter than 2.4:1. See [line breaks](../mermaid.md#line-breaks).
 
-`Layout\Flow\FlowchartLayoutEngine` ranks nodes with `Layout\Support\LayeredGraph`, orders each rank to keep edges from crossing, solves it on an `atelier/layout` grid, and draws subgraphs as cluster boxes around their members. `Layout\Support\RankRouter` routes edges as orthogonal paths; an edge whose direct route would run through a node, a loop back to an earlier step for instance, travels through the gaps between ranks and a lane beside the diagram. Edge labels sit over a background halo.
+`Layout\Flow\FlowchartLayoutEngine` lays the chart out with `Layout\Graph\GraphLayout`, shared with the other graph diagrams: nodes are ranked with `Layout\Support\LayeredGraph`, each rank is ordered to keep edges from crossing and placed under its parents, and subgraphs are laid out with their members. `Layout\Graph\GraphRouter` routes edges as orthogonal paths along the flow, bending between ranks; an edge that skips ranks, a loop back to an earlier step for instance, runs in a free channel beside the nodes it passes. Edge labels sit over a background halo.
 
 <img src="../images/flowchart-direction.svg" alt="The same workflow laid out from left to right">
 
