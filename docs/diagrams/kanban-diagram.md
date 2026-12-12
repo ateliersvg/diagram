@@ -34,6 +34,8 @@ The board keeps your order: it never sorts, balances or limits the cards. Use a 
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/kanban-diagram.mmd -->
 ```mermaid
 ---
@@ -138,7 +140,7 @@ Header: `kanban`. Indentation carries the structure.
 
 ## Styling
 
-No style statements: use a [Theme](#themes).
+No style statements: use a [theme](../guides/theming.md).
 
 [Styling](../guides/styling.md) compares the style statements of every type.
 

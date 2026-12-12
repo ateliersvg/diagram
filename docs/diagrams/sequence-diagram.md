@@ -34,6 +34,8 @@ Use a [flowchart](flowchart.md) instead for branching logic without parties, and
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/sequence-diagram.mmd -->
 ```mermaid
 sequenceDiagram
@@ -212,7 +214,7 @@ Header: `sequenceDiagram`.
   | `$branches` | `list<SequenceBlockBranch>` | Branches, the first one included; none for a block without branches. |
 
 `boundary()`
-: With `block()` only: marks a block opening or a branch written since the last message, so that a note added next stays after it. `block()` marks its own `end`; the closure methods mark everything.
+: Needed only with `block()`. Call it where a block opens, or a branch starts, between two messages: a note added next is then placed after that point, not before it. `block()` marks the block's `end` itself, and the closure methods (`loop()`, `alt()`…) mark every boundary.
 
 `messageCount()`
 : Returns the number of messages so far, for `block()` indexes.
@@ -232,7 +234,7 @@ Header: `sequenceDiagram`.
 
 ## Styling
 
-No style statements: use a Theme. To shade a run of messages, put a `rect` block around them; it fills the block's area with its colour at 35% opacity, behind the lifelines.
+No style statements: use a [theme](../guides/theming.md). To shade a run of messages, put a `rect` block around them; it fills the block's area with its colour at 35% opacity, behind the lifelines.
 
 ```mermaid
 sequenceDiagram

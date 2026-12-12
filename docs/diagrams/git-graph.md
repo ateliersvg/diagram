@@ -34,6 +34,8 @@ Use a [flowchart](flowchart.md) instead for the steps of a process, and a [timel
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/git-graph.mmd -->
 ```mermaid
 ---
@@ -199,7 +201,7 @@ Header: `gitGraph` or `gitGraph:`, optionally followed by `LR:` (the default), `
 
 ## Styling
 
-No style statements: use a [theme](#themes). Each branch takes a colour of its own.
+No style statements: use a [theme](../guides/theming.md). Each branch takes a colour of its own.
 
 [Styling](../guides/styling.md) compares the style statements of every type.
 

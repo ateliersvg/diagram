@@ -69,7 +69,7 @@ $model = $parser->parse($source);                                               
 $model = $parser->parse($source, new ParserInputLimits(maxSourceBytes: 1_000_000));   // per call, wins
 ```
 
-Layout time grows with the diagram. On a laptop, a 1,000-link flowchart (18 KB of source) parses in 0.03s and draws in 0.13s; a 5,000-link one (98 KB) parses in 0.14s and draws in about a second. Set limits that fit your pages, keep PHP's time and memory limits, and cache the SVG: the same text and theme always give the same SVG, byte for byte.
+Layout time grows with the diagram, and depends on its shape. On a laptop, with Xdebug off, a 1,000-link flowchart (17 KB of source) parses in 0.02s and draws in 0.1 to 0.25s; a 5,000-link one (95 KB) parses in under 0.1s and draws in 1 to 3s, a chain fastest, a tree or a random graph slower. Set limits that fit your pages, keep PHP's time and memory limits, and cache the SVG: the same text and theme always give the same SVG, byte for byte.
 
 ## What the SVG holds
 

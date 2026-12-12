@@ -78,9 +78,9 @@ The grammar is detected from the first significant line. See
 | classes, their members and relations | [Class](docs/diagrams/class-diagram.md) | `classDiagram` |
 | entities, attributes and cardinalities | [ER](docs/diagrams/er-diagram.md) | `erDiagram` |
 | requirements and what satisfies or verifies them | [Requirement](docs/diagrams/requirement-diagram.md) | `requirementDiagram` |
-| people, systems, containers and components | [C4](docs/diagrams/c4-diagram.md) | `C4Context` |
-| services and their links, grouped | [Architecture](docs/diagrams/architecture-diagram.md) | `architecture` |
-| blocks on a grid, joined by arrows | [Block](docs/diagrams/block-diagram.md) | `block` |
+| people, systems, containers and components | [C4](docs/diagrams/c4-diagram.md) | `C4Context`, `C4Container`, `C4Component` |
+| services and their links, grouped | [Architecture](docs/diagrams/architecture-diagram.md) | `architecture-beta` |
+| blocks on a grid, joined by arrows | [Block](docs/diagrams/block-diagram.md) | `block-beta` |
 | tasks on a time axis, with dependencies | [Gantt](docs/diagrams/gantt-chart.md) | `gantt` |
 | events by period, in sections | [Timeline](docs/diagrams/timeline-diagram.md) | `timeline` |
 | commits, branches and merges | [Git graph](docs/diagrams/git-graph.md) | `gitGraph` |
@@ -96,20 +96,23 @@ rendered figures. Venn diagrams have no text form in this package.
 ## Build from PHP
 
 Every type has a fluent builder reached from the facade, and each one speaks its own domain:
-states and transitions, participants and messages, commits and branches.
+states and transitions, participants and messages, commits and branches. The order machine of
+the Quick start, built in PHP and given a title:
 
 ```php
 use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Model\Direction;
 
 Diagram::state()
     ->title('Order lifecycle')
+    ->direction(Direction::LeftToRight)
     ->initial('Draft')
     ->transition('Draft', 'Review', 'submit')
     ->transition('Review', 'Approved', 'approve')
     ->transition('Review', 'Draft', 'reject')
     ->final('Approved')
     ->diagram()
-    ->saveSvg('order.svg');
+    ->saveSvg('order-php.svg');
 ```
 
 `diagram()` wraps the model for rendering. `build()` returns the model itself, typed and
@@ -180,6 +183,7 @@ and the [gallery](docs/gallery.md) for every type in every preset.
 ## Documentation
 
 - [Getting started](docs/getting-started.md): install, first diagram, first render.
+- [Coming from Mermaid](docs/coming-from-mermaid.md): what reads the same, what differs, and how to check your sources.
 - [Every diagram type](docs/diagrams/overview.md): the seventeen side by side.
 - [Theming](docs/guides/theming.md): presets and their values, your own theme, CSS variables.
 - [Gallery](docs/gallery.md): every diagram type in the five presets.
@@ -188,7 +192,6 @@ and the [gallery](docs/gallery.md) for every type in every preset.
 - [Untrusted input](docs/guides/untrusted-input.md): drawing Mermaid that users write.
 - [Accessibility](docs/guides/accessibility.md): names, descriptions, alt text and contrast.
 - [Troubleshooting](docs/guides/troubleshooting.md): parse errors and drawings that look wrong.
-- [Coming from Mermaid](docs/coming-from-mermaid.md): what reads the same, what differs, and how to check your sources.
 - [Mermaid reference](docs/reference/mermaid.md): detection, common syntax, lenient mode, diagnostics, and a compatibility matrix.
 - [API](docs/reference/api.md), [Renderers](docs/reference/renderers.md) and [Diagnostic codes](docs/reference/diagnostic-codes.md).
 - [Upgrading](UPGRADE.md) from 0.8.0.

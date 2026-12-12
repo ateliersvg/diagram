@@ -34,6 +34,8 @@ Use a [flowchart](flowchart.md) instead when nodes link across branches, not onl
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/mindmap-diagram.mmd -->
 ```mermaid
 mindmap
@@ -149,7 +151,7 @@ A mindmap has no `title()`.
 
 ## Styling
 
-No style statements: use a [Theme](#themes). `:::class` lines are kept on the model and written back, but they draw nothing.
+No style statements: use a [theme](../guides/theming.md). `:::class` lines are kept on the model and written back, but they draw nothing.
 
 [Styling](../guides/styling.md) compares the style statements of every type.
 

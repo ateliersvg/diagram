@@ -32,7 +32,7 @@ use Atelier\Diagram\Diagram;
 $diagram = Diagram::git()->commit()->branch('dev')->commit()->withLegend()->diagram();
 ```
 
-**`SequenceDiagramBuilder::autonumber()` numbers from where it is called**, as Mermaid's `autonumber`. Called before the first message, as most code does, it numbers every message as before. Called later, the messages before it are not numbered.
+**New enum cases.** A `match` that lists every case of these enums needs an arm for the new ones: `Model\Direction::BottomToTop` and `RightToLeft`; `Model\ArrowHead::Cross`; `Sequence\MessageArrow::SolidLine`, `DashedLine`, `SolidCross`, `DashedCross`, `SolidAsync` and `DashedAsync`; `Sequence\SequenceBlockKind::Critical`, `Break` and `Rect`; `Parser\Support\ParserDiagnosticCode::IgnoredStatement`.
 
 ### Mermaid sources
 
@@ -56,20 +56,22 @@ timeline
 
 Sections are now optional, and one period can carry several events: `2026-03 : Beta : Pricing`.
 
-**A theme named in the source applies.** `%%{init: {"theme": "dark"}}%%` or `config: theme: dark` in the frontmatter now draws `Theme::dark()` when `toSvg()` is given no theme. To keep the 0.8.0 drawing, pass the theme: `toSvg(Theme::default())`.
+**A theme named in an init directive applies.** 0.8.0 read `%%{init: {"theme": "dark"}}%%` and drew the default theme; it now draws `Theme::dark()` when `toSvg()` is given no theme. To keep the 0.8.0 drawing, pass the theme: `toSvg(Theme::default())`. (0.8.0 did not read a frontmatter at all.)
+
+**`<br>` breaks the line.** 0.8.0 kept `<br>` as text in flowchart, sequence, state, ER, timeline, mindmap and block labels. It is now a line break, kept as `"\n"` in the model and written back by `toMermaid()` as `<br/>` (`<br>` in a timeline).
+
+**A `;` at the end of a statement is dropped.** 0.8.0 kept it as text in a sequence message (`A->>B: hi;` read as "hi;") and an ER label (`: has;` as "has;"). Mermaid reads it as the end of the statement, and so does this release.
 
 **Shapes and lines Mermaid reads differently**:
 
 - `A[(DB)]` in a flowchart is a cylinder, where 0.8.0 drew a rectangle labelled `(DB)`. Quote the label to keep the text: `A["(DB)"]`.
-- A mindmap line shaped like `f(x)` or `[WIP]` is a node with a shape, as Mermaid reads it. Quote the text to keep it: `"f(x)"`.
+- A mindmap line shaped like `f(x)` or `[WIP]` is a node with a shape, as Mermaid reads it: `f(x)` is a rounded node labelled `x`. To keep the text, give it an id and quote it: `n["f(x)"]`, a square node labelled `f(x)`.
 - A mindmap Markdown string on one line is read as its text, without backticks and asterisks.
-- A bare `block` header followed by a row of ids (`A B`) reads as two blocks, as in Mermaid. A source in the Atelier dialect of 0.8.0 (`block Solver [...]`, `group Core [...]`, `A -> B`, `title ...`) still reads as before.
 
 **Sources now rejected**, each with a message that says what to write instead:
 
 | Source | Message | Write instead |
 |---|---|---|
-| `autonumber 10;` | `Unsupported sequence diagram syntax: Mermaid reads no ";" right after an autonumber number: end the line there, or put a space before the ";"` | `autonumber 10` |
 | `A ||--o{ B : "has" more` | `An ER relationship label is one quoted string or plain text without quotes` | `A ||--o{ B : "has more"` |
 | a block declared twice | `Duplicate block id "A"` | one declaration |
 | a block and a group with the same id | `Duplicate block id "A"` | two ids |
@@ -78,7 +80,7 @@ Sections are now optional, and one period can carry several events: `2026-03 : B
 
 `toMermaid()` writes the form Mermaid reads, which is not always the form 0.8.0 wrote. The output reads back to the same diagram; 0.8.0 itself reads neither the frontmatter nor the `-beta` headers. Update stored snapshots:
 
-- Titles of flowchart, state, class, ER, kanban, git graph and block diagrams are written as a frontmatter block (`---` / `title: …` / `---`). 0.8.0 wrote a `title` line, or dropped the title of state, git and block diagrams.
+- Titles of flowchart, state, class, ER, kanban, git graph and block diagrams are written as a frontmatter block (`---` / `title: …` / `---`). 0.8.0 wrote a `title` line, or dropped the title of state diagrams and git graphs.
 - Architecture and block diagrams are written as `architecture-beta` and `block-beta`. An architecture id that Mermaid reads as a keyword or a side, such as `Buyer`, `in` or `title_bar`, is written with a leading underscore (`service _Buyer[Buyer]`); the parser takes it off again.
 - Kanban cards are written as `id[Label]`, columns and cards indented by their depth.
 - Requirement field values that hold more than words are quoted: `id: "REQ-1"`.
@@ -98,8 +100,7 @@ Every SVG changes. The layouts of flowchart, state, class, ER, requirement and C
 ### Builders and serialization
 
 - `BlockDiagramBuilder::relationship()` to a group id links to the group, where 0.8.0 made a new block of that id. A block and a group may not share an id.
-- `MindmapShape::fromDelimiters()` reads delimiters as Mermaid does, the opening one deciding: it returns a shape for pairs it refused with null, such as `[` closed by `)`.
 - `toMermaid()` throws `Exception\InvalidArgumentException` for a model Mermaid would misread, where 0.8.0 wrote it:
   - a mindmap label that reads as a shaped node, such as `f(x)`: `Cannot render mindmap to Mermaid: node label reads as a shaped node; give the node that shape.`
   - a block id that is a Mermaid keyword: `Cannot render block diagram to Mermaid: block id "end" is a Mermaid keyword.`
-  - a requirement field holding a double quote or a line break: `Cannot render requirement diagram to Mermaid: field "text" of node "a" contains a line break or a double quote.`
+  - a requirement field holding a double quote (a line break already threw in 0.8.0): `Cannot render requirement diagram to Mermaid: field "text" of node "a" contains a line break or a double quote.`

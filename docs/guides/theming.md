@@ -51,7 +51,7 @@ Five presets. The same example, a state diagram, in each:
 |---|---|
 | <img src="../images/state-diagram.svg" alt="The order lifecycle state diagram on white, slate outlines"> | <img src="../images/state-diagram-dark.svg" alt="The same diagram on deep navy, cyan outlines"> |
 | **`blueprint()`** | **`mono()`** |
-| <img src="../images/gallery/state-diagram-blueprint.svg" alt="The same diagram on a navy grid, white outlines and monospace text"> | <img src="../images/gallery/state-diagram-mono.svg" alt="The same diagram in black and gray on white"> |
+| <img src="../images/gallery/state-diagram-blueprint.svg" alt="The same diagram on a navy grid, white outlines and monospace text"> | <img src="../images/gallery/state-diagram-mono.svg" alt="The same diagram in black and grey on white"> |
 | **`neutral()`** | |
 | <img src="../images/gallery/state-diagram-neutral.svg" alt="The same diagram on warm paper, taupe outlines"> | |
 
@@ -161,7 +161,7 @@ flowchart LR
 
 `toMermaid()` writes the diagram's theme back as `config: theme:` when it is one of those three presets.
 
-Mermaid's `neutral` is grayscale, for print. `Theme::neutral()` is warm paper with earth accents. For grayscale, pass `Theme::mono()`.
+Mermaid's `neutral` is greyscale, for print. `Theme::neutral()` is warm paper with earth accents. For greyscale, pass `Theme::mono()`.
 
 `themeVariables` are not read; each one is a warning. Their equivalents:
 
@@ -257,4 +257,4 @@ Every preset meets these ratios:
 | each accent on the background | 3 | 3.16 (neutral `#7a8f72`) |
 | `inkOn(accent)` on each accent | 4.5 | 4.59 (default `#d97706`, with dark text) |
 
-Neighbouring accents also stay apart for colour-blind readers: at least 20 apart (CIE76) under deuteranopia and protanopia on the coloured presets, the last and the first included, since a pie's last slice meets its first; 18 between neighbouring `mono()` grays. See [Accessibility](accessibility.md).
+Neighbouring accents also look apart to readers with deuteranopia or protanopia; [`ThemeTest`](../../tests/Theme/ThemeTest.php) checks it for every preset. See [Accessibility](accessibility.md).

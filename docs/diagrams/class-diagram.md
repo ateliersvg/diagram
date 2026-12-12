@@ -34,6 +34,8 @@ Use an [ER diagram](er-diagram.md) instead when you model stored data: entities,
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/class-diagram.mmd -->
 ```mermaid
 ---
@@ -171,7 +173,7 @@ Header: `classDiagram`.
   | `$interface` | `string` | The interface. |
 
 `classDef()`
-: Defines a style class, as `classDef`. The class `default` applies to every class. Defined again, a class keeps its properties and takes the new ones on top. A name found inside another class name throws, as `hot` in `hotter`.
+: Defines a style class, as `classDef`. The class `default` applies to every class. Defined again, a class keeps its properties and takes the new ones on top. The builder does not check names. In a Mermaid source, once a class is given `hotter`, a `classDef hot` is rejected wherever it stands: Mermaid matches a name inside another, and would apply both.
 
   | Argument | Type | Description |
   |---|---|---|

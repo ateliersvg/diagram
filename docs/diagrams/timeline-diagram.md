@@ -34,6 +34,8 @@ Use a [gantt chart](gantt-chart.md) instead when tasks have dates and durations,
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/timeline-diagram.mmd -->
 ```mermaid
 timeline
@@ -127,7 +129,7 @@ Style statements are rejected in both modes: lenient mode drops nothing in a tim
 
 ## Styling
 
-No style statements: a timeline rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../guides/theming.md).
+No style statements: use a [theme](../guides/theming.md). A timeline rejects `classDef`, `class` and `style`, in both modes.
 
 [Styling](../guides/styling.md) compares the style statements of every type.
 

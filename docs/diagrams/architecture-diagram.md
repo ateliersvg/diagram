@@ -34,6 +34,8 @@ Use a [C4 diagram](c4-diagram.md) instead for C4 notation (people, systems, cont
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/architecture-diagram.mmd -->
 ```mermaid
 architecture-beta
@@ -209,7 +211,7 @@ architecture
 
 ## Styling
 
-No style statements: use a [theme](#themes). The kind of a service sets its colours.
+No style statements: use a [theme](../guides/theming.md). The kind of a service sets its colours.
 
 [Styling](../guides/styling.md) compares the style statements of every type.
 

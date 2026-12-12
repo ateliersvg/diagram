@@ -34,6 +34,8 @@ Use an [architecture diagram](architecture-diagram.md) instead for services and 
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/c4-diagram.mmd -->
 ```mermaid
 C4Container
@@ -201,7 +203,7 @@ Header: `C4Context`, `C4Container` or `C4Component`.
 
 ## Styling
 
-No style statements: use a Theme. Strict mode rejects the `Update*()` macros; lenient mode drops them with a warning.
+No style statements: use a [theme](../guides/theming.md). Strict mode rejects the `Update*()` macros; lenient mode drops them with a warning.
 
 [Styling](../guides/styling.md) compares the style statements of every type.
 

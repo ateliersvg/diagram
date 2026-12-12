@@ -67,7 +67,7 @@ State, git graph and Venn builders throw `Exception\InvalidDiagramException`, wh
 
 **The theme does not apply.** A theme passed to `toSvg()` wins. Without one, the diagram's own theme applies: the one set with `withTheme()`, or by the source's `config: theme:` or init directive. Only `default`, `dark` and `neutral` select a preset; `forest` and `base` leave the default theme and add a warning. `themeVariables` are ignored. See [Theming](theming.md#which-theme-is-used).
 
-**Mermaid's `neutral` looked different.** Mermaid's `neutral` is grayscale. `Theme::neutral()` is warm paper. For grayscale, use `Theme::mono()`.
+**Mermaid's `neutral` looked different.** Mermaid's `neutral` is greyscale. `Theme::neutral()` is warm paper. For greyscale, use `Theme::mono()`.
 
 **Text overflows its box.** Text is measured with Helvetica's character widths, not with the font that draws it. A wider font, such as a web font or a condensed one used by a viewer that lacks Helvetica and Arial, can draw past its box. Name a font close to Helvetica's widths, or one ending in `monospace`, which is measured wider; or raise `spacingUnit`.
 

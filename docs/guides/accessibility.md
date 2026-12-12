@@ -73,10 +73,10 @@ A theme of your own, or a `style` with both `fill` and `color`, is not checked. 
 
 What the drawing says in colour, it also says another way:
 
-- Git branches are named on their lanes and Venn sets in their circles. Pie slices are named in a legend, and each slice shows its share.
+- Git branches are named on their lanes, and Venn sets beside their circles. Pie slices are named in a legend, and each slice shows its share.
 - Neighbouring accent colours stay apart for readers with deuteranopia and protanopia. When a pie runs out of distinct colours, a repeated colour is hatched, in the slice and in its legend swatch.
 - Relationship kinds are drawn as distinct line styles and arrowheads, not colours: dashed dependencies, hollow inheritance triangles, ER crow's feet.
 - Gantt task states change the bar's shape as well as its colour: a done task has a dashed outline, a critical one a second outline; milestones are diamonds.
 - Kanban priorities are a coloured rule, and the priority is also written on the card.
 
-`Theme::mono()` draws everything in grays; render a diagram with it to see what it says without hue.
+`Theme::mono()` draws everything in greys; render a diagram with it to see what it says without hue.

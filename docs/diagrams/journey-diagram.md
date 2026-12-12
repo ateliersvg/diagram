@@ -34,6 +34,8 @@ Use a [timeline](timeline-diagram.md) instead to order events without scoring th
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/journey-diagram.mmd -->
 ```mermaid
 journey
@@ -125,7 +127,7 @@ Style statements are rejected in both modes: lenient mode drops nothing in a jou
 
 ## Styling
 
-No style statements: a journey rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../guides/theming.md).
+No style statements: use a [theme](../guides/theming.md). A journey rejects `classDef`, `class` and `style`, in both modes.
 
 [Styling](../guides/styling.md) compares the style statements of every type.
 

@@ -34,6 +34,8 @@ A pie chart is a poor fit for values that are not parts of one whole, for many s
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/pie-chart.mmd -->
 ```mermaid
 pie showData
@@ -124,7 +126,7 @@ Style statements are rejected in both modes: lenient mode drops nothing in a pie
 
 ## Styling
 
-No style statements: a pie chart rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../guides/theming.md).
+No style statements: use a [theme](../guides/theming.md). A pie chart rejects `classDef`, `class` and `style`, in both modes.
 
 [Styling](../guides/styling.md) compares the style statements of every type.
 
@@ -154,9 +156,9 @@ How it is drawn (`Layout\Pie\PieLayoutEngine`):
 
 Percentages are written in `inkOn()` of their slice. When a chart has more slices than the theme has colours, a colour comes back, never on a neighbour of a slice that has it, and the repeat and its swatch are hatched in `inkOn()` of the colour. Slices of zero, drawn only in the legend, take the colours after those of the drawn slices.
 
-`Theme::mono()` on the example: six grays, so five slices still differ.
+`Theme::mono()` on the example: six greys, so five slices still differ.
 
-<img src="../images/gallery/pie-chart-mono.svg" alt="The build time pie chart in the mono preset: five slices in grays from black to light gray">
+<img src="../images/gallery/pie-chart-mono.svg" alt="The build time pie chart in the mono preset: five slices in greys from black to light grey">
 
 See [Theming](../guides/theming.md).
 

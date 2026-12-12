@@ -105,11 +105,10 @@ See [Theming](../guides/theming.md).
 
 ## Rendering
 
-A layout engine turns a model and a theme into a `Scene\Scene`: positioned shapes, text and paths, with plain colour strings. A renderer turns the scene into output.
+A layout engine turns a model and a theme into a `Scene\Scene`: positioned shapes, text and paths, with plain colour strings. Each type has its own, listed [above](#types-builders-models-layouts), with `layout($model, $theme): Scene\Scene`. A renderer turns the scene into output.
 
 | Class | |
 |---|---|
-| `Layout\LayoutRegistry` | `LayoutRegistry::default()->layout(Model\DiagramModel $model, Theme\Theme $theme): Scene\Scene` picks the engine of the model's type |
 | `Renderer\Svg\SvgRenderer` | `render(Scene\Scene $scene): string` and `renderToDocument(Scene\Scene $scene): Atelier\Svg\Document` |
 | `Renderer\Markdown\MarkdownRenderer` | `renderMermaid(Model\DiagramModel $model): string` and `render()`, the same in a fence; it renders a model, not a scene |
 | `Renderer\RendererInterface` | what a renderer of scenes implements |

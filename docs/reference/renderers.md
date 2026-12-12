@@ -62,9 +62,9 @@ $markdown = $diagram->toMarkdown();  // the same in a ```mermaid fence
 
 `MarkdownRenderer` renders a model, not a scene: `(new MarkdownRenderer())->renderMermaid($model)`, or `render($model)` for the fenced form. The facade's `toMermaid()` adds what the `Diagram` carries besides the model: the theme, `accTitle` and `accDescr`.
 
-The output is canonical: the header first, one statement per line indented with four spaces, statements in a fixed order, no trailing spaces. Equivalent spellings come out the same, and writing, reading and writing again gives the same text. See [round-trip guarantees](mermaid.md#round-trip-guarantees) for what is normalised and what is lost.
+The output is canonical: the header first, one statement per line indented with four spaces (two per level in a mindmap), statements in a fixed order, no trailing spaces. Equivalent spellings come out the same, and writing, reading and writing again gives the same text. See [round-trip guarantees](mermaid.md#round-trip-guarantees) for what is normalised and what is lost.
 
-A model built in PHP can hold what Mermaid cannot write: a state id with a space, a git history that does not start on `main`, a commit id with a quote, a label with Mermaid's control characters. `toMermaid()` then throws an `Exception\InvalidArgumentException` naming the element. Venn diagrams have no Mermaid form: `toMermaid()`, `toMarkdown()` and `MarkdownRenderer` throw for them.
+A model built in PHP can hold what Mermaid cannot write: a state id with a space, a git graph whose first branch is not the initial one, a commit id with a quote, a label with Mermaid's control characters. `toMermaid()` then throws an `Exception\InvalidArgumentException` naming the element. Venn diagrams have no Mermaid form: `toMermaid()`, `toMarkdown()` and `MarkdownRenderer` throw for them.
 
 ## Below the facade
 
@@ -84,4 +84,4 @@ $scene = (new StateLayoutEngine())->layout($model, Theme::default());
 $svg = (new SvgRenderer())->render($scene);
 ```
 
-`Layout\LayoutRegistry::default()->layout($model, $theme)` picks the engine of any model. The scene holds positioned shapes, text and paths, with plain colour strings and no SVG types, so another renderer can draw it without touching the layouts.
+Each type has its own engine, listed in [API](api.md#types-builders-models-layouts). The scene holds positioned shapes, text and paths, with plain colour strings and no SVG types, so another renderer can draw it without touching the layouts.

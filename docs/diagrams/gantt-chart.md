@@ -34,6 +34,8 @@ Use a [timeline](timeline-diagram.md) instead when the periods are labels rather
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/gantt-chart.mmd -->
 ```mermaid
 gantt
@@ -182,7 +184,7 @@ In lenient mode, `click`, `topAxis` and a `todayMarker` other than `off` are dro
 
 ## Styling
 
-No style statements: a gantt chart rejects `classDef`, `class` and `style`, in both modes. Use a [theme](../guides/theming.md), and the `done`, `active` and `crit` tags.
+No style statements: use a [theme](../guides/theming.md). A gantt chart rejects `classDef`, `class` and `style`, in both modes. The `done`, `active` and `crit` tags mark task states.
 
 [Styling](../guides/styling.md) compares the style statements of every type.
 

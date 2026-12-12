@@ -5,7 +5,7 @@ description: Entities with typed, keyed attributes, joined by relationships with
 ---
 # ER diagrams
 
-An entity-relationship diagram is a set of entities with typed attribute rows and the labeled relationships between them, each end carrying a cardinality.
+An entity-relationship diagram is a set of entities with typed attribute rows and the labelled relationships between them, each end carrying a cardinality.
 
 <figure class="diagram-intro">
 <picture>
@@ -33,6 +33,8 @@ Use an ER diagram for a data schema: tables and their columns, keys, and how man
 Use a [class diagram](class-diagram.md) instead when you model types with methods and inheritance rather than stored data.
 
 ## Example
+
+Building in PHP? Skip to [Builder API](#builder-api).
 
 <!-- example: ../examples/er-diagram.mmd -->
 ```mermaid

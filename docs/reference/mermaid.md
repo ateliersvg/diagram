@@ -116,7 +116,7 @@ Other settings (`themeVariables`, `look`, `layout`, `flowchart`, a `%%{wrap}%%` 
 
 ## Line breaks
 
-`<br>`, `<br/>`, `<br />` and `</br>`, in any case, break a label as Mermaid breaks it. The model keeps the break as `"\n"`, the SVG draws one line per break and sizes the shape for them, and `toMermaid()` writes each one back as `<br/>`. A label built in PHP with `"\n"` is drawn and written the same way. The spaces around a break are not written, and a break at either end is an empty line.
+`<br>`, `<br/>`, `<br />` and `</br>`, in any case, break a label as Mermaid breaks it. The model keeps the break as `"\n"`, the SVG draws one line per break and sizes the shape for them, and `toMermaid()` writes each one back as `<br/>`, except in a state note, written as a `note … end note` block with one line per break. A label built in PHP with `"\n"` is drawn and written the same way. The spaces around a break are not written, and a break at either end is an empty line.
 
 | Grammar | Labels that break |
 |---|---|

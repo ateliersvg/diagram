@@ -34,6 +34,8 @@ Use a [flowchart](flowchart.md) instead when the layout should follow the links,
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/block-diagram.mmd -->
 ```mermaid
 ---

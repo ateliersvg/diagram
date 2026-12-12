@@ -33,7 +33,7 @@ Each page has the same sections: when to use, an example in Mermaid and in PHP, 
 
 ## At a glance
 
-The example of each page, drawn with `Theme::default()`.
+The example of each page, drawn with `Theme::default()`. Click a thumbnail for its page, where the figure is full size.
 
 | | | |
 |---|---|---|

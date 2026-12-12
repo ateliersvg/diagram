@@ -34,6 +34,8 @@ Use a [state diagram](state-diagram.md) instead when one subject moves between s
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/flowchart.mmd -->
 ```mermaid
 ---
@@ -289,7 +291,7 @@ How it is drawn (`Layout\Flow\FlowchartLayoutEngine`):
 | `backgroundColor` | the halo behind link labels |
 | `fontFamily`, `fontSize`, `spacingUnit`, `strokeWidth` | text, gaps and lines |
 
-`Theme::blueprint()` on the example: a navy grid, cyan outlines and a monospace font, which makes every box wider.
+`Theme::blueprint()` on the example: a navy grid, white outlines and a monospace font, which makes every box wider.
 
 <img src="../images/gallery/flowchart-blueprint.svg" alt="The order flow in the blueprint preset: white outlines and monospace labels on a navy grid">
 

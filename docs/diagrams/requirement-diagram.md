@@ -34,6 +34,8 @@ Use a [C4 diagram](c4-diagram.md) instead when the parts themselves and how they
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/requirement-diagram.mmd -->
 ```mermaid
 requirementDiagram
@@ -173,7 +175,7 @@ Header: `requirementDiagram`.
 
 ## Styling
 
-No style statements: use a Theme. `style`, `classDef`, `class` and `:::` are rejected, in lenient mode too.
+No style statements: use a [theme](../guides/theming.md). `style`, `classDef`, `class` and `:::` are rejected, in lenient mode too.
 
 [Styling](../guides/styling.md) compares the style statements of every type.
 

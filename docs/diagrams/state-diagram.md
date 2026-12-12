@@ -34,6 +34,8 @@ Use a [flowchart](flowchart.md) instead for the steps and decisions of a process
 
 ## Example
 
+Building in PHP? Skip to [Builder API](#builder-api).
+
 <!-- example: ../examples/state-diagram.mmd -->
 ```mermaid
 ---
