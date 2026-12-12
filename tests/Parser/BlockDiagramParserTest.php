@@ -11,6 +11,7 @@ use Atelier\Diagram\Block\BlockNode;
 use Atelier\Diagram\Block\BlockRelationship;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Exception\ParseException;
+use Atelier\Diagram\Flow\FlowLine;
 use Atelier\Diagram\Parser\BlockDiagramParser;
 use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Renderer\Markdown\BlockDiagramSerializer;
@@ -407,5 +408,22 @@ final class BlockDiagramParserTest extends TestCase
         $mermaid = (new BlockDiagramSerializer())->serialize($diagram);
         $this->assertSame("block-beta\n    block:g[\"g\"]\n        a[\"a\"]\n    end\n    c[\"c\"]\n    g --> c\n    c --> g\n", $mermaid);
         $this->assertEquals($diagram, (new BlockDiagramParser())->parse($mermaid));
+    }
+
+    /**
+     * Mermaid reads `==>` and `-.->` links, labelled or not, and takes the
+     * stroke from the link that closes; they used to be read as a row of
+     * blocks and fail with "Duplicate block id".
+     */
+    public function testReadsThickAndDottedLinksAndWritesThemBack(): void
+    {
+        $source = "block-beta\n    a b c\n    a ==> b\n    b -.-> c\n    a -- \"x\" --> c\n    b == \"y\" ==> c\n    c -. \"z\" .-> a\n";
+        $diagram = (new BlockDiagramParser())->parse($source);
+
+        $this->assertSame([FlowLine::Thick, FlowLine::Dotted, FlowLine::Solid, FlowLine::Thick, FlowLine::Dotted], array_map(static fn (BlockRelationship $link): FlowLine => $link->line, $diagram->relationships));
+        $this->assertSame([null, null, 'x', 'y', 'z'], array_map(static fn (BlockRelationship $link): ?string => $link->label?->text, $diagram->relationships));
+        $written = (new BlockDiagramSerializer())->serialize($diagram);
+        $this->assertStringContainsString("    a ==> b\n    b -.-> c\n    a -- \"x\" --> c\n    b == \"y\" ==> c\n    c -. \"z\" .-> a\n", $written);
+        $this->assertEquals($diagram, (new BlockDiagramParser())->parse($written));
     }
 }

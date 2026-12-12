@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Layout\Block;
 
 use Atelier\Diagram\Block\BlockDiagram;
 use Atelier\Diagram\Block\BlockGroup;
+use Atelier\Diagram\Flow\FlowLine;
 use Atelier\Diagram\Layout\Support\ArrowHeadFactory;
 use Atelier\Diagram\Layout\Support\Channels;
 use Atelier\Diagram\Layout\Support\ConnectionLabelArtist;
@@ -22,6 +23,8 @@ use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\Style\ShapeStyle;
+use Atelier\Diagram\Scene\Style\StrokeLineCap;
+use Atelier\Diagram\Scene\Style\StrokeLineJoin;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
 use Atelier\Diagram\Theme\Theme;
@@ -195,8 +198,14 @@ final class BlockLayoutEngine
         $labelAvoidIndex = RectIndex::from($labelAvoidRects);
         /** @var list<NodeInterface> $relationshipLabelNodes */
         $relationshipLabelNodes = [];
-        $style = ShapeStyle::stroked($theme->edgeColor, $theme->strokeWidth);
         foreach ($diagram->relationships as $index => $relationship) {
+            $style = new ShapeStyle(
+                stroke: $theme->edgeColor,
+                strokeWidth: (FlowLine::Thick === $relationship->line ? 2.0 : 1.0) * $theme->strokeWidth,
+                lineStyle: FlowLine::Dotted === $relationship->line ? LineStyle::Dotted : LineStyle::Solid,
+                strokeLineCap: StrokeLineCap::Round,
+                strokeLineJoin: StrokeLineJoin::Round,
+            );
             $connection = $connections[$index];
             $start = $connection->startPoint();
             $end = $connection->endPoint();

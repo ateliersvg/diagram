@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Block;
 
 use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
+use Atelier\Diagram\Flow\FlowLine;
 use Atelier\Diagram\Model\Label;
 use Atelier\Diagram\Model\Style;
 use Atelier\Diagram\Model\StyleSheet;
@@ -170,7 +171,7 @@ final class BlockDiagramBuilder
         return $this;
     }
 
-    public function relationship(string $from, string $to, ?string $label = null): self
+    public function relationship(string $from, string $to, ?string $label = null, FlowLine $line = FlowLine::Solid): self
     {
         // A link may end at a group, as in Mermaid; any other id becomes a block.
         foreach ([$from, $to] as $id) {
@@ -180,7 +181,7 @@ final class BlockDiagramBuilder
             }
         }
 
-        $this->relationships[] = new BlockRelationship($from, $to, null !== $label ? new Label($label) : null);
+        $this->relationships[] = new BlockRelationship($from, $to, null !== $label ? new Label($label) : null, $line);
 
         return $this;
     }

@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Renderer\Markdown;
 
 use Atelier\Diagram\Block\BlockDiagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
+use Atelier\Diagram\Flow\FlowLine;
 
 /**
  * Writes the Mermaid `block-beta` grammar, the styles after the structure.
@@ -49,10 +50,15 @@ final class BlockDiagramSerializer
         foreach ($diagram->relationships as $relationship) {
             $this->assertSerializableId($relationship->from, 'block relationship source');
             $this->assertSerializableId($relationship->to, 'block relationship target');
-            $link = '-->';
+            [$open, $close] = match ($relationship->line) {
+                FlowLine::Solid => ['--', '-->'],
+                FlowLine::Dotted => ['-.', '.->'],
+                FlowLine::Thick => ['==', '==>'],
+            };
+            $link = FlowLine::Dotted === $relationship->line ? '-.->' : $close;
             if (null !== $relationship->label) {
                 $this->assertSerializableText($relationship->label->text, 'block relationship label');
-                $link = '-- "'.MermaidSerializable::lineBreaks($relationship->label->text).'" -->';
+                $link = $open.' "'.MermaidSerializable::lineBreaks($relationship->label->text).'" '.$close;
             }
             $lines[] = '    '.$relationship->from.' '.$link.' '.$relationship->to;
         }

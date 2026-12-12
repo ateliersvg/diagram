@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Parser;
 
 use Atelier\Diagram\Block\BlockDiagram;
 use Atelier\Diagram\Block\BlockDiagramBuilder;
+use Atelier\Diagram\Flow\FlowLine;
 use Atelier\Diagram\Parser\Support\BlockScanner;
 use Atelier\Diagram\Parser\Support\HeaderMatch;
 use Atelier\Diagram\Parser\Support\HeaderParser;
@@ -151,10 +152,16 @@ final class BlockDiagramParser implements MermaidDiagramParserInterface
             return;
         }
 
-        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_EDGE, '/^('.$id.')\s*(?:--\s*"([^"]*)"\s*)?--[->]\s*('.$id.')$/'))) {
-            $builder->relationship($match->get(1), $match->get(3), self::firstFilled($match->optional(2)));
+        // As in Mermaid, the link that closes sets the stroke: `==` thick, `.-` dotted.
+        if (null !== $match = $matcher->matchRule(self::rule(self::BETA_EDGE, '/^('.$id.')\s*(?:(?:--|==|-\.)\s*"([^"]*)"\s*)?(--[->]|==[=>]|-?\.+->)\s*('.$id.')$/'))) {
+            $link = $match->get(3);
+            $builder->relationship($match->get(1), $match->get(4), self::firstFilled($match->optional(2)), match (true) {
+                str_contains($link, '==') => FlowLine::Thick,
+                str_contains($link, '.-') => FlowLine::Dotted,
+                default => FlowLine::Solid,
+            });
             $known[$match->get(1)] ??= false;
-            $known[$match->get(3)] ??= false;
+            $known[$match->get(4)] ??= false;
 
             return;
         }

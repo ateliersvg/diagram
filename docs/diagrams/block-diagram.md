@@ -93,6 +93,7 @@ Header: `block-beta`. The bare `block` header reads the same grammar, unless the
 | `block:Core["Core"]:2` | group with a label, two columns wide; the width comes after the label |
 | `Solver --> Grid` / `Solver --- Grid` | link |
 | `Solver -- "measures" --> Text` | labelled link |
+| `Solver ==> Grid` / `Solver -.-> Grid` / `Solver == "measures" ==> Text` / `Solver -. "measures" .-> Text` | thick or dotted link, as Mermaid draws it; the link that closes sets the stroke |
 | `g --> c` | a link may end at a group: it meets the group's frame |
 | `classDef`, `class`, `style` | styles, see [Styling](#styling) |
 
@@ -133,7 +134,6 @@ block
 | a group inside a group | rejected | one level of groups |
 | a block declared inside a link: `a["A"] --> b["B"]` | rejected | declare the blocks, then link them |
 | `block:id:2["Label"]` | rejected | `block:id["Label"]:2`, the one form Mermaid reads |
-| `a ==> b`, `a -.-> b` | rejected, with a misleading `Duplicate block id` message | `a --> b` |
 | `a:::name` | rejected, in lenient mode too | `class a name` |
 | `classDef default …` | rejected, or dropped when lenient | a class given to each block |
 | a style ending in `;`, or with a property outside the supported set | rejected, or dropped when lenient | `fill:#969,stroke:#333` |
@@ -168,6 +168,7 @@ block
   | `$from` | `string` | Source block or group id. |
   | `$to` | `string` | Target block or group id. |
   | `$label` | `?string` | Link label. |
+  | `$line` | `FlowLine` | Stroke: `Solid` (default), `Dotted` (`-.->`) or `Thick` (`==>`). |
 
 `columns()`
 : Sets the columns of the diagram, or of the open group. Below 1 throws.
@@ -288,7 +289,7 @@ See [Theming](../guides/theming.md).
 
 - The canonical form is `block-beta`, under either header; the dialect of earlier releases is written in it too.
 - Every block is written `id["Label"]`, one per line; a label equal to the id is written too.
-- A link label is written `a -- "label" --> b`; a line break is written `<br/>`.
+- A link label is written `a -- "label" --> b` (`==` and `==>` for a thick link, `-.` and `.->` for a dotted one); a line break is written `<br/>`.
 - The title is written in the frontmatter, the styles after the structure.
 - `toMermaid()` rejects what Mermaid cannot read: a label that holds a double quote, a block id that is a Mermaid keyword (`end`, `space`, `class`…).
 - Lost: `---` (written `-->`), and what lenient mode drops.

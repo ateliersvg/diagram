@@ -10,6 +10,7 @@ use Atelier\Diagram\Block\BlockGroup;
 use Atelier\Diagram\Block\BlockNode;
 use Atelier\Diagram\Block\BlockRelationship;
 use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Flow\FlowLine;
 use Atelier\Diagram\Layout\Block\BlockLayoutEngine;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Renderer\Svg\SvgRenderer;
@@ -88,6 +89,27 @@ final class BlockLayoutEngineTest extends TestCase
         // A block shows its label, never its id, as in Mermaid.
         $this->assertSame(['LayoutSolver', 'Grid'], $texts);
         $this->assertNotEmpty(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode || $node instanceof PathNode));
+    }
+
+    /**
+     * As in Mermaid, a `==>` link is drawn thick and a `-.->` one dotted.
+     */
+    public function testAThickOrDottedLinkKeepsItsStroke(): void
+    {
+        $diagram = (new BlockDiagramBuilder())
+            ->block('a')->block('b')->block('c')
+            ->relationship('a', 'b', line: FlowLine::Thick)
+            ->relationship('b', 'c', line: FlowLine::Dotted)
+            ->build();
+
+        $scene = (new BlockLayoutEngine())->layout($diagram, Theme::default());
+        $lines = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
+
+        $this->assertCount(2, $lines);
+        $this->assertSame(2.0 * Theme::default()->strokeWidth, $lines[0]->style->strokeWidth);
+        $this->assertSame(LineStyle::Solid, $lines[0]->style->lineStyle);
+        $this->assertSame(Theme::default()->strokeWidth, $lines[1]->style->strokeWidth);
+        $this->assertSame(LineStyle::Dotted, $lines[1]->style->lineStyle);
     }
 
     public function testBlocksKeepTheirSourceOrderOnOneRowWithoutColumns(): void
