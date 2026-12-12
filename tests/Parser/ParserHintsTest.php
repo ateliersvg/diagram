@@ -40,7 +40,6 @@ final class ParserHintsTest extends TestCase
         yield 'a concurrency region' => ["stateDiagram-v2\n    A --> B\n    --\n", 'concurrency regions ("--") are not supported'];
         yield 'a created participant' => ["sequenceDiagram\n    destroy A\n", 'participant creation and destruction are not supported'];
         yield 'a box' => ["sequenceDiagram\n    box Aqua Group\n", '"box" groups are not supported'];
-        yield 'a branch order' => ["gitGraph\n    branch dev order: 2\n", '"order:" on a branch is not supported'];
         yield 'excluded days' => ["gantt\n    weekend friday\n    A : 2026-01-05, 1d\n", 'move task dates and are not supported'];
         yield 'a vertical marker' => ["gantt\n    A : crit, vert, 2026-01-05, 1d\n", 'the "vert" tag is not supported'];
         yield 'a block arrow' => ["block\n    a<[\"Next\"]>(right)\n", 'block arrows are not supported'];

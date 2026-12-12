@@ -15,10 +15,14 @@ final readonly class Branch
      *                               from, null when the branch exists from
      *                               the start of history (the initial branch,
      *                               or a branch created before any commit)
+     * @param int|null    $order     Mermaid's `order:`, which sorts the lanes:
+     *                               branches without one keep their creation
+     *                               order, between order 0 and order 1
      */
     public function __construct(
         public string $name,
         public ?string $createdAt = null,
+        public ?int $order = null,
     ) {
     }
 }

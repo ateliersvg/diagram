@@ -68,7 +68,7 @@ final class GitGraphParserTest extends TestCase
             (new GitGraphParser())->parse("flowchart TD\ncommit\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Expected "gitGraph" header at line 1: "flowchart TD"', $exception->getMessage());
+            $this->assertSame('Expected "gitGraph", "gitGraph:", "gitGraph LR:", "gitGraph TB:" or "gitGraph BT:" header at line 1: "flowchart TD"', $exception->getMessage());
             $this->assertSame('parser.expected_header', $exception->getDiagnostic()->code);
             $this->assertSame('flowchart TD', $exception->getDiagnostic()->source?->content);
             $this->assertSame(1, $exception->getDiagnostic()->span->startLine);
@@ -96,7 +96,7 @@ final class GitGraphParserTest extends TestCase
             (new GitGraphParser())->parse("gitGraph\ncommit type: \"NORMAL\"\n");
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
-            $this->assertSame('Invalid commit attribute, expected id: "...", tag: "..." or type: NORMAL, REVERSE or HIGHLIGHT at line 2: "commit type: "NORMAL""', $exception->getMessage());
+            $this->assertSame('Invalid commit attribute, expected id: "...", msg: "...", tag: "..." or type: NORMAL, REVERSE or HIGHLIGHT at line 2: "commit type: "NORMAL""', $exception->getMessage());
             $this->assertSame('parser.syntax_error', $exception->getDiagnostic()->code);
             $this->assertSame('commit type: "NORMAL"', $exception->getDiagnostic()->source?->content);
             $this->assertSame(2, $exception->getDiagnostic()->span->startLine);
@@ -214,6 +214,75 @@ final class GitGraphParserTest extends TestCase
             $this->fail('Expected a ParseException.');
         } catch (ParseException $exception) {
             $this->assertSame('Duplicate commit attribute "type" at line 2: "commit type: REVERSE type: NORMAL"', $exception->getMessage());
+        }
+    }
+
+    public function testReadsEveryMermaidHeader(): void
+    {
+        $parser = new GitGraphParser();
+
+        $this->assertSame(Direction::LeftToRight, $parser->parse("gitGraph:\ncommit\n")->direction);
+        $this->assertSame(Direction::LeftToRight, $parser->parse("gitGraph LR:\ncommit\n")->direction);
+        $this->assertSame(Direction::BottomToTop, $parser->parse("gitGraph BT:\ncommit\n")->direction);
+    }
+
+    public function testReadsBranchOrdersMessagesAndCherryPickParents(): void
+    {
+        $graph = (new GitGraphParser())->parse(<<<'MERMAID'
+            gitGraph
+                commit id: "a" msg: "first: a commit"
+                branch dev order: 3
+                commit id: "b"
+                checkout main
+                merge dev id: "m"
+                branch fix order: 1
+                cherry-pick id: "m" parent: "b" tag: "picked"
+            MERMAID);
+
+        $this->assertSame('first: a commit', $graph->commits[0]->message);
+        $this->assertSame([null, 3, 1], array_map(static fn ($branch): ?int => $branch->order, $graph->branches));
+        $this->assertSame('b', $graph->commits[3]->cherryPickParent);
+        $this->assertSame('picked', $graph->commits[3]->tag);
+        $this->assertSame((new GitGraphSerializer())->serialize($graph), (new GitGraphSerializer())->serialize((new GitGraphParser())->parse((new GitGraphSerializer())->serialize($graph))));
+    }
+
+    public function testReadsTheGitGraphSettingsOfTheSource(): void
+    {
+        $source = <<<'MERMAID'
+            ---
+            config:
+              gitGraph:
+                mainBranchName: trunk
+                mainBranchOrder: 2
+                showBranches: false
+                showCommitLabel: false
+            ---
+            gitGraph BT:
+                commit
+                branch dev
+                commit
+            MERMAID;
+        $graph = (new MermaidParser())->parse($source);
+
+        $this->assertInstanceOf(GitGraph::class, $graph);
+        $this->assertSame(['trunk', 'dev'], array_map(static fn ($branch): string => $branch->name, $graph->branches));
+        $this->assertSame(2, $graph->branches[0]->order);
+        $this->assertFalse($graph->showBranches);
+        $this->assertFalse($graph->showCommitLabels);
+        $mermaid = (new GitGraphSerializer())->serialize($graph);
+        $this->assertStringContainsString("mainBranchName: \"trunk\"\n", $mermaid);
+        $this->assertStringContainsString("gitGraph BT:\n", $mermaid);
+        $this->assertEquals($graph, (new MermaidParser())->parse($mermaid));
+    }
+
+    public function testRejectsAMergeCherryPickedWithoutItsParent(): void
+    {
+        try {
+            (new GitGraphParser())->parse("gitGraph\ncommit id: \"a\"\nbranch dev\ncommit id: \"b\"\ncheckout main\nmerge dev id: \"m\"\ncheckout dev\ncherry-pick id: \"m\" parent: \"x\"\n");
+            $this->fail('Expected a ParseException.');
+        } catch (ParseException $exception) {
+            $this->assertSame('parser.semantic_error', $exception->getDiagnostic()->code);
+            $this->assertSame(8, $exception->getDiagnostic()->span->startLine);
         }
     }
 }

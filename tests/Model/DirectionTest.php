@@ -38,7 +38,7 @@ final class DirectionTest extends TestCase
     {
         $this->expectException(InvalidDiagramException::class);
 
-        $direction(Direction::BottomToTop);
+        $direction(Direction::RightToLeft);
     }
 
     /**

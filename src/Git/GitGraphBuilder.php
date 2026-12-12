@@ -12,7 +12,8 @@ use Atelier\Diagram\Model\Title;
 /**
  * Fluent builder mirroring git semantics.
  *
- * History starts on the `main` branch. `branch()` creates a new branch at
+ * History starts on the `main` branch, or the one `mainBranch()` names.
+ * `branch()` creates a new branch at
  * the current tip and checks it out (like `git checkout -b`); `merge()`
  * records a merge commit with two parents. Auto-generated commit ids are
  * deterministic, so identical operation sequences build identical graphs.
@@ -53,7 +54,11 @@ final class GitGraphBuilder
 
     private ?Title $title = null;
 
-    private bool $showLegend = true;
+    private bool $showLegend = false;
+
+    private bool $showBranches = true;
+
+    private bool $showCommitLabels = true;
 
     private int $autoIdSequence = 0;
 
@@ -64,12 +69,13 @@ final class GitGraphBuilder
     }
 
     /**
-     * Sets the flow direction of the commit axis.
+     * Sets the flow direction of the commit axis: left to right, top to
+     * bottom or bottom to top, as Mermaid's `LR:`, `TB:` and `BT:`.
      */
     public function direction(Direction $direction): self
     {
-        if ($direction->isReversed()) {
-            throw new InvalidDiagramException('Git graphs flow left to right or top to bottom.');
+        if (Direction::RightToLeft === $direction) {
+            throw new InvalidDiagramException('Git graphs flow left to right, top to bottom or bottom to top.');
         }
 
         $this->direction = $direction;
@@ -88,7 +94,39 @@ final class GitGraphBuilder
     }
 
     /**
-     * Disables the automatic branch -> color legend (enabled by default).
+     * Names the branch history starts on, and sorts it among the others
+     * (Mermaid's `mainBranchName` and `mainBranchOrder`). Only before
+     * anything else happens.
+     */
+    public function mainBranch(string $name, ?int $order = null): self
+    {
+        if ([] !== $this->commits || 1 !== \count($this->branches)) {
+            throw new InvalidDiagramException('The main branch is named before any commit or branch.');
+        }
+        if ('' === $name || 1 === preg_match('/\s/', $name)) {
+            throw new InvalidDiagramException(\sprintf('Branch name "%s" must be non-empty and contain no whitespace.', $name));
+        }
+
+        $this->branches = [$name => new Branch($name, order: $order)];
+        $this->tips = [$name => null];
+        $this->currentBranch = $name;
+
+        return $this;
+    }
+
+    /**
+     * Adds a branch -> color legend below the graph. Mermaid draws none,
+     * and the branch names already sit beside their lanes.
+     */
+    public function withLegend(): self
+    {
+        $this->showLegend = true;
+
+        return $this;
+    }
+
+    /**
+     * Leaves the legend out, which is the default.
      */
     public function withoutLegend(): self
     {
@@ -98,14 +136,35 @@ final class GitGraphBuilder
     }
 
     /**
+     * Leaves the branch names out, as Mermaid's `showBranches: false`.
+     */
+    public function withoutBranchNames(): self
+    {
+        $this->showBranches = false;
+
+        return $this;
+    }
+
+    /**
+     * Leaves the commit ids out, as Mermaid's `showCommitLabel: false`.
+     */
+    public function withoutCommitLabels(): self
+    {
+        $this->showCommitLabels = false;
+
+        return $this;
+    }
+
+    /**
      * Records a commit on the current branch.
      *
-     * @param string|null $id   commit id, auto-generated (deterministic short
-     *                          hash) when omitted
-     * @param string|null $tag  tag to attach to the commit
-     * @param CommitType  $type how the commit is drawn
+     * @param string|null $id      commit id, auto-generated (deterministic short
+     *                             hash) when omitted
+     * @param string|null $tag     tag to attach to the commit
+     * @param CommitType  $type    how the commit is drawn
+     * @param string|null $message commit message, kept and written back, not drawn
      */
-    public function commit(?string $id = null, ?string $tag = null, CommitType $type = CommitType::Normal): self
+    public function commit(?string $id = null, ?string $tag = null, CommitType $type = CommitType::Normal, ?string $message = null): self
     {
         $id ??= $this->nextAutoId();
 
@@ -114,7 +173,7 @@ final class GitGraphBuilder
         }
 
         $parent = $this->tips[$this->currentBranch];
-        $this->commits[] = new Commit($id, $this->currentBranch, $tag, null === $parent ? [] : [$parent], $type);
+        $this->commits[] = new Commit($id, $this->currentBranch, $tag, null === $parent ? [] : [$parent], $type, message: $message);
         $this->tips[$this->currentBranch] = $id;
 
         return $this;
@@ -123,10 +182,11 @@ final class GitGraphBuilder
     /**
      * Copies a commit of another branch onto the current branch.
      *
-     * @param string      $id  id of the commit to copy
-     * @param string|null $tag tag to attach to the new commit
+     * @param string      $id     id of the commit to copy
+     * @param string|null $tag    tag to attach to the new commit
+     * @param string|null $parent the parent a merge commit is copied against, required for one, as in Mermaid
      */
-    public function cherryPick(string $id, ?string $tag = null): self
+    public function cherryPick(string $id, ?string $tag = null, ?string $parent = null): self
     {
         $source = null;
         foreach ($this->commits as $commit) {
@@ -138,20 +198,23 @@ final class GitGraphBuilder
         if (null === $source) {
             throw new InvalidDiagramException(\sprintf('Cannot cherry-pick unknown commit "%s".', $id));
         }
-        if ($source->isMerge()) {
-            throw new InvalidDiagramException(\sprintf('Cannot cherry-pick merge commit "%s".', $id));
+        if (null !== $parent && !\in_array($parent, $source->parents, true)) {
+            throw new InvalidDiagramException(\sprintf('Cannot cherry-pick commit "%s" against "%s": it is not one of its parents.', $id, $parent));
+        }
+        if ($source->isMerge() && null === $parent) {
+            throw new InvalidDiagramException(\sprintf('Cannot cherry-pick merge commit "%s" without naming the parent it is copied against, with parent: "...".', $id));
         }
         if ($source->branch === $this->currentBranch) {
             throw new InvalidDiagramException(\sprintf('Cannot cherry-pick commit "%s": it already sits on branch "%s".', $id, $this->currentBranch));
         }
 
-        $parent = $this->tips[$this->currentBranch];
-        if (null === $parent) {
+        $tip = $this->tips[$this->currentBranch];
+        if (null === $tip) {
             throw new InvalidDiagramException(\sprintf('Cannot cherry-pick onto branch "%s": it has no commits.', $this->currentBranch));
         }
 
         $pick = $this->nextAutoId();
-        $this->commits[] = new Commit($pick, $this->currentBranch, $tag, [$parent], cherryPickOf: $id);
+        $this->commits[] = new Commit($pick, $this->currentBranch, $tag, [$tip], cherryPickOf: $id, cherryPickParent: $parent);
         $this->tips[$this->currentBranch] = $pick;
 
         return $this;
@@ -159,14 +222,16 @@ final class GitGraphBuilder
 
     /**
      * Creates a branch at the current tip and checks it out.
+     *
+     * @param int|null $order sorts the lanes, as Mermaid's `order:`; a branch without one keeps its creation order
      */
-    public function branch(string $name): self
+    public function branch(string $name, ?int $order = null): self
     {
         if (isset($this->branches[$name])) {
             throw new InvalidDiagramException(\sprintf('Branch "%s" already exists.', $name));
         }
 
-        $this->branches[$name] = new Branch($name, $this->tips[$this->currentBranch]);
+        $this->branches[$name] = new Branch($name, $this->tips[$this->currentBranch], $order);
         $this->tips[$name] = $this->tips[$this->currentBranch];
         $this->currentBranch = $name;
 
@@ -239,7 +304,7 @@ final class GitGraphBuilder
      */
     public function build(): GitGraph
     {
-        return new GitGraph($this->direction, array_values($this->branches), $this->commits, $this->title, $this->showLegend);
+        return new GitGraph($this->direction, array_values($this->branches), $this->commits, $this->title, $this->showLegend, $this->showBranches, $this->showCommitLabels);
     }
 
     /**

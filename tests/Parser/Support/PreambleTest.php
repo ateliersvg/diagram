@@ -441,4 +441,20 @@ final class PreambleTest extends TestCase
     {
         return array_map(static fn (ParserDiagnostic $warning): array => [$warning->lineNumber(), $warning->message], $preamble->warnings);
     }
+
+    public function testKeepsTheGitGraphSettingsAGrammarReads(): void
+    {
+        $preamble = Preamble::read("---\nconfig:\n  gitGraph:\n    mainBranchName: trunk\n    showBranches: false\n    rotateCommitLabel: true\n---\n%%{init: {\"gitGraph\": {\"mainBranchOrder\": 2, \"showCommitLabel\": \"no\"}}}%%\ngitGraph\n");
+
+        $this->assertSame(['gitGraph' => ['mainBranchName' => 'trunk', 'showBranches' => false, 'mainBranchOrder' => 2]], $preamble->diagramSettings);
+        $this->assertSame([[6, 'Ignored setting gitGraph.rotateCommitLabel'], [8, 'Ignored setting gitGraph.showCommitLabel']], self::warnings($preamble));
+    }
+
+    public function testAGitGraphSettingOfTheWrongTypeIsIgnored(): void
+    {
+        $preamble = Preamble::read("%%{init: {\"gitGraph\": {\"mainBranchName\": \"my trunk\", \"mainBranchOrder\": \"first\", \"showBranches\": [true]}}}%%\ngitGraph\n");
+
+        $this->assertSame([], $preamble->diagramSettings);
+        $this->assertSame([[1, 'Ignored setting gitGraph.mainBranchName'], [1, 'Ignored setting gitGraph.mainBranchOrder'], [1, 'Ignored setting gitGraph.showBranches']], self::warnings($preamble));
+    }
 }

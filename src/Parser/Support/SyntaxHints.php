@@ -32,9 +32,6 @@ final class SyntaxHints
             '/^(?:create|destroy)\s/' => 'participant creation and destruction are not supported',
             '/^box\b/' => '"box" groups are not supported',
         ],
-        'gitGraph' => [
-            '/\border\s*:/' => '"order:" on a branch is not supported',
-        ],
         'gantt chart' => [
             '/^(?:(?:excludes|includes)\s|inclusiveEndDates\b|weekday\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|weekend\s+(?:friday|saturday)\b)/i' => 'excludes, includes, weekend, weekday and inclusiveEndDates move task dates and are not supported',
             '/:(?:[^,]*,)*\s*vert\s*(?:,|$)/' => 'the "vert" tag is not supported',

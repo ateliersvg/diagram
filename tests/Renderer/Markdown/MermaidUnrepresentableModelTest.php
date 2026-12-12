@@ -111,12 +111,12 @@ final class MermaidUnrepresentableModelTest extends TestCase
             'label of state "Ready" must not contain quotes.',
         ];
 
-        yield 'git initial branch is not main' => [
+        yield 'git initial branch created from a commit' => [
             static fn (): string => (new GitGraphSerializer())->serialize(new GitGraph(
-                branches: [new Branch('trunk')],
+                branches: [new Branch('trunk', 'a1')],
                 commits: [],
             )),
-            'the first branch must be the initial "main" branch',
+            'the first branch must be the initial one, created from no commit',
         ];
 
         yield 'sequence invalid participant id' => [

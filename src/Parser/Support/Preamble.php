@@ -41,6 +41,14 @@ final readonly class Preamble
     ];
 
     /**
+     * The diagram settings a grammar reads, by diagram key, each with the
+     * type it takes. The others are reported as ignored.
+     */
+    private const array DIAGRAM_SETTINGS = [
+        'gitGraph' => ['mainBranchName' => 'name', 'mainBranchOrder' => 'int', 'showBranches' => 'bool', 'showCommitLabel' => 'bool'],
+    ];
+
+    /**
      * Grammars whose Mermaid lexer reads `;` as the end of a statement.
      */
     private const array TERMINATED_GRAMMARS = ['flowchart', 'graph', 'sequenceDiagram', 'erDiagram', 'requirementDiagram'];
@@ -67,9 +75,10 @@ final readonly class Preamble
     private const array INLINE_CLASS_GRAMMARS = ['stateDiagram', 'stateDiagram-v2', 'classDiagram', 'erDiagram'];
 
     /**
-     * @param list<ParserDiagnostic> $warnings
-     * @param string|null            $lenientKeyword the header keyword, in lenient mode
-     * @param Theme|null             $theme          the preset named by the source's Mermaid theme setting
+     * @param list<ParserDiagnostic>                        $warnings
+     * @param string|null                                   $lenientKeyword  the header keyword, in lenient mode
+     * @param Theme|null                                    $theme           the preset named by the source's Mermaid theme setting
+     * @param array<string, array<string, string|int|bool>> $diagramSettings the diagram settings a grammar reads (see DIAGRAM_SETTINGS), by diagram key
      */
     private function __construct(
         public string $source,
@@ -79,6 +88,7 @@ final readonly class Preamble
         public array $warnings,
         private ?string $lenientKeyword = null,
         public ?Theme $theme = null,
+        public array $diagramSettings = [],
     ) {
     }
 
@@ -105,7 +115,7 @@ final readonly class Preamble
         $warnings = [...$this->warnings, self::ignored(new Line($lineNumber, trim($raw)), $what)];
         usort($warnings, static fn (ParserDiagnostic $a, ParserDiagnostic $b): int => $a->span->startLine <=> $b->span->startLine);
 
-        return new self(implode("\n", $lines), $this->title, $this->accessibleTitle, $this->accessibleDescription, $warnings, $keyword, $this->theme);
+        return new self(implode("\n", $lines), $this->title, $this->accessibleTitle, $this->accessibleDescription, $warnings, $keyword, $this->theme, $this->diagramSettings);
     }
 
     /**
@@ -247,34 +257,41 @@ final readonly class Preamble
                 $settings = [...$settings, ...$read];
             }
         }
-        [$theme, $ignored] = self::applySettings($settings);
+        [$theme, $ignored, $diagramSettings] = self::applySettings($settings);
         $warnings = [...$warnings, ...$ignored];
         usort($warnings, static fn (ParserDiagnostic $a, ParserDiagnostic $b): int => $a->span->startLine <=> $b->span->startLine);
 
-        return new self(implode("\n", $lines), $title, $accessibleTitle, $accessibleDescription, $warnings, $strict ? null : $keyword, $theme);
+        return new self(implode("\n", $lines), $title, $accessibleTitle, $accessibleDescription, $warnings, $strict ? null : $keyword, $theme, $diagramSettings);
     }
 
     /**
-     * Keeps the last theme set, as Mermaid does, and reports every other
-     * setting. A theme without a preset here is reported too.
+     * Keeps the last theme set, as Mermaid does, and the diagram settings a
+     * grammar reads, and reports every other setting. A theme without a
+     * preset here is reported too, and so is a diagram setting of the
+     * wrong type.
      *
      * @param list<array{string, mixed, Line}> $settings name, value and line of each setting, in source order
      *
-     * @return array{Theme|null, list<ParserDiagnostic>}
+     * @return array{Theme|null, list<ParserDiagnostic>, array<string, array<string, string|int|bool>>}
      */
     private static function applySettings(array $settings): array
     {
         $warnings = [];
         $theme = null;
+        $diagramSettings = [];
         foreach ($settings as [$name, $value, $line]) {
+            [$diagram, $key] = explode('.', $name, 2) + [1 => ''];
+            $type = self::DIAGRAM_SETTINGS[$diagram][$key] ?? null;
             if ('theme' === $name && \is_string($value)) {
                 $theme = [$value, $line];
+            } elseif (null !== $type && null !== ($read = self::typed($type, $value))) {
+                $diagramSettings[$diagram][$key] = $read;
             } else {
                 $warnings[] = self::ignored($line, 'setting '.$name);
             }
         }
         if (null === $theme) {
-            return [null, $warnings];
+            return [null, $warnings, $diagramSettings];
         }
 
         $preset = MermaidTheme::preset($theme[0]);
@@ -282,7 +299,22 @@ final readonly class Preamble
             $warnings[] = self::ignored($theme[1], 'theme '.$theme[0]);
         }
 
-        return [$preset, $warnings];
+        return [$preset, $warnings, $diagramSettings];
+    }
+
+    /**
+     * $value read as a setting of $type ('bool', 'int', or 'name': text
+     * without whitespace), from JSON or YAML text; null when it is none.
+     */
+    private static function typed(string $type, mixed $value): string|int|bool|null
+    {
+        $text = \is_scalar($value) ? (\is_bool($value) ? ($value ? 'true' : 'false') : (string) $value) : '';
+
+        return match ($type) {
+            'bool' => ['true' => true, 'false' => false][strtolower($text)] ?? null,
+            'int' => 1 === preg_match('/^-?\d+$/', $text) ? (int) $text : null,
+            default => 1 === preg_match('/^\S+$/', $text) ? $text : null,
+        };
     }
 
     /**
@@ -345,7 +377,19 @@ final readonly class Preamble
             return null;
         }
 
-        return array_map(static fn (int|string $name, mixed $value): array => [(string) $name, $value, $line], array_keys($object), $object);
+        $settings = [];
+        foreach ($object as $name => $value) {
+            // A diagram's settings are read one by one.
+            if (isset(self::DIAGRAM_SETTINGS[$name]) && \is_array($value) && [] !== $value && !array_is_list($value)) {
+                foreach ($value as $key => $setting) {
+                    $settings[] = [$name.'.'.$key, $setting, $line];
+                }
+                continue;
+            }
+            $settings[] = [(string) $name, $value, $line];
+        }
+
+        return $settings;
     }
 
     /**
@@ -427,6 +471,7 @@ final readonly class Preamble
         $count = \count($lines);
         $indent = null;
         $settings = [];
+        $diagram = null;
         // A comment, at any column, does not end the block.
         while ($index + 1 < $count && '---' !== trim($lines[$index + 1]) && 1 === preg_match('/^(?:(\s+)(\S.*)|\s*|\s*#.*)$/', $lines[$index + 1], $child)) {
             ++$index;
@@ -434,10 +479,19 @@ final readonly class Preamble
                 continue;
             }
             $indent ??= \strlen($child[1]);
+            if (null !== $diagram && \strlen($child[1]) > $indent && 1 === preg_match('/^(["\']?)([\w-]+)\1\s*:(?:\s+(.*))?$/', rtrim($child[2]), $key)) {
+                // A diagram's settings are read one by one, one level down.
+                $settings[] = [$diagram.'.'.$key[2], self::yamlScalar($key[3] ?? ''), new Line($index + 1, trim($child[2]))];
+                continue;
+            }
             if (\strlen($child[1]) !== $indent || 1 !== preg_match('/^(["\']?)([\w-]+)\1\s*:(?:\s+(.*))?$/', rtrim($child[2]), $key)) {
                 continue;
             }
-            $settings[] = [$key[2], self::yamlScalar($key[3] ?? ''), new Line($index + 1, trim($child[2]))];
+            $value = self::yamlScalar($key[3] ?? '');
+            $diagram = null === $value && isset(self::DIAGRAM_SETTINGS[$key[2]]) ? $key[2] : null;
+            if (null === $diagram) {
+                $settings[] = [$key[2], $value, new Line($index + 1, trim($child[2]))];
+            }
         }
 
         return [$index, $settings];

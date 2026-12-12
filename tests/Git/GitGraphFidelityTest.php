@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Tests\Git;
 
 use Atelier\Diagram\Exception\InvalidArgumentException;
+use Atelier\Diagram\Exception\InvalidDiagramException;
 use Atelier\Diagram\Git\Branch;
 use Atelier\Diagram\Git\Commit;
 use Atelier\Diagram\Git\GitGraph;
@@ -194,5 +195,71 @@ final class GitGraphFidelityTest extends TestCase
         $this->assertGreaterThanOrEqual(2, \count($dots));
 
         return $dots[1]->cx - $dots[0]->cx;
+    }
+
+    public function testMermaidsBranchOrdersMessagesParentsAndSettingsRoundTrip(): void
+    {
+        $settings = <<<'MERMAID'
+            ---
+            title: Releases
+            config:
+              gitGraph:
+                mainBranchName: "trunk"
+                mainBranchOrder: 2
+                showBranches: false
+                showCommitLabel: false
+            ---
+            gitGraph BT:
+                commit id: "a" msg: "first: a commit"
+                branch dev order: 1
+                commit id: "b"
+                checkout trunk
+                merge dev id: "m"
+                branch fix
+                cherry-pick id: "m" parent: "b"
+
+            MERMAID;
+        $graph = (new GitGraphParser())->parse($settings);
+        $this->assertSame($settings, (new GitGraphSerializer())->serialize($graph));
+
+        $alone = (new GitGraphBuilder())->withoutCommitLabels()->commit('a')->build();
+        $this->assertStringStartsWith("---\nconfig:\n  gitGraph:\n    showCommitLabel: false\n---\ngitGraph\n", (new GitGraphSerializer())->serialize($alone));
+    }
+
+    public function testAMessageOrCherryPickParentWithADoubleQuoteCannotBeWritten(): void
+    {
+        foreach ([
+            'message of commit "a"' => new GitGraph(branches: [new Branch('main')], commits: [new Commit('a', 'main', message: 'say "hi"')]),
+            'parent of cherry-pick commit' => self::withCherryPickParent((new GitGraphBuilder())->commit('a')->branch('dev')->commit('b')->checkout('main')->cherryPick('b')->build(), 'x"y'),
+        ] as $what => $graph) {
+            try {
+                (new GitGraphSerializer())->serialize($graph);
+                $this->fail('Expected an InvalidArgumentException.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString($what, $exception->getMessage());
+            }
+        }
+    }
+
+    public function testABranchNameWithADoubleQuoteCannotBeWritten(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('branch name "a"b" must be non-empty and contain no whitespace or double quote');
+
+        (new GitGraphSerializer())->serialize(new GitGraph(branches: [new Branch('a"b')], commits: []));
+    }
+
+    public function testAGitGraphDoesNotRunRightToLeft(): void
+    {
+        $this->expectException(InvalidDiagramException::class);
+
+        (new GitGraphBuilder())->direction(Direction::RightToLeft);
+    }
+
+    private static function withCherryPickParent(GitGraph $graph, string $parent): GitGraph
+    {
+        $commits = array_map(static fn (Commit $commit): Commit => null === $commit->cherryPickOf ? $commit : new Commit($commit->id, $commit->branch, $commit->tag, $commit->parents, $commit->type, $commit->cherryPickOf, cherryPickParent: $parent), $graph->commits);
+
+        return new GitGraph($graph->direction, $graph->branches, $commits);
     }
 }
