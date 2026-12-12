@@ -257,7 +257,7 @@ final readonly class Preamble
                 $settings = [...$settings, ...$read];
             }
         }
-        [$theme, $ignored, $diagramSettings] = self::applySettings($settings);
+        [$theme, $ignored, $diagramSettings] = self::applySettings($settings, (string) $keyword);
         $warnings = [...$warnings, ...$ignored];
         usort($warnings, static fn (ParserDiagnostic $a, ParserDiagnostic $b): int => $a->span->startLine <=> $b->span->startLine);
 
@@ -268,22 +268,28 @@ final readonly class Preamble
      * Keeps the last theme set, as Mermaid does, and the diagram settings a
      * grammar reads, and reports every other setting. A theme without a
      * preset here is reported too, and so is a diagram setting of the
-     * wrong type.
+     * wrong type, and once the settings of another diagram than $keyword's.
      *
      * @param list<array{string, mixed, Line}> $settings name, value and line of each setting, in source order
      *
      * @return array{Theme|null, list<ParserDiagnostic>, array<string, array<string, string|int|bool>>}
      */
-    private static function applySettings(array $settings): array
+    private static function applySettings(array $settings, string $keyword): array
     {
         $warnings = [];
         $theme = null;
         $diagramSettings = [];
+        $elsewhere = [];
         foreach ($settings as [$name, $value, $line]) {
             [$diagram, $key] = explode('.', $name, 2) + [1 => ''];
             $type = self::DIAGRAM_SETTINGS[$diagram][$key] ?? null;
             if ('theme' === $name && \is_string($value)) {
                 $theme = [$value, $line];
+            } elseif (isset(self::DIAGRAM_SETTINGS[$diagram]) && $diagram !== $keyword) {
+                if (!isset($elsewhere[$diagram])) {
+                    $elsewhere[$diagram] = true;
+                    $warnings[] = self::ignored($line, 'setting '.$diagram);
+                }
             } elseif (null !== $type && null !== ($read = self::typed($type, $value))) {
                 $diagramSettings[$diagram][$key] = $read;
             } else {

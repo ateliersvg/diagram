@@ -428,7 +428,15 @@ final class Diagram
             return implode("\n", ['---', ...$config, '---', ...$lines]);
         }
         $close = array_search('---', \array_slice($lines, 1), true);
-        array_splice($lines, false === $close ? 1 : $close + 1, 0, $config);
+        $end = false === $close ? 1 : $close + 1;
+        // A grammar's own settings (git graph) already opened the config map: the theme joins it.
+        $open = array_search('config:', \array_slice($lines, 1, $end - 1), true);
+        if (false !== $open) {
+            array_splice($lines, $open + 2, 0, [$config[1]]);
+
+            return implode("\n", $lines);
+        }
+        array_splice($lines, $end, 0, $config);
 
         return implode("\n", $lines);
     }

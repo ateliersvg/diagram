@@ -11,6 +11,7 @@ use Atelier\Diagram\Git\CommitType;
 use Atelier\Diagram\Git\GitGraph;
 use Atelier\Diagram\Layout\Support\LegendArtist;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\SeriesColors;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\Direction;
@@ -81,6 +82,8 @@ final class GitLayoutEngine
 
         $branches = $this->lanes($graph->branches);
         $laneOf = array_flip(array_map(static fn (Branch $branch): string => $branch->name, $branches));
+        // A color per lane, as Mermaid's eight git colors, past the theme's accents.
+        $laneColors = SeriesColors::of($theme, max(1, \count($branches)));
         /** @var array<string, int> $indexOf */
         $indexOf = [];
         foreach ($graph->commits as $index => $commit) {
@@ -102,32 +105,43 @@ final class GitLayoutEngine
         $idReach = fn (int $index): float => $graph->showCommitLabels ? ($ltr ? $ids[$index] : $idHeight) / 2.0 : 0.0;
         $badgeReach = fn (int $index): float => $badges[$index] > 0.0 ? ($ltr ? $badges[$index] : $badgeHeight) / 2.0 : 0.0;
 
-        $labelMaxWidth = 0.0;
-        if ($graph->showBranches) {
-            foreach ($branches as $branch) {
-                $labelMaxWidth = max($labelMaxWidth, $this->textMeasurer->measureLine($branch->name, $theme->fontSize, FontWeight::Bold)->width);
-            }
+        $labelWidths = [];
+        foreach ($branches as $lane => $branch) {
+            $labelWidths[$lane] = $graph->showBranches ? $this->textMeasurer->measureLine($branch->name, $theme->fontSize, FontWeight::Bold)->width : 0.0;
         }
+        $labelMaxWidth = max([0.0, ...$labelWidths]);
         $labelLineHeight = $graph->showBranches ? 1.4 * $theme->fontSize : 0.0;
 
         // Lanes keep the ids of one lane clear of the tags of the next.
         $hasBadges = max([0.0, ...$badges]) > 0.0;
         $shownIdHeight = $graph->showCommitLabels ? $idHeight + 0.5 * $unit : 0.0;
+        /** @var list<float> $laneAt where each lane runs, from the first */
+        $laneAt = [0.0];
         if ($ltr) {
             $lowerBadges = array_filter(array_keys($badges), static fn (int $index): bool => $badges[$index] > 0.0 && $laneOf[$graph->commits[$index]->branch] > 0);
             $laneSpacing = max(7.0 * $unit, [] === $lowerBadges ? 0.0 : 2.0 * $dotRadius + 0.5 * $unit + $shownIdHeight + $badgeHeight + $unit);
+            for ($lane = 1; $lane < \count($branches); ++$lane) {
+                $laneAt[] = $lane * $laneSpacing;
+            }
         } else {
-            // Ids sit right of their dots, tags left: what matters is an id
-            // with a lane after it and a tag with a lane before it.
-            $lastLane = \count($branches) - 1;
-            $idWidth = 0.0;
-            $badgeWidth = 0.0;
+            // Ids sit right of their dots, tags left: each gap holds the ids
+            // of the lane before it and the tags of the lane after it, and
+            // the halves of the two branch names over it, as Mermaid sizes
+            // each branch's step by its own name.
+            $idWidths = array_fill(0, \count($branches), 0.0);
+            $badgeWidths = array_fill(0, \count($branches), 0.0);
             foreach ($graph->commits as $index => $commit) {
                 $lane = $laneOf[$commit->branch];
-                $idWidth = max($idWidth, $graph->showCommitLabels && $lane < $lastLane ? $ids[$index] + 0.75 * $unit : 0.0);
-                $badgeWidth = max($badgeWidth, $badges[$index] > 0.0 && $lane > 0 ? $badges[$index] + 0.5 * $unit : 0.0);
+                $idWidths[$lane] = max($idWidths[$lane], $graph->showCommitLabels ? $ids[$index] + 0.75 * $unit : 0.0);
+                $badgeWidths[$lane] = max($badgeWidths[$lane], $badges[$index] > 0.0 ? $badges[$index] + 0.5 * $unit : 0.0);
             }
-            $laneSpacing = max(7.0 * $unit, $labelMaxWidth + 2.0 * $unit, 2.0 * $dotRadius + $idWidth + $unit + $badgeWidth);
+            for ($lane = 1; $lane < \count($branches); ++$lane) {
+                $laneAt[] = $laneAt[$lane - 1] + max(
+                    7.0 * $unit,
+                    ($labelWidths[$lane - 1] + $labelWidths[$lane]) / 2.0 + 2.0 * $unit,
+                    2.0 * $dotRadius + $idWidths[$lane - 1] + $unit + $badgeWidths[$lane],
+                );
+            }
         }
 
         // Every line across lanes, with the gap it crosses in and the lanes it spans.
@@ -136,14 +150,18 @@ final class GitLayoutEngine
         /** @var array<int, array{int, int, int}> $gaps lowest lane, highest lane and number of crossings, per gap */
         $gaps = [];
         foreach ($graph->commits as $index => $commit) {
-            foreach ($commit->parents as $order => $parentId) {
+            // A cherry-pick is joined to the commit it copies as a merge to the branch it takes in, as in Mermaid.
+            $sources = array_map(static fn (string $parentId, int $order): array => [$parentId, $commit->isMerge() && $order > 0], $commit->parents, array_keys($commit->parents));
+            if (null !== $commit->cherryPickOf) {
+                $sources[] = [$commit->cherryPickOf, true];
+            }
+            foreach ($sources as [$parentId, $merged]) {
                 $parent = $indexOf[$parentId] ?? throw new InvalidDiagramException(\sprintf('Commit "%s" references unknown parent "%s".', $commit->id, $parentId));
                 $from = $laneOf[$graph->commits[$parent]->branch];
                 $to = $laneOf[$commit->branch];
                 if ($from === $to) {
                     continue;
                 }
-                $merged = $commit->isMerge() && $order > 0;
                 $gap = $merged ? $index : $parent + 1;
                 $crossings[] = [$index, $parent, $gap, $from, $merged];
                 [$low, $high, $count] = $gaps[$gap] ?? [$from, $from, 0];
@@ -205,7 +223,7 @@ final class GitLayoutEngine
             $laneOrigin = $margin + $titleBlock + $laneTopRoom;
         } else {
             $axisOrigin = $margin + $titleBlock + ($reversed ? 0.0 : ($graph->showBranches ? $labelLineHeight + $unit : 0.0)) + max($unit, $before);
-            $laneLeftRoom = max($dotRadius, $labelMaxWidth / 2.0);
+            $laneLeftRoom = max($dotRadius, ($labelWidths[0] ?? 0.0) / 2.0);
             if ($hasBadges) {
                 $laneLeftRoom = max($laneLeftRoom, $dotRadius + 0.5 * $unit + max($badges));
             }
@@ -213,9 +231,9 @@ final class GitLayoutEngine
         }
 
         // Where an axis distance and a lane land on the canvas.
-        $at = static function (float $axis, int $lane) use ($ltr, $reversed, $axisOrigin, $axisLength, $laneOrigin, $laneSpacing): array {
+        $at = static function (float $axis, int $lane) use ($ltr, $reversed, $axisOrigin, $axisLength, $laneOrigin, $laneAt): array {
             $axis = $axisOrigin + ($reversed ? $axisLength - $axis : $axis);
-            $cross = $laneOrigin + $lane * $laneSpacing;
+            $cross = $laneOrigin + $laneAt[$lane];
 
             return $ltr ? [$axis, $cross] : [$cross, $axis];
         };
@@ -241,7 +259,7 @@ final class GitLayoutEngine
             foreach ($commit->parents as $parentId) {
                 [$px, $py, $pLane] = $positions[$parentId];
                 if ($pLane === $cLane) {
-                    $edges[] = new LineNode($px, $py, $cx, $cy, ShapeStyle::stroked($this->laneColor($theme, $cLane), $edgeWidth));
+                    $edges[] = new LineNode($px, $py, $cx, $cy, ShapeStyle::stroked($laneColors[$cLane], $edgeWidth));
                 }
             }
         }
@@ -258,7 +276,7 @@ final class GitLayoutEngine
             [$px, $py] = $positions[$graph->commits[$parent]->id];
             [$cx, $cy, $cLane] = $positions[$graph->commits[$index]->id];
             // Coloured as Mermaid colours it: after the branch that starts, or the branch merged.
-            $color = $this->laneColor($theme, $merged ? $from : $cLane);
+            $color = $laneColors[$merged ? $from : $cLane];
             $edges[] = new PathNode($this->crossLanePath($ltr, $px, $py, $cx, $cy, $anchor, self::TURN_RADIUS_FACTOR * $unit), ShapeStyle::stroked($color, $edgeWidth));
         }
 
@@ -269,7 +287,7 @@ final class GitLayoutEngine
         $decorations = [];
         foreach ($graph->commits as $commit) {
             [$x, $y, $lane] = $positions[$commit->id];
-            $color = $this->laneColor($theme, $lane);
+            $color = $laneColors[$lane];
             $dots = [...$dots, ...$this->dot($commit, $x, $y, $dotRadius, $color, $edgeWidth, $theme)];
             $extend($x + $dotRadius, $y + $dotRadius);
 
@@ -305,23 +323,23 @@ final class GitLayoutEngine
             $bottomLabels = $maxY + $unit;
             foreach ($branches as $lane => $branch) {
                 $metrics = $this->textMeasurer->measureLine($branch->name, $theme->fontSize, FontWeight::Bold);
-                $style = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, $ltr ? TextAnchor::End : TextAnchor::Middle, $this->branchNameColor($theme, $lane));
-                $laneAt = $laneOrigin + $lane * $laneSpacing;
+                $style = new TextStyle($theme->fontFamily, $theme->fontSize, FontWeight::Bold, $ltr ? TextAnchor::End : TextAnchor::Middle, self::branchNameColor($theme, $laneColors[$lane]));
+                $cross = $laneOrigin + $laneAt[$lane];
                 if ($ltr) {
-                    $baseline = $laneAt + $metrics->ascent - $metrics->height / 2.0;
+                    $baseline = $cross + $metrics->ascent - $metrics->height / 2.0;
                     $decorations[] = new TextNode($margin + $labelMaxWidth, $baseline, $branch->name, $style);
                 } else {
                     $baseline = ($reversed ? $bottomLabels : $margin + $titleBlock) + $metrics->ascent;
-                    $decorations[] = new TextNode($laneAt, $baseline, $branch->name, $style);
-                    $extend($laneAt + $metrics->width / 2.0, $baseline);
+                    $decorations[] = new TextNode($cross, $baseline, $branch->name, $style);
+                    $extend($cross + $metrics->width / 2.0, $baseline);
                 }
-                $extend($ltr ? $margin + $labelMaxWidth : $laneAt, $baseline + $metrics->height - $metrics->ascent);
+                $extend($ltr ? $margin + $labelMaxWidth : $cross, $baseline + $metrics->height - $metrics->ascent);
             }
         }
 
         // A branch -> color legend at the bottom left, when asked for.
         if ($graph->showLegend && [] !== $branches) {
-            $legend = new Legend(array_map(fn (int $lane, Branch $branch): LegendEntry => new LegendEntry($branch->name, $this->laneColor($theme, $lane)), array_keys($branches), $branches));
+            $legend = new Legend(array_map(fn (int $lane, Branch $branch): LegendEntry => new LegendEntry($branch->name, $laneColors[$lane]), array_keys($branches), $branches));
             [$legendWidth, $legendHeight] = $this->legends->measure($legend, $theme);
             $legendTop = $maxY + 3.0 * $unit;
             $decorations = [...$decorations, ...$this->legends->nodes($legend, $theme, $margin, $legendTop)];
@@ -342,7 +360,8 @@ final class GitLayoutEngine
 
     /**
      * The branches in lane order, as Mermaid sorts them: by `order`, a
-     * branch without one taking "0.<its index>", the first one 0.
+     * branch without one, or with `order: 0`, taking "0.<its index>", the
+     * first one 0.
      *
      * @param list<Branch> $branches
      *
@@ -352,7 +371,9 @@ final class GitLayoutEngine
     {
         $keys = [];
         foreach ($branches as $index => $branch) {
-            $keys[$index] = (float) ($branch->order ?? (0 === $index ? 0 : '0.'.$index));
+            // Mermaid reads `order: 0` as no order at all: such a branch ties with the unordered ones.
+            $order = 0 === $branch->order && 0 !== $index ? null : $branch->order;
+            $keys[$index] = (float) ($order ?? (0 === $index ? 0 : '0.'.$index));
         }
         $indexes = array_keys($branches);
         usort($indexes, static fn (int $a, int $b): int => [$keys[$a], $a] <=> [$keys[$b], $b]);
@@ -391,16 +412,9 @@ final class GitLayoutEngine
      * The lane colour when it reads as text on the background (4.5:1),
      * otherwise the text colour: the lane line beside it still names it.
      */
-    private function branchNameColor(Theme $theme, int $lane): string
+    private static function branchNameColor(Theme $theme, string $color): string
     {
-        $color = $this->laneColor($theme, $lane);
-
         return (Contrast::ratio($color, $theme->backgroundColor) ?? 0.0) >= 4.5 ? $color : $theme->textColor;
-    }
-
-    private function laneColor(Theme $theme, int $lane): string
-    {
-        return $theme->accentColors[$lane % \count($theme->accentColors)];
     }
 
     /**

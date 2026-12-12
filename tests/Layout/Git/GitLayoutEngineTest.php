@@ -223,6 +223,92 @@ final class GitLayoutEngineTest extends TestCase
         $this->assertSame(['unordered', 'first', 'main'], array_map(static fn (TextNode $node): string => $node->text, $byY));
     }
 
+    public function testAnOrderOfZeroTiesWithTheUnorderedBranchesAsInMermaid(): void
+    {
+        $graph = (new GitGraphBuilder())
+            ->commit()
+            ->branch('unordered')->commit()
+            ->branch('zero', 0)->commit()
+            ->branch('later')->commit()
+            ->build();
+        $scene = (new GitLayoutEngine())->layout($graph, Theme::default());
+
+        $byY = self::branchNames($scene);
+        usort($byY, static fn (TextNode $a, TextNode $b): int => $a->y <=> $b->y);
+        $this->assertSame(['main', 'unordered', 'zero', 'later'], array_map(static fn (TextNode $node): string => $node->text, $byY));
+    }
+
+    public function testEightBranchesTakeEightColors(): void
+    {
+        $builder = (new GitGraphBuilder())->commit();
+        foreach (range(1, 7) as $n) {
+            $builder->checkout('main')->branch('b'.$n)->commit();
+        }
+        $scene = (new GitLayoutEngine())->layout($builder->build(), Theme::default());
+
+        $colors = array_unique(array_map(static fn (CircleNode $dot): ?string => $dot->style->fill, array_values(array_filter($scene->nodes, static fn (NodeInterface $node): bool => $node instanceof CircleNode))));
+        $this->assertCount(8, $colors);
+    }
+
+    public function testACherryPickIsJoinedToTheCommitItCopies(): void
+    {
+        $graph = (new GitGraphBuilder())
+            ->commit(id: 'a')
+            ->branch('dev')->commit(id: 'd1')->commit(id: 'd2')
+            ->checkout('main')->commit(id: 'b')->cherryPick('d1')
+            ->build();
+        $scene = (new GitLayoutEngine())->layout($graph, Theme::default());
+
+        $dots = [];
+        foreach ($scene->nodes as $node) {
+            if ($node instanceof CircleNode && null !== $node->style->fill) {
+                $dots[] = [$node->cx, $node->cy];
+            }
+        }
+        // a, d1, d2, b, and the pick, which also draws its hollow core.
+        [$a, $d1, $d2, $b, $pick] = $dots;
+        $paths = array_values(array_filter($scene->nodes, static fn (NodeInterface $node): bool => $node instanceof PathNode));
+        $joins = array_filter($paths, static function (PathNode $path) use ($d1, $pick): bool {
+            $points = self::points($path);
+            $first = $points[0];
+            $last = $points[\count($points) - 1];
+
+            return abs($first[0] - $d1[0]) < 0.01 && abs($first[1] - $d1[1]) < 0.01 && abs($last[0] - $pick[0]) < 0.01 && abs($last[1] - $pick[1]) < 0.01;
+        });
+        $this->assertCount(1, $joins);
+        // Coloured as the branch it comes from.
+        $this->assertSame(array_values($joins)[0]->style->stroke, array_values(array_filter($scene->nodes, static fn (NodeInterface $node): bool => $node instanceof CircleNode && $node->cx === $d1[0] && $node->cy === $d1[1]))[0]->style->fill);
+    }
+
+    public function testTopToBottomLanesStandAsFarApartAsTheirOwnNamesAndLabelsNeed(): void
+    {
+        $graph = (new GitGraphBuilder())
+            ->direction(Direction::TopToBottom)
+            ->commit(id: 'a')
+            ->branch('x')->commit(id: 'x1')
+            ->checkout('main')->branch('a-rather-long-branch-name')->commit(id: 'l1')
+            ->checkout('main')->branch('y')->commit(id: 'y1')
+            ->checkout('main')->branch('z')->commit(id: 'z1')
+            ->build();
+        $scene = (new GitLayoutEngine())->layout($graph, Theme::default());
+
+        $names = self::branchNames($scene);
+        usort($names, static fn (TextNode $a, TextNode $b): int => $a->x <=> $b->x);
+        $gaps = [];
+        for ($i = 1; $i < \count($names); ++$i) {
+            $gaps[] = $names[$i]->x - $names[$i - 1]->x;
+        }
+        // The long name widens only the two gaps beside it.
+        $this->assertGreaterThan($gaps[0], $gaps[1]);
+        $this->assertGreaterThan($gaps[0], $gaps[2]);
+        $this->assertEqualsWithDelta($gaps[0], $gaps[3], 0.01);
+        $measurer = new ThemeTextMeasurer();
+        for ($i = 1; $i < \count($names); ++$i) {
+            $room = ($measurer->measureLine($names[$i - 1]->text, $names[$i - 1]->style->fontSize, FontWeight::Bold)->width + $measurer->measureLine($names[$i]->text, $names[$i]->style->fontSize, FontWeight::Bold)->width) / 2.0;
+            $this->assertGreaterThan($room, $gaps[$i - 1]);
+        }
+    }
+
     /**
      * @return list<TextNode>
      */

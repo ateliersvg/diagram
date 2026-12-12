@@ -134,11 +134,11 @@ Header: `gitGraph` or `gitGraph:`, optionally suffixed `LR:`, `TB:` or `BT:` (LR
 | `commit msg: "Fix login"` | commit with a message, kept and written back but not drawn, as in Mermaid (`id`, `msg`, `tag` and `type` combine, in any order, each at most once) |
 | `cherry-pick id: "x"` | copy of a commit of another branch, with an optional `tag`; a merge commit is copied with `parent: "y"`, one of its parents |
 | `branch <name>` | create a branch at the current tip and check it out |
-| `branch <name> order: 2` | the same, its lane sorted by `order` as in Mermaid: a branch without one keeps its place after the first |
+| `branch <name> order: 2` | the same, its lane sorted by `order` as in Mermaid: a branch without one, or with `order: 0`, keeps its place after the first |
 | `checkout <name>` / `switch <name>` | switch the current branch |
 | `merge <name>` | merge the named branch into the current one, with the optional `id`, `tag` and `type` of a commit |
 
-Branch names are whitespace-free tokens. A title is read from the frontmatter, and four `gitGraph` settings from the frontmatter's `config:` or an init directive: `mainBranchName`, `mainBranchOrder`, `showBranches` and `showCommitLabel`; the others (`rotateCommitLabel`, `parallelCommits`...) are reported as ignored. A commit id is written once: Mermaid replaces a commit whose id comes again, this parser rejects it.
+Branch names are whitespace-free tokens. A title is read from the frontmatter, and four `gitGraph` settings from the frontmatter's `config:` or an init directive: `mainBranchName`, `mainBranchOrder`, `showBranches` and `showCommitLabel`; the others (`rotateCommitLabel`, `parallelCommits`...) are reported as ignored, and so are `gitGraph` settings given to another diagram (`Ignored setting gitGraph`). A commit id is written once: Mermaid replaces a commit whose id comes again, this parser rejects it.
 
 ## Sequence diagram subset
 

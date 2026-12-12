@@ -465,4 +465,12 @@ final class PreambleTest extends TestCase
         $this->assertSame([], $preamble->diagramSettings);
         $this->assertSame([[1, 'Ignored setting gitGraph.mainBranchName'], [1, 'Ignored setting gitGraph.mainBranchOrder'], [1, 'Ignored setting gitGraph.showBranches']], self::warnings($preamble));
     }
+
+    public function testGitGraphSettingsOfAnotherDiagramAreReportedOnce(): void
+    {
+        $preamble = Preamble::read("---\nconfig:\n  gitGraph:\n    mainBranchName: trunk\n    showBranches: false\n---\nflowchart LR\n    A --> B\n");
+
+        $this->assertSame([], $preamble->diagramSettings);
+        $this->assertSame([[4, 'Ignored setting gitGraph']], self::warnings($preamble));
+    }
 }

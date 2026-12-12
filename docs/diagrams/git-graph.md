@@ -155,10 +155,10 @@ Diagram::of($diagram)->saveSvg('history.svg');
 | `withoutBranchNames()` | names shown | `showBranches: false` |
 | `withoutCommitLabels()` | ids shown | `showCommitLabel: false` |
 
-- **Commit id and tag**: `commit($id, $tag)` renders the id as a muted caption under the dot and the tag as a labeled badge above it. Neighbouring ids or badges of one lane push their commits apart until both fit, and lanes move apart so a tag clears the ids of the lane above.
-- **Commit type**: a `Highlight` commit is a square, a `Reverse` commit a crossed dot, and a cherry-pick a dot with a hollow core and a `cherry-pick: <id>` badge.
+- **Commit id and tag**: `commit($id, $tag)` renders the id as a muted caption under the dot and the tag as a labeled badge above it. Neighbouring ids or badges of one lane push their commits apart until both fit, and lanes move apart so a tag clears the ids of the lane above; top to bottom or bottom to top, each gap between two lanes is as wide as the ids of the one, the tags of the other and the halves of their names need.
+- **Commit type**: a `Highlight` commit is a square, a `Reverse` commit a crossed dot, and a cherry-pick a dot with a hollow core and a `cherry-pick: <id>` badge, joined to the commit it copies as a merge is to the branch it takes in.
 
-`Layout\Git\GitLayoutEngine` lays out one lane per branch, sorted by `order` as Mermaid sorts them, with commits on the axis in operation order. Edges are straight within a lane. Across lanes they run, as in Mermaid, along the parent's lane, turn over in the gap right after the parent when a branch starts (in the new branch's colour), or right before the merge commit for the merged branch (in that branch's colour), then along the child's lane: the gap widens until the crossing clears every dot, id and tag beside it. Regular commits are filled dots in their branch accent color; merge commits are hollow dots.
+`Layout\Git\GitLayoutEngine` lays out one lane per branch, sorted by `order` as Mermaid sorts them (`order: 0` counts as no order, as in Mermaid), with commits on the axis in operation order. Edges are straight within a lane. Across lanes they run, as in Mermaid, along the parent's lane, turn over in the gap right after the parent when a branch starts (in the new branch's colour), or right before the merge commit for the merged branch (in that branch's colour), then along the child's lane: the gap widens until the crossing clears every dot, id and tag beside it. Regular commits are filled dots in their branch accent color; merge commits are hollow dots.
 
 <img src="../images/git-graph-title.svg" alt="The same history with the title Release history above it">
 
@@ -166,7 +166,7 @@ The same history with `title('Release history')`. The title is optional; it sits
 
 ## Themes
 
-Git graphs cycle `accentColors` per branch lane: the first branch takes the first color, the second the next, wrapping when there are more branches than colors. That color fills each branch's commit dots, its lane label, and its legend entry when one is asked for, so a palette with distinct hues reads best. Tag badges use `nodeFillColor` / `nodeStrokeColor`, commit ids use `mutedTextColor`.
+Git graphs give each branch lane a color of its own: the `accentColors` first, then lighter and darker versions of them once the branches outnumber the accents, as Mermaid's eight git colors, repeating only past what the palette can keep apart. That color fills each branch's commit dots, its lane label, and its legend entry when one is asked for, so a palette with distinct hues reads best. Tag badges use `nodeFillColor` / `nodeStrokeColor`, commit ids use `mutedTextColor`.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`); `mono()` collapses the lanes to one hue. See [Theming](../theming.md).
 
