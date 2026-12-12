@@ -258,12 +258,20 @@ final class FlowchartClusterGeometryTest extends TestCase
         $this->assertEqualsWithDelta($arrangement->frames['a1']->x, $arrangement->frames['a2']->x, 0.01);
     }
 
+    /**
+     * An edge to a subgraph pulls its other end, not the member it stands
+     * on; in the second of two parts too, which lays out as it would alone.
+     */
     public function testAnEdgeToASubgraphPullsItsOtherEndNotTheMemberItStandsOn(): void
     {
-        // Two parts: the edge to s stands on a, its first node, in the second.
-        [, $arrangement] = self::arranged("flowchart TB\n    x --> y\n    subgraph s\n      a --> c\n      d --> c\n    end\n    b --> s\n");
+        $part = "    subgraph s\n      a --> c\n    end\n    b --> s\n    e --> b\n    e --> f\n";
+        [, $alone] = self::arranged("flowchart LR\n".$part);
+        [, $second] = self::arranged("flowchart LR\n    x --> y\n".$part);
 
-        $this->assertEqualsWithDelta($arrangement->frames['b']->x, $arrangement->frames['a']->x, 0.01);
+        $this->assertGreaterThan(1.0, abs($alone->frames['a']->y - $alone->frames['b']->y), 'a is not pulled level with b');
+        foreach (['b', 'c', 'e', 'f'] as $id) {
+            $this->assertEqualsWithDelta($alone->frames[$id]->y - $alone->frames['a']->y, $second->frames[$id]->y - $second->frames['a']->y, 0.01, $id.' stands where it does alone');
+        }
     }
 
     private static function cross(OrthogonalConnection $one, OrthogonalConnection $other): bool
