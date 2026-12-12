@@ -53,9 +53,9 @@ Colors are plain strings: `#rrggbb` or CSS named colors. The constructor throws 
 |---|---|---|---|---|---|---|---|
 | `default()` | `#ffffff` | `#f1f5f9` | `#334155` | outline | `#1e293b` | `#5b6577` | `#2563eb #d97706 #db2777 #dc2626 #0f766e #15803d` |
 | `dark()` | `#020617` | `#111827` | `#67e8f9` | outline | `#f8fafc` | `#94a3b8` | `#22d3ee #fbbf24 #34d399 #a78bfa #fb7185 #f97316` |
-| `blueprint()` | `#06182b` | `#08243d` | `#e6fbff` | outline | `#ffffff` | `#bae6fd` | `#67e8f9 #fcd34d #f9a8d4 #a5b4fc #e6fbff #86efac` |
-| `mono()` | `#ffffff` | `#ffffff` | `#111111` | outline | `#111111` | `#4b5563` | `#111111 #4b5563 #8b919a #262a30 #6b7280 #374151` |
-| `neutral()` | `#f5f3ef` | `#e4ded4` | `#7d7567` | `#655e53` | `#201f1c` | `#5f594f` | `#9a4f2e #3f5f7f #4f6b45 #74466a #80621a #3d6b66` |
+| `blueprint()` | `#06182b` | `#08243d` | `#e6fbff` | outline | `#ffffff` | `#bae6fd` | `#67e8f9 #f472b6 #818cf8 #86efac #fcd34d #fdba74` |
+| `mono()` | `#ffffff` | `#ffffff` | `#111111` | outline | `#111111` | `#4b5563` | `#4b5563 #8b919a #111111 #6b7280 #262a30 #374151` |
+| `neutral()` | `#f5f3ef` | `#e4ded4` | `#7d7567` | `#655e53` | `#201f1c` | `#5f594f` | `#9a4f2e #3f5f7f #7a8f72 #74466a #ac8017 #3d6b66` |
 
 One state machine, five presets. Same model, same call: only the argument to `toSvg()` changed. A preset also sets the font, its size, the spacing unit and the stroke width, so the drawing can change size with it.
 
@@ -82,10 +82,10 @@ Every preset meets these ratios:
 | `textColor` and `mutedTextColor` on background and node fill | 4.5 | 5.18 (neutral muted text on fill) |
 | `nodeStrokeColor` on background and node fill | 3 | 3.40 (neutral outline on fill) |
 | `edgeColor` on background | 4.5, as it also colors ER cardinalities | 5.78 (neutral) |
-| each accent on background | 3 | 3.17 (mono `#8b919a`) |
+| each accent on background | 3 | 3.16 (neutral `#7a8f72`) |
 | `inkOn(accent)` on each accent | 4.5 | 4.59 (default `#d97706`, with dark text) |
 
-Neighbouring accents stay apart under deuteranopia and protanopia as well as for normal vision, so adjacent pie slices and sections differ. Past the accents, pie slices, gantt, timeline and journey sections and kanban columns take lighter, then darker versions of them, as Mermaid derives its twelve pie colors from three, each kept only when it stands apart from the colors before it and from the background, and when `inkOn()` text reads on it at 4.5:1. When none is left (about eight grays on `mono()`), colors repeat, never on two neighbours, the last and the first included. For a palette of your own, give at least six accents, each 3:1 on the background and with `textColor` or `backgroundColor` at 4.5:1 on it.
+Neighbouring accents stay apart under deuteranopia and protanopia as well as for normal vision, and so does the first accent from every other, since a pie's last slice meets its first: at least 20 (CIE76) on the colored presets, so adjacent pie slices and sections differ. The first accent, the one a single series takes, is never the text or outline color; on `mono()` the ink itself comes third. Past the accents, pie slices, gantt, timeline and journey sections and kanban columns take lighter, then darker versions of them, as Mermaid derives its twelve pie colors from three, each kept only when it stands apart from the colors before it and from the background, and when `inkOn()` text reads on it at 4.5:1. When none is left (about eight grays on `mono()`), colors repeat, never on two neighbours, the last and the first included. For a palette of your own, give at least six accents, each 3:1 on the background and with `textColor` or `backgroundColor` at 4.5:1 on it.
 
 ## A custom theme
 
