@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Layout\Pie;
 
 use Atelier\Diagram\Layout\Support\LegendArtist;
 use Atelier\Diagram\Layout\Support\PathData;
+use Atelier\Diagram\Layout\Support\SeriesColors;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Model\Legend;
@@ -26,7 +27,8 @@ use Atelier\Layout\Text\TextMeasurerInterface;
 
 /**
  * Pie layout: the slices clockwise from twelve o'clock in the order they
- * were given, each filled with the next accent color, its share written
+ * were given, each filled with the next color of the series (the accents,
+ * then lighter and darker versions of them), its share written
  * inside when it is wide enough to hold it, and a legend to the right.
  */
 final class PieLayoutEngine
@@ -60,10 +62,32 @@ final class PieLayoutEngine
         $radius = self::RADIUS_UNITS * $su;
         $total = $chart->total();
 
+        // The drawn slices take the series colors in turn, so the last meets the first as the series
+        // expects; slices of no value, listed in the legend only, take the colors after them.
+        $order = [];
+        foreach ($chart->slices as $index => $slice) {
+            if ($slice->value > 0.0) {
+                $order[] = $index;
+            }
+        }
+        foreach ($chart->slices as $index => $slice) {
+            if (0.0 === $slice->value) {
+                $order[] = $index;
+            }
+        }
+        $drawn = \count(array_filter($chart->slices, static fn ($slice): bool => $slice->value > 0.0));
+        $series = [...SeriesColors::of($theme, $drawn), ...\array_slice(SeriesColors::of($theme, \count($order)), $drawn)];
+        $marks = [...SeriesColors::hatches($theme, $drawn), ...\array_slice(SeriesColors::hatches($theme, \count($order)), $drawn)];
+        $colors = [];
+        $hatches = [];
+        foreach ($order as $position => $index) {
+            $colors[$index] = $series[$position];
+            $hatches[$index] = $marks[$position];
+        }
         $entries = [];
         foreach ($chart->slices as $index => $slice) {
             $label = $chart->showData ? \sprintf('%s [%s]', $slice->label, Decimal::exact($slice->value)) : $slice->label;
-            $entries[] = new LegendEntry($label, $this->color($theme, $index));
+            $entries[] = new LegendEntry($label, $colors[$index], $hatches[$index][0] ?? null, $hatches[$index][1] ?? 45.0);
         }
         $legend = new Legend($entries);
         [$legendWidth, $legendHeight] = $this->legends->measure($legend, $theme);
@@ -93,8 +117,8 @@ final class PieLayoutEngine
             if (0.0 === $share) {
                 continue;
             }
-            $color = $this->color($theme, $index);
-            $style = new ShapeStyle($color, $theme->backgroundColor, $theme->strokeWidth);
+            $color = $colors[$index];
+            $style = new ShapeStyle($color, $theme->backgroundColor, $theme->strokeWidth, hatch: $hatches[$index][0] ?? null, hatchAngle: $hatches[$index][1] ?? 45.0);
             $end = $start + $share;
             if ($share >= 1.0) {
                 // A whole pie has no edge to draw an arc between.
@@ -125,11 +149,6 @@ final class PieLayoutEngine
         ];
 
         return new Scene($width, $height, $theme->backgroundColor, $nodes, title: $chart->title?->text);
-    }
-
-    private function color(Theme $theme, int $index): string
-    {
-        return $theme->accentColors[$index % \count($theme->accentColors)];
     }
 
     /**

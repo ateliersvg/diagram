@@ -89,9 +89,9 @@ Diagram::of($diagram)->saveSvg('kanban.svg');
   | `$columnId` | `string` | Existing column identifier. |
   | `$id` | `string` | Unique card identifier. |
   | `$label` | `string` | Card label. |
-  | `$ticket` | `?string` | Reference shown in place of the id, e.g. `MC-2037`. |
+  | `$ticket` | `?string` | Reference shown on the card, e.g. `MC-2037`; the id itself is never shown, as in Mermaid. |
   | `$assigned` | `?string` | Who works on the card. |
-  | `$priority` | `?string` | Free text; Mermaid knows `Very High`, `High`, `Low` and `Very Low`. |
+  | `$priority` | `?string` | Free text, written on the card; `Very High`, `High`, `Low` and `Very Low` also draw a red, orange, blue or light blue rule inside the card's left edge, as in Mermaid, each moved towards `textColor` until it reaches 3:1 against the card; on a gray theme such as `mono()` the rules are grays, darker for a higher priority. |
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
@@ -110,11 +110,11 @@ Diagram::of($diagram)->saveSvg('kanban.svg');
 - **Order**: layout is source-order based and deterministic. Columns run left to right, cards top to bottom, in declaration order. There is no sorting or balancing.
 - **Card wrapping**: card labels wrap into multiple text lines when they exceed the card content width; column width is fixed.
 
-`Layout\Kanban\KanbanLayoutEngine` renders columns as fixed-width lanes with a tinted header showing the label and card count, then stacks cards with a stable gap.
+`Layout\Kanban\KanbanLayoutEngine` renders columns as fixed-width lanes with a tinted header showing the label and card count, then stacks cards with a stable gap. A card shows its ticket and details on a first row when it has any, then its label; a card with neither is only as tall as its label. A title wider than the board widens the canvas.
 
 ## Themes
 
-Kanban uses `accentColors` per column: each column takes the next accent (cycled by index) as its header tint, so a larger palette gives more distinct columns. Lanes and cards use `nodeFillColor` and `nodeStrokeColor`, labels use `textColor`, and card ids and column counts use `mutedTextColor`.
+Kanban uses `accentColors` per column: each column takes the next accent as its header tint, then lighter and darker versions of them past the last accent. Lanes use `nodeFillColor`, cards `backgroundColor` so they stand out from their lane, both outlined in `nodeStrokeColor`; labels use `textColor`, and tickets, details and column counts use `mutedTextColor`.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`); `mono()` collapses the per-column accents to one tone. See [Theming](../theming.md).
 

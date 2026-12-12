@@ -8,6 +8,7 @@ use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Layout\Pie\PieLayoutEngine;
+use Atelier\Diagram\Layout\Support\SeriesColors;
 use Atelier\Diagram\Model\Title;
 use Atelier\Diagram\Parser\PieChartParser;
 use Atelier\Diagram\Pie\PieChart;
@@ -16,8 +17,10 @@ use Atelier\Diagram\Pie\PieSlice;
 use Atelier\Diagram\Renderer\Markdown\PieChartSerializer;
 use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\PathNode;
+use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\Theme\Contrast;
 use Atelier\Diagram\Theme\Theme;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -28,6 +31,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(PieChartBuilder::class)]
 #[CoversClass(PieChartParser::class)]
 #[CoversClass(PieChartSerializer::class)]
+#[CoversClass(SeriesColors::class)]
 #[CoversClass(PieLayoutEngine::class)]
 final class PieChartTest extends TestCase
 {
@@ -165,16 +169,94 @@ final class PieChartTest extends TestCase
         $this->assertSame(['Shares'], $this->texts($scene, '/^Shares$/'));
     }
 
-    public function testColorsCycleThroughTheThemeAccents(): void
+    /**
+     * @return iterable<string, array{Theme, int}>
+     */
+    public static function presets(): iterable
+    {
+        yield 'default' => [Theme::default(), 12];
+        yield 'dark' => [Theme::dark(), 12];
+        yield 'blueprint' => [Theme::blueprint(), 12];
+        yield 'neutral' => [Theme::neutral(), 12];
+        yield 'mono' => [Theme::mono(), 6];
+    }
+
+    #[DataProvider('presets')]
+    public function testSlicesPastTheAccentsKeepColorsOfTheirOwn(Theme $theme, int $distinct): void
     {
         $builder = new PieChartBuilder();
-        $accents = Theme::default()->accentColors;
-        foreach (array_keys([...$accents, 'one more']) as $index) {
-            $builder->slice('S'.$index, 1);
+        foreach (range('A', 'M') as $label) {
+            $builder->slice($label, 1);
         }
-        $slices = array_values(array_filter($this->layout($builder)->nodes, static fn ($node): bool => $node instanceof PathNode));
+        $scene = (new PieLayoutEngine())->layout($builder->build(), $theme);
+        $fills = array_map(static fn (PathNode $slice): string => (string) $slice->style->fill, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode)));
+        $swatches = array_map(static fn (RectNode $swatch): string => (string) $swatch->style->fill, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode)));
 
-        $this->assertSame($accents[0], $slices[\count($accents)]->style->fill);
+        $this->assertCount(13, $fills);
+        $this->assertSame($fills, $swatches, 'The legend names each slice by its color.');
+        $this->assertSame(\array_slice($theme->accentColors, 0, 6), \array_slice($fills, 0, 6));
+        foreach ($fills as $index => $fill) {
+            $this->assertGreaterThanOrEqual(12.0, Contrast::distance($fill, $fills[($index + 1) % 13]), 'Neighbouring slices, the last and the first too, differ.');
+        }
+        $unique = array_values(array_unique($fills));
+        $this->assertGreaterThanOrEqual($distinct, \count($unique));
+        foreach ($unique as $index => $fill) {
+            foreach (\array_slice($unique, $index + 1) as $other) {
+                if (\in_array($fill, $theme->accentColors, true) && \in_array($other, $theme->accentColors, true)) {
+                    continue; // The accents are the theme's own choice.
+                }
+                $this->assertGreaterThanOrEqual(12.0, Contrast::distance($fill, $other), $fill.' and '.$other.' look alike.');
+            }
+        }
+        $labels = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && str_ends_with($node->text, '%')));
+        foreach ($labels as $index => $label) {
+            $this->assertGreaterThanOrEqual(4.5, Contrast::ratio($label->style->fill, $fills[$index]), 'The share reads on its slice.');
+        }
+
+        // Past the palette, a color comes back hatched, so slice and swatch still pair up.
+        $marks = static fn (array $nodes): array => array_map(static fn (PathNode|RectNode $node): string => $node->style->fill.' '.$node->style->hatch.' '.$node->style->hatchAngle, $nodes);
+        $slices = $marks(array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode)));
+        $this->assertSame($slices, $marks(array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode))));
+        $this->assertCount(13, array_unique($slices));
+        $derived = static fn (string $color): bool => !\in_array($color, $theme->accentColors, true);
+        foreach ($fills as $index => $fill) {
+            $this->assertGreaterThanOrEqual(3.0, Contrast::ratio($fill, $theme->backgroundColor), $fill.' fades into the background.');
+            if ($index > 0 && $derived($fill) && $derived($fills[$index - 1])) {
+                $this->assertGreaterThanOrEqual(25.0, Contrast::distance($fill, $fills[$index - 1]), 'Neighbouring derived colors differ clearly.');
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{Theme, list<int>}>
+     */
+    public static function piesWithAnEmptySlice(): iterable
+    {
+        yield 'mono, an empty first slice' => [Theme::mono(), [0, 1, 1, 1, 1, 1, 1, 1, 1]];
+        yield 'default, an empty first slice of 29' => [Theme::default(), [0, ...array_fill(0, 28, 1)]];
+        yield 'default, empty slices in the middle' => [Theme::default(), [1, 1, 0, 1, 1, 1, 1, 0, 1]];
+    }
+
+    /**
+     * @param list<int> $values
+     */
+    #[DataProvider('piesWithAnEmptySlice')]
+    public function testTheColorsGoRoundTheDrawnSlicesOnly(Theme $theme, array $values): void
+    {
+        $builder = new PieChartBuilder();
+        foreach ($values as $index => $value) {
+            $builder->slice('S'.$index, $value);
+        }
+        $scene = (new PieLayoutEngine())->layout($builder->build(), $theme);
+        $mark = static fn (PathNode|RectNode $node): string => $node->style->fill.' '.$node->style->hatch.' '.$node->style->hatchAngle;
+        $slices = array_map($mark, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode)));
+        $swatches = array_map($mark, array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode)));
+
+        $this->assertCount(\count(array_filter($values)), $slices);
+        foreach ($slices as $index => $slice) {
+            $this->assertNotSame($slice, $slices[($index + 1) % \count($slices)], 'Neighbouring slices, the last and the first too, differ.');
+        }
+        $this->assertCount(\count($values), array_unique($swatches));
     }
 
     private function layout(PieChartBuilder $builder): Scene

@@ -32,6 +32,16 @@ final class ContrastTest extends TestCase
         $this->assertEqualsWithDelta(1.0, Contrast::ratio('#2563eb', '#2563eb'), 1e-9);
     }
 
+    public function testDistanceIsTheCie76DifferenceOfTwoColors(): void
+    {
+        $this->assertEqualsWithDelta(100.0, Contrast::distance('#000000', '#ffffff'), 1e-3);
+        $this->assertEqualsWithDelta(0.0, Contrast::distance('#2563eb', 'rgb(37, 99, 235)'), 1e-9);
+        $this->assertEqualsWithDelta(53.585, Contrast::distance('#808080', 'black'), 1e-3);
+        $this->assertEqualsWithDelta(170.585, Contrast::distance('#ff0000', '#00ff00'), 1e-3);
+        $this->assertNull(Contrast::distance('none', '#ffffff'));
+        $this->assertNull(Contrast::distance('#ffffff', 'var(--ink)'));
+    }
+
     public function testRatioMatchesKnownWcagValues(): void
     {
         $this->assertEqualsWithDelta(4.54, Contrast::ratio('#767676', '#ffffff'), 0.01);

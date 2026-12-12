@@ -99,13 +99,13 @@ Diagram::of($diagram)->saveSvg('out.svg');
 | `Theme::spacingUnit` | per preset | card width floor, lane spacing, padding |
 
 - **Determinism**: sections and events are drawn in source order with equal spacing; the same model always yields the same SVG.
-- **Line breaks and wrapping**: an event breaks at the exact `<br>` (as Mermaid's timeline does) or `"\n"` and wraps at `24 * spacingUnit`; every card is as tall as the one with the most lines.
+- **Line breaks and wrapping**: an event, a time period and a section title break at the exact `<br>` (as Mermaid's timeline does) or `"\n"`; events wrap at `24 * spacingUnit`. Each card is as wide and as tall as its own text needs.
 
-`Layout\Timeline\TimelineLayoutEngine` stacks one horizontal lane per section against a shared axis. Each section keeps its own color, drawn as a filled connector dot on the axis with a stem to the event card. Dates are rendered as labels only; there is no calendar scale, duration math, or range bars.
+`Layout\Timeline\TimelineLayoutEngine` stacks one horizontal lane per section, each along its own axis. A time period is one dot on the axis, in its section's color, with a stem to one card that holds the period's date and all its events, the cards above and below the axis in turn. Dates are rendered as labels only; there is no calendar scale, duration math, or range bars. A lane is as tall as its cards and its section title, and the canvas as large as its content and title: there is no minimum size.
 
 ## Themes
 
-Timelines use `accentColors` per section: section index `n` takes `accentColors[n % count]`, coloring that lane's connector lines and axis dots, so palette size sets how many sections cycle before colors repeat. The axis uses `mutedTextColor`, lanes and event cards use `nodeFillColor` (lanes at reduced opacity) with `nodeStrokeColor`, and section and event labels use `textColor`. The date chip text is `inkOn()` of the section color.
+Timelines use `accentColors` per section, then lighter and darker versions of them past the last accent (see [Contrast](../theming.md#contrast)), coloring that lane's connector lines and axis dots; a timeline without sections gives each period a color of its own instead, as Mermaid does. The axis uses `mutedTextColor`, lanes and event cards use `nodeFillColor` (lanes at reduced opacity) with `nodeStrokeColor`, and section and event labels use `textColor`. The date chip text is `inkOn()` of the section color.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`); with `mono()` the sections differ in gray only. See [Theming](../theming.md).
 

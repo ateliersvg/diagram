@@ -62,6 +62,100 @@ final class ThemeTest extends TestCase
     }
 
     #[DataProvider('presets')]
+    public function testTheFirstAccentIsNeitherTheTextNorTheOutlineColor(Theme $theme): void
+    {
+        $first = $theme->accentColors[0];
+
+        $this->assertGreaterThanOrEqual(8.0, Contrast::distance($first, $theme->textColor));
+        $this->assertGreaterThanOrEqual(8.0, Contrast::distance($first, $theme->nodeStrokeColor));
+    }
+
+    /**
+     * @return iterable<string, array{Theme}>
+     */
+    public static function coloredPresets(): iterable
+    {
+        yield 'default' => [Theme::default()];
+        yield 'dark' => [Theme::dark()];
+        yield 'blueprint' => [Theme::blueprint()];
+        yield 'neutral' => [Theme::neutral()];
+    }
+
+    #[DataProvider('coloredPresets')]
+    public function testNoAccentOfAColoredPresetLooksLikeItsOutlines(Theme $theme): void
+    {
+        foreach ($theme->accentColors as $accent) {
+            $this->assertGreaterThanOrEqual(8.0, Contrast::distance($accent, $theme->nodeStrokeColor), $accent);
+        }
+    }
+
+    /**
+     * Every pair of accents that can meet: neighbours, and the first with
+     * the last of a pie of three to six slices. Simulated as Viénot, Brettel
+     * and Mollon (1999) do.
+     */
+    #[DataProvider('coloredPresets')]
+    public function testAccentsThatCanMeetStayApartForColorBlindReaders(Theme $theme): void
+    {
+        $accents = $theme->accentColors;
+        $pairs = [];
+        foreach (array_keys($accents) as $index) {
+            if ($index > 0) {
+                $pairs[] = [$index - 1, $index];
+                $pairs[] = [0, $index];
+            }
+        }
+        $visions = [
+            'normal' => null,
+            'protanopia' => [[0.11238, 0.88762, 0.0], [0.11238, 0.88762, 0.0], [0.00401, -0.00401, 1.0]],
+            'deuteranopia' => [[0.29275, 0.70725, 0.0], [0.29275, 0.70725, 0.0], [-0.02234, 0.02234, 1.0]],
+        ];
+
+        foreach ($visions as $vision => $matrix) {
+            foreach ($pairs as [$a, $b]) {
+                $distance = Contrast::distance(self::seenWith($accents[$a], $matrix), self::seenWith($accents[$b], $matrix));
+                $this->assertGreaterThanOrEqual(20.0, $distance, \sprintf('%s and %s, %s', $accents[$a], $accents[$b], $vision));
+            }
+        }
+    }
+
+    /**
+     * Grays look the same to every reader: their plain distance is what
+     * holds, between neighbours and between the last and the first.
+     */
+    public function testNeighbouringMonoGraysStayApart(): void
+    {
+        $accents = Theme::mono()->accentColors;
+        foreach ($accents as $index => $accent) {
+            $next = $accents[($index + 1) % \count($accents)];
+            $this->assertGreaterThanOrEqual(18.0, Contrast::distance($accent, $next), $accent.' and '.$next);
+        }
+    }
+
+    /**
+     * @param list<list<float>>|null $matrix applied to linear RGB
+     */
+    private static function seenWith(string $color, ?array $matrix): string
+    {
+        if (null === $matrix) {
+            return $color;
+        }
+        $linear = array_map(static function (string $pair): float {
+            $channel = hexdec($pair) / 255.0;
+
+            return $channel <= 0.04045 ? $channel / 12.92 : (($channel + 0.055) / 1.055) ** 2.4;
+        }, str_split(substr($color, 1), 2));
+        $seen = '#';
+        foreach ($matrix as $row) {
+            $channel = max(0.0, min(1.0, $row[0] * $linear[0] + $row[1] * $linear[1] + $row[2] * $linear[2]));
+            $channel = $channel <= 0.0031308 ? 12.92 * $channel : 1.055 * $channel ** (1.0 / 2.4) - 0.055;
+            $seen .= \sprintf('%02x', (int) round(255.0 * $channel));
+        }
+
+        return $seen;
+    }
+
+    #[DataProvider('presets')]
     public function testEveryPresetHasSixDistinctAccentColors(Theme $theme): void
     {
         $this->assertCount(6, $theme->accentColors);

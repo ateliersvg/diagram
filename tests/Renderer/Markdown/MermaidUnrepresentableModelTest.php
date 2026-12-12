@@ -141,11 +141,11 @@ final class MermaidUnrepresentableModelTest extends TestCase
             'attribute type "var char" is not a supported token',
         ];
 
-        yield 'timeline event date contains newline' => [
+        yield 'timeline event date contains a colon' => [
             static fn (): string => (new TimelineDiagramSerializer())->serialize(new TimelineDiagram([
-                new TimelineSection('Build', [new TimelineEvent('Launch', "2026-06\n2026-07")]),
+                new TimelineSection('Build', [new TimelineEvent('Launch', '2026:06')]),
             ])),
-            'timeline event date contains a line break, a colon or a #',
+            'timeline event date contains a colon or a #',
         ];
 
         yield 'journey actor contains comma' => [

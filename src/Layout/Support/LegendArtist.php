@@ -82,7 +82,7 @@ final class LegendArtist
                 $entryLayout->swatchFrame->y,
                 $entryLayout->swatchFrame->width,
                 $entryLayout->swatchFrame->height,
-                ShapeStyle::filled($entry->color),
+                new ShapeStyle($entry->color, hatch: $entry->hatch, hatchAngle: $entry->hatchAngle),
                 cornerRadius: 0.25 * $unit,
             );
             $nodes[] = new TextNode(

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Atelier\Diagram\Layout\Timeline;
 
 use Atelier\Diagram\Layout\Support\LabelLines;
+use Atelier\Diagram\Layout\Support\SeriesColors;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
+use Atelier\Diagram\Layout\Support\TitleArtist;
 use Atelier\Diagram\Scene\CircleNode;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
@@ -14,120 +16,158 @@ use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\Style\ShapeStyle;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\Style\TextStyle;
-use Atelier\Diagram\Scene\TextNode;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Diagram\Timeline\TimelineDiagram;
 use Atelier\Layout\Text\FontWeight;
 use Atelier\Layout\Text\TextMeasurerInterface;
 
+/**
+ * Timeline layout: one lane per section, its name in a gutter on the
+ * left, its time periods left to right along an axis. A period is one dot
+ * on the axis and one card, above and below the axis in turn, holding its
+ * date in a pill in the section's accent color and its events under it.
+ * Each card is as wide as its own text needs; labels wrap at 24 spacing
+ * units and break at "\n", the date and the section name too.
+ */
 final class TimelineLayoutEngine
 {
     /** An event label wraps at this many spacing units. */
     private const float WRAP_UNITS = 24.0;
 
+    /** Least card width, in spacing units. */
+    private const float CARD_UNITS = 17.0;
+
+    /** Gap between a card and the axis, and between two periods, in spacing units. */
+    private const float AXIS_GAP_UNITS = 2.1;
+    private const float PERIOD_GAP_UNITS = 4.0;
+
+    private readonly TitleArtist $titles;
+
     public function __construct(
         private readonly TextMeasurerInterface $measurer = new ThemeTextMeasurer(),
     ) {
+        $this->titles = new TitleArtist($this->measurer);
     }
 
     public function layout(TimelineDiagram $diagram, Theme $theme): Scene
     {
         $su = $theme->spacingUnit;
         $margin = 4.0 * $su;
-        $titleHeight = null === $diagram->title ? 0.0 : 7.0 * $su;
-        $dateHeight = 3.0 * $su;
-        $eventGap = 4.0 * $su;
         $labelStyle = new TextStyle($theme->fontFamily, 0.94 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
+        $dateSize = 0.78 * $theme->fontSize;
+        $sectionStyle = new TextStyle($theme->fontFamily, 0.95 * $theme->fontSize, FontWeight::Bold, TextAnchor::End, $theme->textColor);
 
         $sectionTitleWidth = 0.0;
-        $cardWidth = max(17.0 * $su, (float) $theme->minNodeWidth);
-        $maxEvents = 1;
-        $labelHeight = 0.0;
-        /** @var array<int, array<int, LabelLines>> $labels section index => event index => label */
-        $labels = [];
-        foreach ($diagram->sections as $sectionIndex => $section) {
-            $maxEvents = max($maxEvents, \count($section->events));
-            if ('' !== $section->title) {
-                $sectionTitleWidth = max(
-                    $sectionTitleWidth,
-                    $this->measurer->measureLine($section->title, 0.95 * $theme->fontSize, FontWeight::Bold)->width,
-                );
-            }
-            foreach ($section->events as $eventIndex => $event) {
-                $label = $labels[$sectionIndex][$eventIndex] = LabelLines::of($this->measurer, $event->label, $labelStyle, self::WRAP_UNITS * $su);
-                $labelHeight = max($labelHeight, $label->height);
-                $cardWidth = max(
-                    $cardWidth,
-                    $label->width + 5.0 * $su,
-                    $this->measurer->measureLine($event->date, 0.78 * $theme->fontSize, FontWeight::Bold)->width + 4.0 * $su,
-                );
-            }
-        }
+        $laneWidth = 0.0;
+        /** @var list<list<array{date: LabelLines, events: list<LabelLines>, width: float, pill: float, height: float}>> $lanes */
+        $lanes = [];
+        /** @var list<LabelLines|null> $sectionTitles */
+        $sectionTitles = [];
+        foreach ($diagram->sections as $section) {
+            $title = '' === $section->title ? null : LabelLines::of($this->measurer, $section->title, $sectionStyle);
+            $sectionTitles[] = $title;
+            $sectionTitleWidth = max($sectionTitleWidth, $title->width ?? 0.0);
 
-        // Every card is as tall as the one with the most lines.
-        $cardHeight = max(8.4 * $su, 6.1 * $su + $labelHeight);
-        $laneHeight = 2.0 * $cardHeight + 7.0 * $su;
+            // Consecutive events of one time period share its card.
+            /** @var list<string> $dates */
+            $dates = [];
+            /** @var list<list<string>> $labels */
+            $labels = [];
+            foreach ($section->events as $event) {
+                if ($event->date !== ($dates[\count($dates) - 1] ?? null)) {
+                    $dates[] = $event->date;
+                    $labels[] = [];
+                }
+                $labels[\count($labels) - 1][] = $event->label;
+            }
+
+            $periods = [];
+            foreach ($dates as $index => $text) {
+                $date = LabelLines::of($this->measurer, $text, new TextStyle($theme->fontFamily, $dateSize, FontWeight::Bold));
+                $events = array_map(fn (string $label): LabelLines => LabelLines::of($this->measurer, $label, $labelStyle, self::WRAP_UNITS * $su), $labels[$index]);
+                $width = max(self::CARD_UNITS * $su, (float) $theme->minNodeWidth, $date->width + 4.0 * $su, ...array_map(static fn (LabelLines $label): float => $label->width + 5.0 * $su, $events));
+                $pill = max(3.0 * $su, $date->height + 0.9 * $su);
+                $text = array_sum(array_map(static fn (LabelLines $label): float => $label->height, $events)) + (\count($events) - 1) * 1.6 * $su;
+                $periods[] = ['date' => $date, 'events' => $events, 'width' => $width, 'pill' => $pill, 'height' => max(8.4 * $su, 2.7 * $su + $pill + $text + 0.4 * $su)];
+            }
+            $lanes[] = $periods;
+            $laneWidth = max($laneWidth, array_sum(array_column($periods, 'width')) + (\count($periods) - 1) * self::PERIOD_GAP_UNITS * $su);
+        }
 
         // A timeline without named sections has nothing to print in the gutter.
         $leftGutter = 0.0 === $sectionTitleWidth ? 3.0 * $su : max(16.0 * $su, $sectionTitleWidth + 5.0 * $su);
-        $laneWidth = max(48.0 * $su, $maxEvents * $cardWidth + max(0, $maxEvents - 1) * $eventGap);
-        $width = max(680.0, $margin * 2.0 + $leftGutter + $laneWidth);
-        $height = max(220.0, $margin * 2.0 + $titleHeight + \count($diagram->sections) * $laneHeight);
+        // The cards keep 1.5 units from the lane's right end.
+        $width = max(
+            $margin * 2.0 + $leftGutter + $laneWidth + 1.5 * $su,
+            null === $diagram->title ? 0.0 : $this->titles->measure($diagram->title, $theme)->width + 2.0 * $margin,
+        );
 
         /** @var list<NodeInterface> $nodes */
         $nodes = [];
-
         $axisStyle = ShapeStyle::stroked($theme->mutedTextColor, max(1.0, 0.9 * $theme->strokeWidth));
         $laneStyle = new ShapeStyle($theme->nodeFillColor, null, opacity: 0.24);
         $cardStyle = new ShapeStyle($theme->nodeFillColor, $theme->nodeStrokeColor, $theme->strokeWidth);
-        $sectionStyle = new TextStyle($theme->fontFamily, 0.95 * $theme->fontSize, FontWeight::Bold, TextAnchor::End, $theme->textColor);
-
-        if (null !== $diagram->title) {
-            $titleStyle = new TextStyle($theme->fontFamily, 1.28 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->textColor);
-            $metrics = $this->measurer->measureLine($diagram->title->text, $titleStyle->fontSize, FontWeight::Bold);
-            $nodes[] = new TextNode($width / 2.0, $margin + $metrics->ascent, $diagram->title->text, $titleStyle);
-        }
+        $ruleStyle = new ShapeStyle(null, $theme->nodeStrokeColor, 0.5 * $theme->strokeWidth, opacity: 0.5);
 
         $laneStartX = $margin + $leftGutter;
-        $laneEndX = $width - $margin;
-        $top = $margin + $titleHeight;
-
-        foreach ($diagram->sections as $sectionIndex => $section) {
-            $laneTop = $top + $sectionIndex * $laneHeight;
-            $axisY = $laneTop + $laneHeight / 2.0;
-            $accent = $theme->accentColors[$sectionIndex % \count($theme->accentColors)];
-            $dateStyle = new TextStyle($theme->fontFamily, 0.78 * $theme->fontSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($accent));
+        $axisGap = self::AXIS_GAP_UNITS * $su;
+        $laneTop = $margin + $this->titles->blockHeight($diagram->title, $theme);
+        // As in Mermaid, a timeline without sections gives each period a color of its own, sections one each.
+        $multicolor = [] === array_filter($sectionTitles);
+        $colors = SeriesColors::of($theme, $multicolor ? array_sum(array_map(\count(...), $lanes)) : \count($lanes));
+        $colorIndex = 0;
+        foreach ($lanes as $sectionIndex => $periods) {
+            // Periods alternate above and below the axis, each side as deep as its deepest card.
+            [$above, $below] = [0.0, 0.0];
+            foreach ($periods as $index => $period) {
+                0 === $index % 2 ? $above = max($above, $period['height']) : $below = max($below, $period['height']);
+            }
+            // The cards, and the section title centred on the axis, keep 1.2 units inside the lane.
+            $title = $sectionTitles[$sectionIndex];
+            $halfTitle = null === $title ? 0.0 : $title->height / 2.0;
+            $axisY = $laneTop + 2.4 * $su + max($above + $axisGap, $halfTitle);
+            $laneHeight = $axisY - $laneTop + max($axisGap + $below, $halfTitle) + 2.4 * $su;
 
             $nodes[] = new RectNode($margin, $laneTop + 1.2 * $su, $width - 2.0 * $margin, $laneHeight - 2.4 * $su, $laneStyle, 7.0);
-            $nodes[] = new LineNode($laneStartX, $axisY, $laneEndX, $axisY, $axisStyle);
+            $nodes[] = new LineNode($laneStartX, $axisY, $width - $margin, $axisY, $axisStyle);
 
-            if ('' !== $section->title) {
-                $sectionMetrics = $this->measurer->measureLine($section->title, $sectionStyle->fontSize, FontWeight::Bold);
-                $nodes[] = new TextNode($laneStartX - 2.0 * $su, $axisY - $sectionMetrics->height / 2.0 + $sectionMetrics->ascent, $section->title, $sectionStyle);
+            if (null !== $title) {
+                $nodes = [...$nodes, ...$title->nodes($laneStartX - 2.0 * $su, $axisY - $title->height / 2.0, $sectionStyle)];
             }
 
-            $eventCount = \count($section->events);
-            foreach ($section->events as $eventIndex => $event) {
-                $x = 1 === $eventCount
-                    ? ($laneStartX + $laneEndX) / 2.0
-                    : $laneStartX + $cardWidth / 2.0 + $eventIndex * ($cardWidth + $eventGap);
-                $above = 0 === $eventIndex % 2;
-                $cardX = $x - $cardWidth / 2.0;
-                $cardY = $axisY + ($above ? -$cardHeight - 2.1 * $su : 2.1 * $su);
-                $connectorEndY = $above ? $cardY + $cardHeight : $cardY;
-                $dateWidth = min($cardWidth - 3.0 * $su, max(8.8 * $su, $this->measurer->measureLine($event->date, $dateStyle->fontSize, FontWeight::Bold)->width + 3.0 * $su));
+            $cardX = $laneStartX;
+            foreach ($periods as $index => $period) {
+                $accent = $colors[$multicolor ? $colorIndex++ : $sectionIndex];
+                $dateStyle = new TextStyle($theme->fontFamily, $dateSize, FontWeight::Bold, TextAnchor::Middle, $theme->inkOn($accent));
+                $x = $cardX + $period['width'] / 2.0;
+                $cardY = 0 === $index % 2 ? $axisY - $axisGap - $period['height'] : $axisY + $axisGap;
+                $connectorEndY = 0 === $index % 2 ? $cardY + $period['height'] : $cardY;
+                $pillWidth = min($period['width'] - 3.0 * $su, max(8.8 * $su, $period['date']->width + 3.0 * $su));
 
                 $nodes[] = new LineNode($x, min($axisY, $connectorEndY), $x, max($axisY, $connectorEndY), ShapeStyle::stroked($accent, max(1.0, 0.85 * $theme->strokeWidth)));
                 $nodes[] = new CircleNode($x, $axisY, 0.8 * $su, new ShapeStyle($theme->backgroundColor, $accent, max(2.0, 1.35 * $theme->strokeWidth)));
-                $nodes[] = new RectNode($cardX, $cardY, $cardWidth, $cardHeight, $cardStyle, 6.0);
-                $nodes[] = new RectNode($x - $dateWidth / 2.0, $cardY + 1.1 * $su, $dateWidth, $dateHeight, ShapeStyle::filled($accent), 999.0);
+                $nodes[] = new RectNode($cardX, $cardY, $period['width'], $period['height'], $cardStyle, 6.0);
+                $nodes[] = new RectNode($x - $pillWidth / 2.0, $cardY + 1.1 * $su, $pillWidth, $period['pill'], ShapeStyle::filled($accent), 999.0);
+                $nodes = [...$nodes, ...$period['date']->nodes($x, $cardY + 1.1 * $su + ($period['pill'] - $period['date']->height) / 2.0, $dateStyle)];
 
-                $dateMetrics = $this->measurer->measureLine($event->date, $dateStyle->fontSize, FontWeight::Bold);
-                $nodes[] = new TextNode($x, $cardY + 1.1 * $su + ($dateHeight - $dateMetrics->height) / 2.0 + $dateMetrics->ascent, $event->date, $dateStyle);
-                $nodes = [...$nodes, ...$labels[$sectionIndex][$eventIndex]->nodes($x, $cardY + 5.7 * $su, $labelStyle)];
+                // The events of one period stack under its date, a faint rule between two.
+                $y = $cardY + 2.7 * $su + $period['pill'];
+                foreach ($period['events'] as $eventIndex => $label) {
+                    if ($eventIndex > 0) {
+                        $nodes[] = new LineNode($cardX + 1.5 * $su, $y - 0.8 * $su, $cardX + $period['width'] - 1.5 * $su, $y - 0.8 * $su, $ruleStyle);
+                    }
+                    $nodes = [...$nodes, ...$label->nodes($x, $y, $labelStyle)];
+                    $y += $label->height + 1.6 * $su;
+                }
+                $cardX += $period['width'] + self::PERIOD_GAP_UNITS * $su;
             }
+            $laneTop += $laneHeight;
         }
 
-        return new Scene($width, $height, $theme->backgroundColor, $nodes, title: $diagram->title?->text);
+        if (null !== $diagram->title) {
+            $nodes = [$this->titles->node($diagram->title, $theme, $width / 2.0, $margin), ...$nodes];
+        }
+
+        return new Scene($width, $laneTop + $margin, $theme->backgroundColor, $nodes, title: $diagram->title?->text);
     }
 }

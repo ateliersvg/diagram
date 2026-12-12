@@ -192,6 +192,38 @@ final class SvgRendererTest extends TestCase
         $this->assertStringContainsString('x2="10.01"', $svg);
     }
 
+    public function testACornerRadiusPastHalfASideMakesAPillNotAnEllipse(): void
+    {
+        $scene = new Scene(100.0, 100.0, null, [
+            new RectNode(0.0, 0.0, 70.0, 24.0, ShapeStyle::filled('#000'), 999.0),
+            new RectNode(0.0, 30.0, 70.0, 24.0, ShapeStyle::filled('#000'), 5.0),
+        ]);
+
+        $svg = (new SvgRenderer())->render($scene);
+
+        $this->assertStringContainsString('width="70" height="24" rx="12"', $svg);
+        $this->assertStringContainsString('width="70" height="24" rx="5"', $svg);
+    }
+
+    public function testAHatchedShapeFillsWithAPatternOfItsColorUnderTheHatch(): void
+    {
+        $scene = new Scene(100.0, 100.0, null, [
+            new RectNode(0.0, 0.0, 10.0, 10.0, new ShapeStyle('#4b5563', hatch: '#ffffff')),
+            new RectNode(20.0, 0.0, 10.0, 10.0, new ShapeStyle('#4b5563', hatch: '#ffffff')),
+            new RectNode(40.0, 0.0, 10.0, 10.0, new ShapeStyle('#4b5563', hatch: '#ffffff', hatchAngle: -45.0)),
+            new RectNode(60.0, 0.0, 10.0, 10.0, new ShapeStyle('#4b5563')),
+        ]);
+
+        $svg = (new SvgRenderer())->render($scene);
+
+        $this->assertSame(2, substr_count($svg, '<pattern '), 'One pattern per look, shared.');
+        $this->assertStringContainsString('patternTransform="rotate(45)"', $svg);
+        $this->assertStringContainsString('patternTransform="rotate(-45)"', $svg);
+        $this->assertSame(3, preg_match_all('/<rect x="\d+" y="0" width="10" height="10" fill="url\(#adi-hatch-[0-9a-f]+\)"/', $svg));
+        $this->assertStringContainsString('<rect x="60" y="0" width="10" height="10" fill="#4b5563"/>', $svg);
+        $this->assertStringContainsString('fill="#ffffff"', $svg);
+    }
+
     public function testNestedGroupsCarryOpacity(): void
     {
         $scene = new Scene(100.0, 100.0, null, [

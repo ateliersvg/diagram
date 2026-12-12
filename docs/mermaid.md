@@ -61,12 +61,12 @@ Mermaid settings other than the theme (`themeVariables`, `look`, `flowchart`, a 
 | `stateDiagram-v2` | state descriptions, composite labels, transition labels, notes |
 | `classDiagram` | relation labels |
 | `erDiagram` | relationship labels |
-| `timeline` | events, at the exact `<br>` only, written back as `<br>`: Mermaid's timeline draws any other spelling as text |
+| `timeline` | sections, time periods and events, at the exact `<br>` only, written back as `<br>`: Mermaid's timeline draws any other spelling as text |
 | `mindmap` | node labels |
 | `kanban` | card labels |
 | `block-beta`, `block` | block, group and link labels |
 
-Anywhere else, `<br>` stays text: titles, sections, timeline periods, journey tasks (Mermaid's journey draws the tag), sequence fragment labels, class members, and the pie, gantt, git graph, requirement, architecture and C4 grammars.
+Anywhere else, `<br>` stays text: titles, journey sections and tasks (Mermaid's journey draws the tag), sequence fragment labels, class members, and the pie, gantt, git graph, requirement, architecture and C4 grammars.
 
 Long labels also wrap: flowchart nodes at 200px on the default theme (`25 * spacingUnit`, as Mermaid wraps them), diamonds narrower (`16 * spacingUnit`) and never more than 2.4 times as wide as they are tall, mindmap nodes at `25 * spacingUnit`, timeline events at `24 * spacingUnit`, and sequence messages to the distance between the lifelines they join, at most `24 * spacingUnit`.
 
