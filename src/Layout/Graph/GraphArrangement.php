@@ -19,7 +19,6 @@ final readonly class GraphArrangement
      * @param list<OrthogonalConnection> $connections   one per edge, in order, from frame to frame
      * @param array<string, Rect>        $clusters      each cluster's frame, by id, outermost first
      * @param array<string, Rect>        $clusterTitles each cluster's title, by id
-     * @param array<string, int>         $rankOf        each node's rank, in the order drawn along the flow
      * @param int                        $passes        placement passes it took to settle
      */
     public function __construct(
@@ -29,7 +28,6 @@ final readonly class GraphArrangement
         public array $connections,
         public array $clusters = [],
         public array $clusterTitles = [],
-        public array $rankOf = [],
         public int $passes = 1,
     ) {
     }

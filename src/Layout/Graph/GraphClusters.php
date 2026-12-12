@@ -115,6 +115,26 @@ final readonly class GraphClusters
     }
 
     /**
+     * The clusters holding some of these nodes, each whole, as for one part
+     * of a graph whose clusters all fall inside it.
+     *
+     * @param list<string> $nodeIds
+     */
+    public function only(array $nodeIds): self
+    {
+        $paths = array_intersect_key($this->paths, array_flip($nodeIds));
+        $kept = [];
+        foreach ($paths as $path) {
+            foreach ($path as $cluster) {
+                $kept[$cluster] = true;
+            }
+        }
+        $children = array_map(static fn (array $ids): array => array_values(array_filter($ids, static fn (string $id): bool => isset($kept[$id]))), array_intersect_key($this->children, ['' => true] + $kept));
+
+        return new self($paths, array_intersect_key($this->members, $kept), $children, array_intersect_key($this->depths, $kept), array_intersect_key($this->labels, $kept));
+    }
+
+    /**
      * Clusters, innermost first.
      *
      * @return list<string>

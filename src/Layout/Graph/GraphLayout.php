@@ -6,8 +6,10 @@ namespace Atelier\Diagram\Layout\Graph;
 
 use Atelier\Diagram\Layout\Support\LayeredGraph;
 use Atelier\Layout\Connection\OrthogonalConnection;
+use Atelier\Layout\Connection\Port;
 use Atelier\Layout\Geometry\Bounds;
 use Atelier\Layout\Geometry\Insets;
+use Atelier\Layout\Geometry\Point;
 use Atelier\Layout\Geometry\Rect;
 use Atelier\Layout\Geometry\Size;
 
@@ -44,6 +46,156 @@ final readonly class GraphLayout
     public function arrange(Graph $graph, float $su, float $margin, float $top, float $minWidth = 0.0, float $minHeight = 0.0): GraphArrangement
     {
         $clusters = $graph->clusters ?? GraphClusters::of(array_map(strval(...), array_keys($graph->sizes)), []);
+        $parts = self::components($graph, $clusters);
+        if (\count($parts) > 1) {
+            return $this->packed($graph, $clusters, $parts, $su, $margin, $top, $minWidth, $minHeight);
+        }
+
+        return $this->single($graph, $clusters, $su, $margin, $top, $minWidth, $minHeight);
+    }
+
+    /**
+     * The parts of a graph that no edge joins, each node in source order; a
+     * cluster keeps its nodes in one part.
+     *
+     * @return list<list<string>>
+     */
+    private static function components(Graph $graph, GraphClusters $clusters): array
+    {
+        $ids = array_map(strval(...), array_keys($graph->sizes));
+        $root = array_combine($ids, $ids);
+        $find = static function (string $id) use (&$root): string {
+            while ($root[$id] !== $id) {
+                $id = $root[$id] = $root[$root[$id]];
+            }
+
+            return $id;
+        };
+        $joins = $graph->edges;
+        foreach ($clusters->members as $members) {
+            foreach ($members as $member) {
+                $joins[] = [$members[0], $member];
+            }
+        }
+        foreach ($joins as [$from, $to]) {
+            $root[$find($from)] = $find($to);
+        }
+        $parts = [];
+        foreach ($ids as $id) {
+            $parts[$find($id)][] = $id;
+        }
+
+        return array_values($parts);
+    }
+
+    /**
+     * Each part laid out on its own, then the parts in rows, as Mermaid
+     * lays out C4 shapes: left to right in source order, a new row when the
+     * next would pass the widest part, or four median nodes.
+     *
+     * @param list<list<string>> $parts
+     */
+    private function packed(Graph $graph, GraphClusters $clusters, array $parts, float $su, float $margin, float $top, float $minWidth, float $minHeight): GraphArrangement
+    {
+        $arranged = [];
+        $edgesOf = [];
+        foreach ($parts as $part) {
+            $in = array_flip($part);
+            $edges = [];
+            $labels = [];
+            $indexes = [];
+            foreach ($graph->edges as $index => [$from, $to]) {
+                if (isset($in[$from])) {
+                    $indexes[] = $index;
+                    if (isset($graph->labels[$index])) {
+                        $labels[\count($edges)] = $graph->labels[$index];
+                    }
+                    $edges[] = [$from, $to];
+                }
+            }
+            $layers = null === $graph->layers ? null : array_values(array_filter(array_map(static fn (array $layer): array => array_values(array_filter($layer, static fn (string $id): bool => isset($in[$id]))), $graph->layers)));
+            $subClusters = $clusters->only($part);
+            $sub = new Graph(array_intersect_key($graph->sizes, $in), $edges, $graph->direction, $labels, $subClusters, array_intersect_key($graph->titles, $subClusters->labels), $layers, $graph->nodeGap, $graph->rankGap, $graph->portPitch, $graph->stub);
+            $arranged[] = $this->single($sub, $subClusters, $su, 0.0, 0.0, 0.0, 0.0);
+            $edgesOf[] = $indexes;
+        }
+
+        $widths = array_map(static fn (Size $size): float => $size->width, array_values($graph->sizes));
+        sort($widths);
+        $median = $widths[intdiv(\count($widths), 2)];
+        $gap = $graph->nodeGap;
+        $target = max([4.0 * $median + 3.0 * $gap, ...array_map(static fn (GraphArrangement $part): float => $part->width, $arranged)]);
+        $offsets = [];
+        [$x, $y, $rowHeight, $width] = [0.0, 0.0, 0.0, 0.0];
+        foreach ($arranged as $index => $part) {
+            if ($x > 0.0 && $x + $part->width > $target) {
+                [$x, $y, $rowHeight] = [0.0, $y + $rowHeight + $graph->rankGap, 0.0];
+            }
+            $offsets[$index] = [$x, $y];
+            $width = max($width, $x + $part->width);
+            $rowHeight = max($rowHeight, $part->height);
+            $x += $part->width + $gap;
+        }
+        $height = $y + $rowHeight;
+
+        $canvasWidth = max($minWidth, $width + 2.0 * $margin);
+        $canvasHeight = max($minHeight, $top + $height + $margin);
+        $origin = [self::snapped(($canvasWidth - $width) / 2.0), self::snapped($top + ($canvasHeight - $top - $margin - $height) / 2.0)];
+        $frames = $connections = $clusterFrames = $titles = [];
+        $passes = 1;
+        foreach ($arranged as $index => $part) {
+            [$dx, $dy] = [$origin[0] + self::snapped($offsets[$index][0]), $origin[1] + self::snapped($offsets[$index][1])];
+            foreach ($part->frames as $id => $frame) {
+                $frames[$id] = new Rect($frame->x + $dx, $frame->y + $dy, $frame->width, $frame->height);
+            }
+            foreach ($part->connections as $local => $connection) {
+                $connections[$edgesOf[$index][$local]] = self::moved($connection, $dx, $dy);
+            }
+            foreach ($part->clusters as $id => $frame) {
+                $clusterFrames[$id] = new Rect($frame->x + $dx, $frame->y + $dy, $frame->width, $frame->height);
+            }
+            foreach ($part->clusterTitles as $id => $frame) {
+                $titles[$id] = new Rect($frame->x + $dx, $frame->y + $dy, $frame->width, $frame->height);
+            }
+            $passes = max($passes, $part->passes);
+        }
+        ksort($connections);
+        $placed = [];
+        foreach (array_keys($graph->sizes) as $id) {
+            $placed[$id] = $frames[$id];
+        }
+        $outermostFirst = array_reverse($clusters->deepestFirst());
+
+        return new GraphArrangement(
+            $canvasWidth,
+            $canvasHeight,
+            $placed,
+            array_values($connections),
+            array_combine($outermostFirst, array_map(static fn (string $id): Rect => $clusterFrames[$id], $outermostFirst)),
+            array_combine($outermostFirst, array_map(static fn (string $id): Rect => $titles[$id], $outermostFirst)),
+            $passes,
+        );
+    }
+
+    private static function moved(OrthogonalConnection $connection, float $dx, float $dy): OrthogonalConnection
+    {
+        $points = array_map(static fn (Point $point): Point => new Point($point->x + $dx, $point->y + $dy), $connection->points);
+
+        return new OrthogonalConnection(
+            new Port(new Point($connection->start->point->x + $dx, $connection->start->point->y + $dy), $connection->start->side),
+            new Port(new Point($connection->end->point->x + $dx, $connection->end->point->y + $dy), $connection->end->side),
+            $points,
+            OrthogonalConnection::segmentsForPoints($points),
+            new Point($connection->labelPoint->x + $dx, $connection->labelPoint->y + $dy),
+            $connection->tipTangent,
+        );
+    }
+
+    /**
+     * One connected graph: ranks, placement and routing until they settle.
+     */
+    private function single(Graph $graph, GraphClusters $clusters, float $su, float $margin, float $top, float $minWidth, float $minHeight): GraphArrangement
+    {
         $padding = 1.5 * $su;
         $leftToRight = $graph->direction->isHorizontal();
         $labelReach = [];
@@ -195,7 +347,7 @@ final readonly class GraphLayout
         $outermostFirst = array_reverse($clusters->deepestFirst());
         $clusterFrames = array_combine($outermostFirst, array_map(static fn (string $id): Rect => $clusterFrames[$id], $outermostFirst));
 
-        return new GraphArrangement($width, $height, $frames, $connections, $clusterFrames, $titles, $rankOf, $passes);
+        return new GraphArrangement($width, $height, $frames, $connections, $clusterFrames, $titles, $passes);
     }
 
     /**
@@ -336,7 +488,7 @@ final readonly class GraphLayout
      * @param list<Rect>                 $frames
      * @param list<OrthogonalConnection> $connections
      */
-    public static function extent(array $frames, array $connections): Rect
+    private static function extent(array $frames, array $connections): Rect
     {
         [$left, $top, $right, $bottom] = [\INF, \INF, -\INF, -\INF];
         foreach ($frames as $frame) {
