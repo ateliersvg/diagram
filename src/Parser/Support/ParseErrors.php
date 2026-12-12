@@ -132,12 +132,12 @@ final class ParseErrors
 
     public static function expectedOpenBlock(Line $line, string $grammar, string $expectedKind): ParseException
     {
-        return self::line(\sprintf('Expected open %s %s block', $grammar, $expectedKind), $line, ParserDiagnosticCode::ExpectedOpenBlock);
+        return self::line(\sprintf('Expected open %s %s block', $grammar, $expectedKind), $line, ParserDiagnosticCode::UnexpectedBlockEnd);
     }
 
     public static function expectedBlockKind(Line $line, string $grammar, string $expectedKind, string $actualKind): ParseException
     {
-        return self::line(\sprintf('Expected %s %s block, got %s block', $grammar, $expectedKind, $actualKind), $line, ParserDiagnosticCode::ExpectedBlockKind);
+        return self::line(\sprintf('Expected %s %s block, got %s block', $grammar, $expectedKind, $actualKind), $line, ParserDiagnosticCode::UnexpectedBlockEnd);
     }
 
     public static function unclosedBlock(Line $line, string $what, ?Line $endLine = null): ParseException

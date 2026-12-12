@@ -16,13 +16,8 @@ enum ParserDiagnosticCode: string
     case EmptyLabel = 'parser.empty_label';
     case EmptyListItem = 'parser.empty_list_item';
     case EmptyValue = 'parser.empty_value';
-    case ExpectedBlockKind = 'parser.expected_block_kind';
     case ExpectedHeader = 'parser.expected_header';
-    case ExpectedOpenBlock = 'parser.expected_open_block';
     case IgnoredStatement = 'parser.ignored_statement';
-    case IndentationExpected = 'parser.indentation_expected';
-    case IndentationSkip = 'parser.indentation_skip';
-    case IndentationStep = 'parser.indentation_step';
     case IndentationTabs = 'parser.indentation_tabs';
     case InvalidEnum = 'parser.invalid_enum';
     case LineTooLong = 'parser.line_too_long';
@@ -35,8 +30,6 @@ enum ParserDiagnosticCode: string
     case UnexpectedBlockEnd = 'parser.unexpected_block_end';
     case UnexpectedBranch = 'parser.unexpected_branch';
     case UnknownHeader = 'parser.unknown_header';
-    case UnsupportedBranch = 'parser.unsupported_branch';
-    case UnsupportedModel = 'parser.unsupported_model';
     case UnsupportedSyntax = 'parser.unsupported_syntax';
 
     /**

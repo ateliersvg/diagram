@@ -129,7 +129,7 @@ final class BlockScannerTest extends TestCase
             $this->fail('Expected a parser exception.');
         } catch (ParseException $exception) {
             $this->assertSame('Expected open sequence alt block at line 4: "else"', $exception->getMessage());
-            $this->assertSame('parser.expected_open_block', $exception->getDiagnostic()->code);
+            $this->assertSame('parser.unexpected_block_end', $exception->getDiagnostic()->code);
             $this->assertSame(4, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(4, $exception->getDiagnostic()->span->endLine);
         }
@@ -145,7 +145,7 @@ final class BlockScannerTest extends TestCase
             $this->fail('Expected a parser exception.');
         } catch (ParseException $exception) {
             $this->assertSame('Expected sequence alt block, got loop block at line 4: "else"', $exception->getMessage());
-            $this->assertSame('parser.expected_block_kind', $exception->getDiagnostic()->code);
+            $this->assertSame('parser.unexpected_block_end', $exception->getDiagnostic()->code);
             $this->assertSame(4, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(4, $exception->getDiagnostic()->span->endLine);
         }
