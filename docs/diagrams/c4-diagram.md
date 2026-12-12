@@ -93,8 +93,8 @@ Header: `C4Context`, `C4Container` or `C4Component`.
 | `Rel(web, api, "calls", "HTTPS")` | relationship; the technology is optional |
 
 - Element and boundary ids match `[A-Za-z_][A-Za-z0-9_]*`. An id is used once.
-- Text arguments are in double quotes, or bare. They hold no double quote: Mermaid ends a text at its next one.
-- `$sprite="…"`, `$tags="…"` and `$link="…"` come after the other arguments of an element, a relationship or a boundary. They are kept and written back, and not drawn. Mermaid draws an element whose sprite or tag names a shape (`database`, `queue`, `component`…) in that shape; a parse warns when that shape is not the one of the macro.
+- Text arguments are in double quotes, or bare. They hold no double quote: Mermaid ends a text at its next one. An empty optional argument, `""`, is none.
+- `$sprite="…"`, `$tags="…"` and `$link="…"` may stand anywhere after the required arguments of an element (id and label), a relationship (from, to and label) or a boundary. As in Mermaid, each takes the slot of an argument: in `Container(a, "A", $tags="x", "UI")`, `UI` fills the description slot. Given twice, the last one counts. They are kept and written back, and not drawn. Mermaid draws an element whose sprite or tag names a shape (`database`, `queue`, `component`…) in that shape; a parse warns when that shape is not the one of the macro.
 - Boundaries do not nest: `{` ends the boundary line, `}` stands alone.
 - A relationship names elements declared above it.
 - A frontmatter `title:` is read as the title.

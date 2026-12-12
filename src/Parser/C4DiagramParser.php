@@ -133,9 +133,9 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
      * The arguments from $first on are text: Mermaid breaks a line at each
      * `<br>` in them, as everywhere in a C4 diagram.
      *
-     * @param list<string> $args
+     * @param array<int, string> $args
      *
-     * @return list<string>
+     * @return array<int, string>
      */
     private function texts(array $args, int $first): array
     {
@@ -149,15 +149,19 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
     }
 
     /**
-     * The arguments, then the `$sprite`, `$tags` and `$link` written
-     * `$name="value"` after them, as Mermaid reads them.
+     * The arguments and the `$sprite`, `$tags` and `$link` written
+     * `$name="value"`, as Mermaid reads them: each argument fills the next
+     * slot, a named one too, and an empty optional one is left out. A named
+     * argument may stand in any slot past the required ones; given twice,
+     * the last one counts.
      *
-     * @return array{list<string>, C4Attributes}
+     * @return array{array<int, string>, C4Attributes}
      */
     private function parseArguments(Line $line, string $source, int $min, int $max, string $what): array
     {
         $args = [];
         $attributes = [];
+        $slot = 0;
         $offset = 0;
         $length = \strlen($source);
 
@@ -173,13 +177,11 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
                 if (!\in_array($name, ['sprite', 'tags', 'link'], true)) {
                     throw ParseErrors::syntax($line, \sprintf('Unsupported C4 attribute "$%s"; this package reads $sprite, $tags and $link', $name), ParserDiagnosticCode::UnsupportedSyntax);
                 }
-                if (isset($attributes[$name])) {
-                    throw ParseErrors::syntax($line, \sprintf('C4 attribute "$%s" is given twice', $name));
+                if ($slot < $min) {
+                    throw ParseErrors::syntax($line, \sprintf('A %s needs its first %d arguments before "$%s"', $what, $min, $name));
                 }
                 $attributes[$name] = trim($match[2]);
                 $offset += \strlen($match[0]);
-            } elseif ([] !== $attributes) {
-                throw ParseErrors::syntax($line, \sprintf('A %s argument comes before $sprite, $tags and $link', $what));
             } elseif ($quoted) {
                 ++$offset;
                 $start = $offset;
@@ -189,15 +191,16 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
                 if ($offset >= $length) {
                     throw ParseErrors::syntax($line, \sprintf('Invalid %s argument list', $what));
                 }
-                $args[] = substr($source, $start, $offset - $start);
+                $args[$slot] = substr($source, $start, $offset - $start);
                 ++$offset;
             } else {
                 $start = $offset;
                 while ($offset < $length && ',' !== $source[$offset] && '"' !== $source[$offset]) {
                     ++$offset;
                 }
-                $args[] = trim(substr($source, $start, $offset - $start));
+                $args[$slot] = trim(substr($source, $start, $offset - $start));
             }
+            ++$slot;
 
             $offset = $this->skipWhitespace($source, $offset, $length);
             if ($offset >= $length) {
@@ -212,11 +215,12 @@ final class C4DiagramParser implements MermaidDiagramParserInterface
             ++$offset;
         }
 
-        if (\count($args) < $min || \count($args) > $max || [] !== array_filter($args, static fn (string $arg): bool => '' === trim($arg))) {
+        $required = array_filter($args, static fn (string $arg, int $index): bool => $index < $min && '' !== trim($arg), \ARRAY_FILTER_USE_BOTH);
+        if (\count($required) < $min || array_key_last($args) >= $max) {
             throw ParseErrors::syntax($line, \sprintf('Invalid %s argument count', $what));
         }
 
-        return [$args, new C4Attributes($attributes['sprite'] ?? null, $attributes['tags'] ?? null, $attributes['link'] ?? null)];
+        return [array_filter($args, static fn (string $arg): bool => '' !== trim($arg)), new C4Attributes($attributes['sprite'] ?? null, $attributes['tags'] ?? null, $attributes['link'] ?? null)];
     }
 
     private function skipWhitespace(string $source, int $offset, int $length): int

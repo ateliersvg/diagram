@@ -219,12 +219,34 @@ final class C4DiagramParserTest extends TestCase
         $this->assertStringNotContainsString('example.com', $svg);
     }
 
+    /**
+     * Mermaid fills one slot per argument, a named one too, wherever it
+     * stands past the required ones: the text after `$tags` in the
+     * technology slot is the description. The last of two `$tags` counts,
+     * and an empty technology, as toMermaid() writes before a description,
+     * is none.
+     */
+    public function testReadsANamedArgumentInAnySlotAsMermaidDoes(): void
+    {
+        $diagram = (new C4DiagramParser())->parse("C4Container\n    Container(a, \"A\", \$tags=\"x\", \"Checkout UI\")\n    Container(b, \"B\", \"\", \"Stock\", \$tags=\"x\", \$tags=\"y\")\n    Rel(a, b, \"reads\", \$link=\"l\")\n");
+
+        $this->assertNull($diagram->elements[0]->technology);
+        $this->assertSame('Checkout UI', $diagram->elements[0]->description?->text);
+        $this->assertEquals(new C4Attributes(tags: 'x'), $diagram->elements[0]->attributes);
+        $this->assertNull($diagram->elements[1]->technology);
+        $this->assertEquals(new C4Attributes(tags: 'y'), $diagram->elements[1]->attributes);
+        $mermaid = (new C4DiagramSerializer())->serialize($diagram);
+        $this->assertStringContainsString("    Container(a, \"A\", \"\", \"Checkout UI\", \$tags=\"x\")\n", $mermaid);
+        $this->assertEquals($diagram, (new C4DiagramParser())->parse($mermaid));
+    }
+
     public function testRejectsAttributesItCannotRead(): void
     {
         foreach ([
             'Person(a, "A", $descr="d")' => 'Unsupported C4 attribute "$descr"; this package reads $sprite, $tags and $link',
-            'Person(a, "A", $tags="x", $tags="y")' => 'C4 attribute "$tags" is given twice',
-            'Person(a, "A", $tags="x", "d")' => 'A C4 element argument comes before $sprite, $tags and $link',
+            'Person(a, $tags="x", "A")' => 'A C4 element needs its first 2 arguments before "$tags"',
+            'Rel(a, b, $link="l")' => 'A C4 relationship needs its first 3 arguments before "$link"',
+            'Person(a, "A", $tags="x", "d")' => 'Invalid C4 element argument count',
             'Person(a, "A", $tags="")' => 'C4 $tags must be non-empty and contain no double quote or line break',
             'Person(a, "A", $tags="x" y)' => 'Invalid C4 element argument list',
             'Person(a, "say "hi" now")' => 'Expected a comma after a C4 element argument; Mermaid ends a quoted text at its next double quote and has no escape for one',
