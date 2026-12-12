@@ -81,17 +81,30 @@ final readonly class LayeredGraph
 
         $color = array_fill(0, $count, 0);
         $back = [];
-        $visit = static function (int $u) use (&$visit, &$color, &$back, $out, $edges): void {
-            $color[$u] = 1;
-            foreach ($out[$u] as $e) {
+        // Depth first, on a stack of its own rather than PHP's: a long
+        // chain would pass PHP's (or Xdebug's) nesting limit. Each entry is
+        // a vertex and the next of its out-edges to follow.
+        $visit = static function (int $root) use (&$color, &$back, $out, $edges): void {
+            $color[$root] = 1;
+            $stack = [[$root, 0]];
+            while ([] !== $stack) {
+                $top = \count($stack) - 1;
+                [$u, $next] = $stack[$top];
+                if (!isset($out[$u][$next])) {
+                    $color[$u] = 2;
+                    array_pop($stack);
+                    continue;
+                }
+                $stack[$top][1] = $next + 1;
+                $e = $out[$u][$next];
                 $v = $edges[$e][1];
                 if (1 === $color[$v]) {
                     $back[$e] = true;
                 } elseif (0 === $color[$v]) {
-                    $visit($v);
+                    $color[$v] = 1;
+                    $stack[] = [$v, 0];
                 }
             }
-            $color[$u] = 2;
         };
 
         for ($i = 0; $i < $count; ++$i) {

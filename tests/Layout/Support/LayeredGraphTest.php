@@ -29,6 +29,35 @@ final class LayeredGraphTest extends TestCase
         $this->assertSame([0, 1, 2], $graph->rank);
     }
 
+    /**
+     * The search keeps its own stack: a 2,000-vertex chain, closed into a
+     * cycle, runs under Xdebug's default nesting limit.
+     */
+    public function testALongChainNeedsNoDeepRecursion(): void
+    {
+        $edges = [];
+        for ($i = 0; $i < 1999; ++$i) {
+            $edges[] = [$i, $i + 1];
+        }
+        $edges[] = [1999, 0];
+
+        $graph = LayeredGraph::of(2000, $edges);
+
+        $this->assertSame([1999 => true], $graph->backEdges);
+        $this->assertSame(range(0, 1999), $graph->rank);
+    }
+
+    /**
+     * Edges are followed in order, so the edge marked as closing each cycle
+     * is the one met last on the path.
+     */
+    public function testMarksTheEdgeMetLastOnEachCycle(): void
+    {
+        $graph = LayeredGraph::of(4, [[0, 1], [1, 2], [2, 0], [1, 3], [3, 1], [3, 0], [2, 3]]);
+
+        $this->assertSame([2 => true, 4 => true, 5 => true], $graph->backEdges);
+    }
+
     public function testVerticesWithoutEdgesShareTheFirstRankInDeclarationOrder(): void
     {
         $graph = LayeredGraph::of(3, []);
