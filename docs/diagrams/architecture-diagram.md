@@ -1,10 +1,11 @@
 ---
 order: 140
 title: Architecture
+description: Services, groups and the edges between them, placed by the sides they leave and enter. Mermaid architecture-beta syntax, PHP builder, layout, themes and errors.
 ---
-# Architecture Diagrams
+# Architecture diagrams
 
-An architecture diagram is a set of typed nodes, optional groups that zone them, and directed relationships between nodes.
+An architecture diagram is a set of typed services, optional groups that frame them, and edges between services.
 
 <figure class="diagram-intro">
 <picture>
@@ -14,23 +15,24 @@ An architecture diagram is a set of typed nodes, optional groups that zone them,
 <figcaption>The example below: groups, services of six kinds, and edges placed by the sides they leave and enter.</figcaption>
 </figure>
 
-- [Overview](#overview)
-- [Format](#format)
+- [When to use](#when-to-use)
+- [Example](#example)
+- [Mermaid syntax](#mermaid-syntax)
 - [Builder API](#builder-api)
-- [Options](#options)
+- [Styling](#styling)
+- [Layout and options](#layout-and-options)
 - [Themes](#themes)
-- [Parse](#parse)
-- [Debug](#debug)
+- [Round-trip](#round-trip)
+- [Errors](#errors)
+- [Model](#model)
 
-## Overview
+## When to use
 
-The model lives in `Atelier\Diagram\Architecture\`: `ArchitectureDiagram`, `ArchitectureGroup` (`id`, `label`), `ArchitectureNode` (`id`, `kind`, `label`, optional `groupId`), `ArchitectureNodeKind` (an enum), and `ArchitectureRelationship` (`from`, `to`, optional `label`). All model classes are immutable.
+Use an architecture diagram to sketch software structure: a system overview, service boundaries, data tiers, an integration map. Each service carries a kind badge (`COMPONENT`, `DATABASE`, `QUEUE`…), and groups read as zones.
 
-Reach for it to sketch software structure: system overviews, service boundaries, data tiers, and integration maps. Each node carries a kind badge (`COMPONENT`, `DATABASE`, `QUEUE`, and so on) and groups read as zones. It is a small generic grammar. For formal C4 notation, use [C4 diagrams](c4-diagram.md) instead.
+Use a [C4 diagram](c4-diagram.md) instead for C4 notation (people, systems, containers, components, with technology and description), and a [flowchart](flowchart.md) when the edges are steps rather than connections.
 
-## Format
-
-`toMermaid()` writes Mermaid's own `architecture-beta` grammar, so the output renders in Mermaid and anything written for Mermaid renders here:
+## Example
 
 <!-- example: ../examples/architecture-diagram.mmd -->
 ```mermaid
@@ -54,37 +56,7 @@ architecture-beta
     Events:R -[feeds]-> L:Accounts
 ```
 
-A `service` is a node, and its icon carries the node kind:
-
-| Kind | Icon written | Icons read |
-|---|---|---|
-| `person` | `user` | `user`, `person` |
-| `system` | `cloud` | `cloud`, `system` |
-| `container` | `server` | `server`, `container` |
-| `database` | `database` | `database`, `disk` |
-| `queue` | `queue` | `queue` |
-| `external` | `internet` | `internet`, `external` |
-| `component` | none | any other icon, or none |
-
-Mermaid ships the `cloud`, `database`, `disk`, `internet` and `server` icons; it draws its placeholder for `user` and `queue` until an icon pack provides them. Node and group ids match `[A-Za-z_][A-Za-z0-9_]*`. Mermaid cannot read an id that opens with one of its side letters (`L`, `R`, `T`, `B`) or with `title`, nor a keyword (`service`, `group`, `in`, `junction`), so such an id is written with a leading underscore: `Buyer` becomes `_Buyer`. A label holding more than words is written in quotes (`["Orders DB (pg)"]`). An edge keeps its sides (`L`, `R`, `T`, `B`) and its arrowheads (`--` none, `-->`, `<--`, `<-->`); the sides place the services, as in Mermaid, and an edge built without sides is written `from:R --> L:to`. Nested groups and junctions are rejected, never skipped.
-
-The same grammar is read under the bare `architecture` header as soon as the source declares a `service`. Without one, that header is the Atelier dialect of earlier releases, which still parses:
-
-<!-- mermaid-check: skip -->
-```mermaid
-architecture
-    group Web [Web tier]
-        component App [Frontend app]
-    group Data [Data tier]
-        database Orders [Orders DB]
-    App -> Orders : writes
-```
-
-Full grammar: [Mermaid support](../mermaid.md#architecture-subset).
-
-## Builder API
-
-`ArchitectureDiagramBuilder` (or `Diagram::architecture()`, which returns it) is the one way to build the model:
+The same diagram, built in PHP:
 
 <!-- example: ../examples/architecture-diagram.php -->
 ```php
@@ -112,101 +84,195 @@ $diagram = Diagram::architecture()
     ->diagram();
 ```
 
-`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
+Render either one with `$diagram->toSvg()`, or `Diagram::fromMermaid($source)->toSvg()` for the Mermaid text. Both give the figure above.
 
-`title()`
-: Sets an optional, non-empty title.
+## Mermaid syntax
 
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$text` | `string` | Diagram title. |
+Header: `architecture-beta`. The bare `architecture` header reads the same grammar as soon as the source declares a `service`; without one, it reads the dialect of earlier releases, below.
 
-`group()`
-: Declares a group lane. Duplicate ids throw.
+| Statement | Meaning |
+|---|---|
+| `title Checkout platform` | title |
+| `group api(cloud)[API]` | group; the icon and the label are optional |
+| `service db(database)[Database] in api` | service, optionally in a group; the icon sets the kind |
+| `service db(database)["Orders DB (pg)"]` | quoted label, for text that holds more than words |
+| `db:L -- R:server` | edge without arrowhead: it leaves `db` by its left side and enters `server` by its right, so `server` sits left of `db` |
+| `db:L --> R:server` / `db:L <-- R:server` / `db:L <--> R:server` | arrowhead at `server`, at `db`, or at both |
+| `db:L -[reads]-> R:server` | labelled edge |
 
-  | Argument | Type | Description |
-  |---|---|---|
-  | `$id` | `string` | Unique group identifier. |
-  | `$label` | `?string` | Display label; defaults to `$id`. |
+The icon of a service sets its kind:
+
+| Kind | Icons read | Icon written |
+|---|---|---|
+| person | `user`, `person` | `user` |
+| system | `cloud`, `system` | `cloud` |
+| container | `server`, `container` | `server` |
+| database | `database`, `disk` | `database` |
+| queue | `queue` | `queue` |
+| external | `internet`, `external` | `internet` |
+| component | any other icon (such as `logos:aws-ec2`), or none | none |
+
+- Ids match `[A-Za-z_][A-Za-z0-9_]*`.
+- The sides place the services, as in Mermaid: `a:R -- L:b` puts `b` right of `a`, `a:B -- T:b` puts it below.
+- `{group}` after a service id (`db{group}:R --> L:b`) is read and dropped: the edge ends at the service.
+- `<br>` is text in this grammar, not a line break.
+- Mermaid ships the `cloud`, `database`, `disk`, `internet` and `server` icons; it draws a placeholder for `user` and `queue` unless an icon pack provides them.
+
+The dialect of earlier releases, still read under the bare `architecture` header:
+
+| Statement | Meaning |
+|---|---|
+| `title Checkout platform` | title |
+| `group Web [Web tier]` | starts a group; the services below belong to it |
+| `component App [Frontend app]` | service of that kind: `person`, `system`, `container`, `component`, `database`, `queue` or `external` |
+| `App -> Api : calls` | edge with an optional label |
+
+<!-- mermaid-check: skip -->
+```mermaid
+architecture
+    group Web [Web tier]
+        component App [Frontend app]
+    group Data [Data tier]
+        database Orders [Orders DB]
+    App -> Orders : writes
+```
+
+`toMermaid()` writes it back as `architecture-beta`.
+
+**Not supported.** Mermaid's documentation has 6 architecture examples: 2 read as written, 4 are rejected.
+
+| Mermaid feature | Here | Write instead |
+|---|---|---|
+| `junction j` | rejected | an edge straight between the services |
+| `align row a b`, `align column a b` | rejected | edge sides, which place the services |
+| `group inner[Inner] in api` (nested groups) | rejected | one level of groups |
+| a group's icon (`group api(cloud)[API]`) | read and dropped | nothing: groups have no icon here |
+| an icon from a pack, such as `logos:aws-lambda` | read as a component; the icon is not drawn and not written back | one of the icons above |
+| `click`, and other statements outside the grammar | rejected, in lenient mode too | leave them out |
+
+## Builder API
+
+`Diagram::architecture()` returns an `ArchitectureDiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`. Each call is checked at once: a duplicate id, an unknown group or an unknown service throws.
 
 `person()` / `system()` / `container()` / `component()` / `database()` / `queue()` / `external()`
-: Declares a node of the selected kind. Duplicate ids and unknown groups throw.
+: Declares a service of that kind.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$id` | `string` | Unique node identifier. |
-  | `$label` | `?string` | Display label; defaults to `$id`. |
-  | `$groupId` | `?string` | Existing group identifier. |
+  | `$id` | `string` | Service id. |
+  | `$label` | `?string` | Label; the id by default. |
+  | `$groupId` | `?string` | A group declared before. |
 
 `node()`
-: Calls the generic form behind the typed node helpers.
+: Declares a service of any kind, the form behind the methods above.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$kind` | `string\|ArchitectureNodeKind` | Node kind token or enum case. |
-  | `$id` | `string` | Unique node identifier. |
-  | `$label` | `?string` | Display label; defaults to `$id`. |
-  | `$groupId` | `?string` | Existing group identifier. |
+  | `$kind` | `ArchitectureNodeKind` or `string` | A kind, or its name: `'database'`. Another name throws. |
+  | `$id` | `string` | Service id. |
+  | `$label` | `?string` | Label; the id by default. |
+  | `$groupId` | `?string` | A group declared before. |
 
 `relationship()`
-: Adds a relationship, by default with an arrowhead at `$to`. Both endpoints must already be declared.
+: Adds an edge between two services declared before. By default it has an arrowhead at `$to`.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$from` | `string` | Existing source node identifier. |
-  | `$to` | `string` | Existing target node identifier. |
-  | `$label` | `?string` | Optional relationship label. |
-  | `$fromSide` / `$toSide` | `?ArchitectureSide` | The sides it leaves and enters by (Mermaid's `from:R` and `L:to`); they place the nodes. Null stands for `R` and `L`, as `toMermaid()` writes it. |
-  | `$arrowAtFrom` / `$arrowAtTo` | `bool` | Arrowheads at either end; `false` and `true` by default. |
+  | `$from` | `string` | Source service id. |
+  | `$to` | `string` | Target service id. |
+  | `$label` | `?string` | Edge label. |
+  | `$fromSide` | `?ArchitectureSide` | The side it leaves by: `Left`, `Right`, `Top` or `Bottom`. Null stands for `Right`. |
+  | `$toSide` | `?ArchitectureSide` | The side it enters by. Null stands for `Left`. |
+  | `$arrowAtFrom` | `bool` | Arrowhead at `$from`; `false` by default. |
+  | `$arrowAtTo` | `bool` | Arrowhead at `$to`; `true` by default. |
+
+`group()`
+: Declares a group. A service joins it through its `$groupId`.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$id` | `string` | Group id. |
+  | `$label` | `?string` | Label; the id by default. |
+
+`title()`
+: Sets the title, drawn above the diagram.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$text` | `string` | Title; a blank one throws. |
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
-: Assembles the immutable `ArchitectureDiagram` in declaration order. Validation is eager, so invalid identifiers, duplicate ids, unknown groups, and unknown endpoints throw when declared.
+: Returns the immutable `ArchitectureDiagram`. A diagram without a service throws.
 
-## Options
+## Styling
+
+No style statements: use a [theme](#themes). The kind of a service sets its colours.
+
+## Layout and options
 
 | Setting | Default | Effect |
 |---|---|---|
-| `title(string)` | none | heading above the diagram |
-| `group(...)` | none | framed box around its nodes; a node of no group has no frame |
+| `title()` / `title` | none | title above the diagram |
+| `group()` / `group` | none | a frame round its services; a service of no group has no frame |
+| the sides of an edge | `R` to `L` | where the services sit |
 
-- **Node kinds**: each kind sets the badge text and its fill/stroke colors (see Themes).
-- **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
+How it is drawn (`Layout\Architecture\ArchitectureLayoutEngine`):
 
-`Layout\Architecture\ArchitectureLayoutEngine` places the nodes on one grid for the whole diagram, as their edge sides say, as Mermaid does: `a:R -- L:b` puts `b` in the cell right of `a`, `a:B -- T:b` in the cell below, and an edge without sides counts as `R` to `L`. As in Mermaid, a node keeps one neighbour per pair of sides, the last edge written. A node goes to the nearest free cell when its own is taken or would bring a node of another group inside its group's frame; a group hemmed in on all sides opens a column right of its frame. A node no edge reaches goes beside a node of its group, else in the middle of the others, so loose nodes pack into a block rather than a row. Each group is a framed box round its cells, with a header rail; frames never overlap. Columns and rows stand a gap apart, wider where a label stands between two nodes. An edge leaves and enters by its sides, straight when they line up, otherwise along the shortest path round the other nodes, with the arrowheads it was written with. A relationship label sits on the longest stretch of its edge that keeps it clear of the nodes, frames and other labels, over a halo.
+- Services sit on one grid for the whole diagram, as their edge sides say, as in Mermaid. A service keeps one neighbour per pair of sides, the last edge written. A service whose cell is taken, or would bring another group's service inside a frame, goes to the nearest free cell; a service no edge places goes beside one of its group.
+- Each group is a frame round its cells, with a header; frames never overlap.
+- An edge leaves and enters by its sides, straight when they line up, otherwise along the shortest path round the other services. Its label sits on the longest clear stretch, over a halo.
 
 ## Themes
 
-Node colors are keyed by kind. `component` uses `nodeFillColor` / `nodeStrokeColor`; `external` uses a muted stroke (`mutedTextColor`); `person`, `system`, `container`, `database`, and `queue` each take a distinct entry from `accentColors` (cycled by index) for their stroke, kind badge, and a translucent fill wash of the same hue, so a palette with several colors keeps kinds visually separated. Badge text is `inkOn()` of the badge color. Group headers and node strokes use `nodeStrokeColor`, relationship arrows `edgeColor`; labels use `textColor`.
+| Theme field | Used for |
+|---|---|
+| `accentColors` | the outline, badge and a 15% wash of a person (1st accent), system (3rd), container (4th), database (5th) and queue (6th) |
+| `nodeFillColor`, `nodeStrokeColor` | component services; group frames, with a header tinted by `nodeStrokeColor` |
+| `mutedTextColor` | the outline and badge of an external service |
+| `edgeColor` | edges and arrowheads |
+| `textColor` | service, group and edge labels |
+| `backgroundColor` | the halo behind edge labels |
+| `fontFamily`, `fontSize`, `spacingUnit`, `strokeWidth` | text, gaps and lines |
 
-All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`), and a `Scene\BackgroundPattern` (as in `blueprint()`) sits behind the diagram. See [Theming](../theming.md).
+Badge text takes `Theme::inkOn()` of the badge colour. The wash needs a six-digit hex accent; with any other colour, the service is filled with `nodeFillColor`.
 
-<img src="../images/architecture-diagram-theme.svg" alt="The same architecture in the blueprint preset">
+`Theme::blueprint()` on the example: a navy grid, a monospace font, and the person, database and queue kinds in cyan, amber and orange.
 
-`Theme::blueprint()` gives the same services a deep canvas with high-contrast group boundaries.
+<img src="../images/architecture-diagram-theme.svg" alt="The checkout platform in the blueprint preset: services with coloured kind badges in framed groups on a navy grid">
 
-## Parse
+See [Theming](../theming.md).
 
-Header keyword: `architecture-beta` (Mermaid grammar) or `architecture` (Mermaid grammar, or the earlier Atelier dialect).
+## Round-trip
 
-```php
-$diagram = Diagram::fromMermaid($source);        // throws ParseException
-$result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
-```
+`$diagram->toMermaid()` on the example writes the example back, byte for byte.
 
-`toMermaid()` / `toMarkdown()` serialize a built model back to the canonical form, `architecture-beta`. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#architecture-subset).
+- The canonical form is `architecture-beta`, under either header; the dialect of earlier releases is written in it too.
+- An edge built without sides is written `from:R --> L:to`.
+- Services of no group are written before the groups, so they stay outside when read back.
+- An id Mermaid cannot read is written with a leading underscore, which the parser takes off again: one that starts with `L`, `R`, `T`, `B` or `title` (`Buyer` becomes `_Buyer`), or a keyword such as `in`.
+- A label that holds more than words is quoted, a double quote written `\"`.
+- Lost: a group's icon, a pack icon, `{group}` on an edge end.
 
-## Debug
+## Errors
 
-On a rejected source, inspect `ParseResult::getDiagnostic()` (a `ParserDiagnostic` with a message, a stable `code`, and a source span) or catch `ParseException` (`getLineNumber()`, `getSourceLine()`). Render a code frame with `ParserDiagnosticFormatter`:
+| You write | Message | Write instead |
+|---|---|---|
+| `junction j` | `Unsupported architecture diagram syntax` | an edge straight between the services |
+| `group inner[Inner] in api` | `Nested architecture groups are not supported` | a group at the top level |
+| `a:L --> R:b`, `b` never declared | `Architecture relationship references unknown node "b"` | `service b[B]` above the edge |
+| `service a[B]`, `a` declared already | `Duplicate architecture node id "a"` | another id |
+| `a:R -> L:b` | `Unsupported architecture diagram syntax` | `a:R --> L:b` |
 
-```php
-$result = Diagram::tryFromMermaid($source);
-if ($result->isFailure()) {
-    echo \Atelier\Diagram\Parser\Support\ParserDiagnosticFormatter::format($result->getDiagnostic());
-}
-```
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 3: "junction j"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../mermaid.md#debugging).
 
-See [parser diagnostics](../mermaid.md#debugging).
+## Model
+
+`Atelier\Diagram\Architecture\`, all `final readonly`:
+
+- `ArchitectureDiagram`: `groups`, `nodes` (at least one), `relationships`, `title`.
+- `ArchitectureGroup`: `id`, `label`.
+- `ArchitectureNode`: `id`, `kind` (`ArchitectureNodeKind`: `Person`, `System`, `Container`, `Component`, `Database`, `Queue`, `External`), `label`, `groupId`.
+- `ArchitectureRelationship`: `from`, `to`, `label`, `fromSide` and `toSide` (`ArchitectureSide`: `Left`, `Right`, `Top`, `Bottom`, or null), `arrowAtFrom`, `arrowAtTo`.

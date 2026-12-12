@@ -55,6 +55,13 @@ final class DiagramDocStructureTest extends TestCase
         'diagrams/flowchart.md',
         'diagrams/state-diagram.md',
         'diagrams/sequence-diagram.md',
+        'diagrams/class-diagram.md',
+        'diagrams/er-diagram.md',
+        'diagrams/requirement-diagram.md',
+        'diagrams/c4-diagram.md',
+        'diagrams/architecture-diagram.md',
+        'diagrams/block-diagram.md',
+        'diagrams/git-graph.md',
     ];
 
     /**

@@ -1,8 +1,9 @@
 ---
 order: 40
 title: Class
+description: Classes with members and stereotypes, joined by UML relations with multiplicities. Mermaid classDiagram syntax, PHP builder, styles, layout, themes and errors.
 ---
-# Class Diagrams
+# Class diagrams
 
 A class diagram is a set of named class boxes, each holding member rows, plus the directed relations between them.
 
@@ -14,23 +15,24 @@ A class diagram is a set of named class boxes, each holding member rows, plus th
 <figcaption>The example below: a stereotype, members, a realization, a composition with multiplicities, and an association.</figcaption>
 </figure>
 
-- [Overview](#overview)
-- [Format](#format)
+- [When to use](#when-to-use)
+- [Example](#example)
+- [Mermaid syntax](#mermaid-syntax)
 - [Builder API](#builder-api)
-- [Options](#options)
+- [Styling](#styling)
+- [Layout and options](#layout-and-options)
 - [Themes](#themes)
-- [Parse](#parse)
-- [Debug](#debug)
+- [Round-trip](#round-trip)
+- [Errors](#errors)
+- [Model](#model)
 
-## Overview
+## When to use
 
-The model lives in `Atelier\Diagram\ClassDiagram\`: `ClassDiagram` (the class boxes, the relations, an optional title), `ClassBox` (`id`, its member rows, an optional stereotype), `ClassMember` (a single `text` row), and `ClassRelation` (`from`, `to`, optional label, `kind`, a multiplicity at each end). `ClassRelationKind` is the enum of UML relations. All model classes are immutable.
+Use a class diagram for a type model: the classes of a domain, the fields and operations of each, and how they inherit from, contain or use one another.
 
-Reach for it to show the shape of a type model: the classes in a domain, the fields and operations on each, and how they reference one another. Use an [ER diagram](er-diagram.md) instead when you are modeling database entities and their keyed relationships rather than code-level types.
+Use an [ER diagram](er-diagram.md) instead when you model stored data: entities, keyed attributes and the cardinality of each relationship.
 
-## Format
-
-Class diagrams round-trip through the Mermaid `classDiagram` grammar:
+## Example
 
 <!-- example: ../examples/class-diagram.mmd -->
 ```mermaid
@@ -51,21 +53,7 @@ classDiagram
     OrderLine --> Product
 ```
 
-| Relation | Syntax | `ClassRelationKind` |
-|---|---|---|
-| Association | `A --> B` | `Association` |
-| Inheritance | `A --\|> B` | `Inheritance` |
-| Realization | `A ..\|> B` | `Realization` |
-| Composition | `A --* B` | `Composition` |
-| Aggregation | `A --o B` | `Aggregation` |
-| Dependency | `A ..> B` | `Dependency` |
-| Link | `A -- B`, `A .. B` | `Link`, `DashedLink` |
-
-The marker may sit on either side: `Animal <\|-- Dog` and `Dog --\|> Animal` are the same relation, and the canonical output writes the marker on the target. Members come as `Class : member` rows or inside a `class X { }` block. A stereotype is `<<interface>> X`, or a `<<interface>>` line inside the block. Multiplicities are quoted beside each class. Class ids match `[A-Za-z_][A-Za-z0-9_]*`, and classes referenced by members or relations are auto-declared in first-use order. Namespaces, generics and notes are rejected, never skipped. Full grammar: [Mermaid support](../mermaid.md#class-diagram-subset).
-
-## Builder API
-
-`ClassDiagramBuilder` (or `Diagram::classDiagram()`, which returns it) is the one way to build the model:
+The same diagram, built in PHP:
 
 <!-- example: ../examples/class-diagram.php -->
 ```php
@@ -87,105 +75,261 @@ $diagram = Diagram::classDiagram()
     ->diagram();
 ```
 
-`$diagram->toSvg()` returns the SVG of the figure above, `$diagram->toMermaid()` its Mermaid source.
+Render either one with `$diagram->toSvg()`, or `Diagram::fromMermaid($source)->toSvg()` for the Mermaid text. Both give the figure above.
+
+## Mermaid syntax
+
+Header: `classDiagram`.
+
+| Statement | Meaning |
+|---|---|
+| `class User` | class |
+| `class User {` ... `}` | class with one member per line |
+| `User : +id int` | member row; declares the class if needed |
+| `<<interface>> User` | stereotype; also a `<<interface>>` line inside the class block |
+| `User --> Order` | association; declares both classes if needed |
+| `Dog --\|> Animal` / `Animal <\|-- Dog` | inheritance |
+| `Circle ..\|> Shape` / `Shape <\|.. Circle` | realization |
+| `OrderLine --* Order` / `Order *-- OrderLine` | composition |
+| `Player --o Team` / `Team o-- Player` | aggregation |
+| `Order ..> Clock` / `Clock <.. Order` | dependency |
+| `A -- B` / `A .. B` | solid and dashed link |
+| `Order "1" --> "0..*" Item : holds` | multiplicities and a label |
+| `classDef`, `cssClass`, `class User:::name`, `style` | styles, see [Styling](#styling) |
+
+- Class ids match `[A-Za-z_][A-Za-z0-9_]*`.
+- A relation marker may sit on either side: `Animal <|-- Dog` and `Dog --|> Animal` are one relation.
+- A member is kept as written. Visibility, type and parentheses are text; so is `~T~` in a member (`+List~int~ items`).
+- A class declared twice keeps its members: a second block adds rows.
+- `<br>` breaks a relation label. A member keeps `<br>` as text. See [line breaks](../mermaid.md#line-breaks).
+- A statement takes no `;`.
+
+**Not supported.** Mermaid's documentation has 38 class diagram examples: 20 read as written, 3 read in lenient mode, 15 are rejected.
+
+| Mermaid feature | Here | Write instead |
+|---|---|---|
+| `note "…"`, `note for Duck "…"` | rejected | a `%%` comment |
+| `namespace Shapes {` ... `}` | rejected | the classes at the top level |
+| `class Square~Shape~`, `A~T~ --> B` (generic classes) | rejected | `class Square` |
+| `class Animal["Animal with a label"]`, ``class `Animal Class!` `` | rejected | an id: `class Animal` |
+| `class Shape <<interface>>` | rejected | `<<interface>> Shape` |
+| `Animal <\|--\|> Zebra` (two-way relation) | rejected | two relations |
+| `bar ()-- foo`, `foo --() bar` (lollipop interface) | rejected | `foo ..\|> bar` |
+| `direction RL` | rejected | nothing: parents sit above their children |
+| `title Shapes` in the body | rejected | a frontmatter `title:` |
+| `classDiagram-v2` | rejected | `classDiagram` |
+| `click`, `link`, `callback` | dropped when lenient | leave it out |
+| a style statement Mermaid would draw otherwise | dropped when lenient | see [Styling](#styling) |
+| `look`, `layout` in the frontmatter | ignored, with a warning | nothing: this package lays the diagram out |
+
+## Builder API
+
+`Diagram::classDiagram()` returns a `ClassDiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`.
 
 `class()`
-: Declares a class. Repeating an id keeps the class and its members; an empty id throws.
+: Declares a class. Declared again, a class keeps its members, and takes the new stereotype when one is given.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$id` | `string` | Class identifier. |
-  | `$stereotype` | `?string` | Annotation shown above the name, e.g. `interface` or `abstract`. |
+  | `$id` | `string` | Class id; an empty one throws. |
+  | `$stereotype` | `?string` | Stereotype drawn above the name, such as `interface`. |
 
 `member()`
-: Appends a member row and auto-declares the class if unseen. Declaration order is the layout tie-breaker.
+: Adds a member row, and declares the class if needed.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$classId` | `string` | Owning class identifier. |
-  | `$text` | `string` | Member row text. |
+  | `$classId` | `string` | Class id. |
+  | `$text` | `string` | Row text, kept as written; an empty one throws. |
 
 `relation()`
-: Adds a relation and auto-declares unknown endpoints. The marker of the kind is drawn at the target.
+: Adds a relation, and declares both classes if needed. The marker of the kind sits on `$to`.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$from` | `string` | Source class identifier. |
-  | `$to` | `string` | Target class identifier. |
-  | `$label` | `?string` | Optional relation label. |
-  | `$kind` | `ClassRelationKind` | `Association` by default. |
-  | `$fromCardinality` | `?string` | Multiplicity at the source end, e.g. `1`. |
-  | `$toCardinality` | `?string` | Multiplicity at the target end, e.g. `0..*`. |
+  | `$from` | `string` | Source class id. |
+  | `$to` | `string` | Target class id. |
+  | `$label` | `?string` | Label. |
+  | `$kind` | `ClassRelationKind` | `Association` by default; `Inheritance`, `Realization`, `Composition`, `Aggregation`, `Dependency`, `Link` or `DashedLink`. |
+  | `$fromCardinality` | `?string` | Multiplicity at the source end, such as `1..*`. |
+  | `$toCardinality` | `?string` | Multiplicity at the target end, such as `1`. |
 
-`extends()` / `implements()`
-: Shorthand for an `Inheritance` or `Realization` relation from the child to its parent.
+`extends()`
+: Adds an `Inheritance` relation, as `Dog --|> Animal`.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$child` / `$class` | `string` | The class that extends or implements. |
-  | `$parent` / `$interface` | `string` | The class or interface it points at. |
+  | `$child` | `string` | The class that inherits. |
+  | `$parent` | `string` | Its parent. |
+
+`implements()`
+: Adds a `Realization` relation, as `Circle ..|> Shape`.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$class` | `string` | The class that implements. |
+  | `$interface` | `string` | The interface. |
+
+`classDef()`
+: Defines a style class, as `classDef`. The class `default` applies to every class. Defined again, a class keeps its properties and takes the new ones on top. A name found inside another class name throws, as `hot` in `hotter`.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$name` | `string` | Class name. |
+  | `$style` | `Style` or `string` | A `Model\Style`, or Mermaid's form: `'fill:#fee2e2,stroke:#b91c1c'`. A string that does not start with `fill`, `stroke` or `color` throws. |
+
+`addClass()`
+: Gives a style class to classes, as `cssClass`, and declares them if needed.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$class` | `string` | Style class name. |
+  | `...$ids` | `string` | Class ids. |
+
+`style()`
+: Styles one class on top of its style classes, as `style`, and declares it if needed.
+
+  | Argument | Type | Description |
+  |---|---|---|
+  | `$id` | `string` | Class id. |
+  | `$style` | `Style` or `string` | The style. |
 
 `title()`
-: Sets a title, serialized as a frontmatter block in Mermaid output.
-
-`classDef()` / `addClass()` / `style()`
-: Style classes as Mermaid's `classDef`, `class` and `style` do, on top of the theme. `addClass()` matches `cssClass`. The class defined last wins; the `default` class applies to every class. A style needs a `fill`, `stroke` or `color`, which Mermaid reads first.
+: Sets the title, drawn above the diagram and written as frontmatter.
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$name` / `$class` | `string` | Class name, a word. |
-  | `$style` | `Style\|string` | Properties such as `'fill:#fee2e2,stroke:#b91c1c'`. |
-  | `...$ids` / `$id` | `string` | Classes to style; an id that names none declares one. |
+  | `$title` | `string` | Title; a blank one throws. |
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
 
 `build()`
-: Assembles the immutable `ClassDiagram` in declaration order.
+: Returns the immutable `ClassDiagram`, classes in the order they were first named. A diagram without a class throws.
 
-## Options
+## Styling
+
+A class diagram reads Mermaid's `classDef`, `cssClass`, `class …:::name` and `style`, and draws them:
+
+```mermaid
+classDiagram
+    class Order
+    class Invoice
+    Order --> Invoice
+    cssClass "Order" hot
+    classDef hot fill:#fee2e2,stroke:#b91c1c
+    style Invoice stroke:#b91c1c,stroke-width:2px
+```
+
+The builder has the same statements: `classDef()`, `addClass()` and `style()`.
+
+```php
+use Atelier\Diagram\Diagram;
+
+$diagram = Diagram::classDiagram()
+    ->relation('Order', 'Invoice')
+    ->classDef('hot', 'fill:#fee2e2,stroke:#b91c1c')
+    ->addClass('hot', 'Order')
+    ->style('Invoice', 'stroke:#b91c1c,stroke-width:2px')
+    ->diagram();
+```
+
+Accepted:
+
+- A style takes the properties of a [flowchart](flowchart.md#styling): `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `color` and `font-weight`.
+- `classDef a,b …` defines two style classes; `classDef default …` styles every class.
+- `cssClass "Order,Item" hot` and `class Order:::hot` (also on a block, `class Order:::hot {`) give a style class.
+- A class takes its style classes in the order they were defined, so the one defined last wins, then its own `style`.
+
+Rejected, because Mermaid would draw it otherwise. Each one only changes the look, so lenient mode drops it with a warning:
+
+- A `cssClass` or `style` above the declaration of its class: Mermaid styles only the classes it has read.
+- A `cssClass` or `:::` below its `classDef`: Mermaid styles only the classes given the style class above it.
+- A class declared below `classDef default`.
+- A `classDef` defined again below another `classDef`, or below a `style` it would override.
+- A `classDef` name found inside another class name or inside `default`: Mermaid matches `hot` in `hotter`, and `de` or `a` in `default`.
+- A style whose first property holds a hyphen: Mermaid's class grammar cannot read it. Start with `fill`, `stroke` or `color`.
+
+## Layout and options
 
 | Setting | Default | Effect |
 |---|---|---|
-| `member(...)` | none | one row under the class name; a class with none renders as a bare titled box |
-| `Theme::minNodeWidth` / `minNodeHeight` | `null` | floor for boxes, which otherwise fit their widest row |
+| `title()` / frontmatter `title:` | none | title above the diagram |
+| `member()` / member rows | none | one row each under the name; a class without members has one empty row |
+| `Theme::$spacingUnit` | per preset | box width from `16` to `30 * spacingUnit`; a longer name or member wraps |
 
-- **Determinism**: layout is source-order based and deterministic; the same model always yields the same SVG.
+There is no direction: a class diagram runs top to bottom.
 
-`Layout\ClassDiagram\ClassDiagramLayoutEngine` ranks class boxes as Mermaid does: a parent sits above its children and a whole above its parts, and any other relation puts its source above its target. `Layout\Graph\GraphLayout` places them and routes relations as orthogonal paths that never cross a box, each on a port of its own; a self-association loops round the far side of its class. Inheritance and realization end in a hollow triangle, composition in a filled diamond, aggregation in a hollow one, dependency in an open arrowhead; realization, dependency and dashed links use a dashed line. Class names and member rows are bounded and wrapped, so long labels do not force unusable boxes. Relation labels are centered on the route, wrapped when needed, and drawn over a background halo so the edge stays readable.
+How it is drawn (`Layout\ClassDiagram\ClassDiagramLayoutEngine`):
+
+- Classes are ranked as in Mermaid: a parent above its children and a whole above its parts; any other relation puts its source above its target. `Layout\Graph\GraphLayout` places them and routes every relation as an orthogonal path around the boxes; a relation to its own class loops round the far side.
+- Inheritance and realization end in a hollow triangle, composition in a filled diamond, aggregation in a hollow one, association in an arrowhead and dependency in an open one. Realization, dependency and `..` links are dashed.
+- Multiplicities sit beside each end. A relation label sits on a halo of the background, clear of the boxes, the other relations and the multiplicities.
 
 ## Themes
 
-Class diagrams use `nodeFillColor` and `nodeStrokeColor` for the boxes and their row separators, `edgeColor` for relation edges and arrowheads, and `textColor` for class names and member rows.
+| Theme field | Used for |
+|---|---|
+| `nodeFillColor`, `nodeStrokeColor` | class boxes and the line under the name |
+| `edgeColor` | relations and their markers |
+| `textColor` | class names, members, labels and multiplicities |
+| `mutedTextColor` | stereotypes |
+| `backgroundColor` | hollow markers and the halo behind labels |
+| `fontFamily`, `fontSize`, `spacingUnit`, `strokeWidth` | text, gaps and lines |
 
-A class can override the theme with `classDef`, `class` and `style`, read from a source or set on the builder: fill, stroke, stroke width, dashes, text colour and bold. See [Mermaid support](../mermaid.md#class-diagram-subset).
+`Theme::blueprint()` on the example: a navy grid, white outlines and a monospace font. The halo behind `contains` hides the grid lines under it.
 
-All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`), and a `Scene\BackgroundPattern` (as in `blueprint()`) sits behind the boxes. See [Theming](../theming.md).
+<img src="../images/class-diagram-theme.svg" alt="The shapes and orders class diagram in the blueprint preset: white outlines and monospace text on a navy grid">
 
-<img src="../images/class-diagram-theme.svg" alt="The same class diagram in the blueprint preset">
+See [Theming](../theming.md).
 
-Pass `Theme::blueprint()` to `toSvg()` for a deep navy canvas with thin cyan strokes.
+## Round-trip
 
-## Parse
+`$diagram->toMermaid()` on the example writes:
 
-Header keyword: `classDiagram`.
-
-```php
-$diagram = Diagram::fromMermaid($source);        // throws ParseException
-$result  = Diagram::tryFromMermaid($source);      // non-throwing ParseResult
+```mermaid
+---
+title: Shapes and orders
+---
+classDiagram
+    class Shape
+    <<interface>> Shape
+    Shape : +area() float
+    class Circle
+    Circle : -float radius
+    Circle : +area() float
+    class Order
+    class OrderLine
+    class Product
+    Circle ..|> Shape
+    OrderLine "1..*" --* "1" Order : contains
+    OrderLine --> Product
 ```
 
-`toMermaid()` / `toMarkdown()` serialize a built model back. Full grammar and round-trip rules: [Mermaid support](../mermaid.md#class-diagram-subset).
+- Each class comes first, in the order it was first named: `class X`, its stereotype, then one `X : member` line per member. Then the relations, then the `cssClass`, `classDef` and `style` lines.
+- A class block becomes member lines. A marker on the left moves to the right and the ends swap: `Order "1" *-- "1..*" OrderLine` becomes `OrderLine "1..*" --* "1" Order`.
+- `class Order:::hot` becomes `cssClass "Order" hot`; `<br>` in a relation label becomes `<br/>`.
+- What lenient mode drops is lost, and so are `look` and `layout`.
+- `toMermaid()` rejects a model it cannot write: a class id that is not an id, a member that holds a line break.
 
-## Debug
+## Errors
 
-On a rejected source, inspect `ParseResult::getDiagnostic()` (a `ParserDiagnostic` with a message, a stable `code`, and a source span) or catch `ParseException` (`getLineNumber()`, `getSourceLine()`). Render a code frame with `ParserDiagnosticFormatter`:
+| You write | Message | Write instead |
+|---|---|---|
+| `note for Duck "can fly"` | `Unsupported class diagram syntax` | a `%%` comment |
+| `class Square~Shape~` | `Unsupported class diagram syntax` | `class Square` |
+| `namespace Shapes {` | `Unsupported class diagram syntax` | the classes at the top level |
+| `classDef hot fill:#fee2e2` above `cssClass "Order" hot` | `Style class "hot" is given below its classDef: Mermaid styles only the classes given it above; it only changes the look: parse with strict: false to drop it` | `cssClass` above `classDef` |
+| `classDef hot stroke-width:2px,fill:#fee2e2` | `Mermaid's class diagram grammar reads no hyphen in the first property: write fill, stroke or color first; it only changes the look: parse with strict: false to drop it` | `classDef hot fill:#fee2e2,stroke-width:2px` |
 
-```php
-$result = Diagram::tryFromMermaid($source);
-if ($result->isFailure()) {
-    echo \Atelier\Diagram\Parser\Support\ParserDiagnosticFormatter::format($result->getDiagnostic());
-}
-```
+The table quotes the diagnostic's message; `ParseException::getMessage()` adds the place, as in ` at line 2: "namespace Shapes {"`. Every message carries a code, such as `parser.unsupported_syntax`. See [parser diagnostics](../mermaid.md#debugging).
 
-See [parser diagnostics](../mermaid.md#debugging).
+## Model
+
+`Atelier\Diagram\ClassDiagram\`, all `final readonly`:
+
+- `ClassDiagram`: `classes` (at least one), `relations`, `title` (`Model\Title`), `styles` (`Model\StyleSheet`).
+- `ClassBox`: `id`, `members`, `stereotype`.
+- `ClassMember`: `text`, as written.
+- `ClassRelation`: `from`, `to`, `label` (`Model\Label`), `kind` (`ClassRelationKind`), `fromCardinality`, `toCardinality`.
+- `ClassRelationKind`: an enum whose values are the tokens, marker on the target: `Association` (`-->`), `Inheritance` (`--|>`), `Realization` (`..|>`), `Composition` (`--*`), `Aggregation` (`--o`), `Dependency` (`..>`), `Link` (`--`), `DashedLink` (`..`).
