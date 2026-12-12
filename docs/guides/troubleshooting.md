@@ -17,7 +17,7 @@ if ($result->isFailure()) {
 }
 ```
 
-Each type page has an Errors section with the messages of its grammar.
+[Diagnostic codes](../reference/diagnostic-codes.md) lists every code. Each type page has an Errors section with the messages of its grammar.
 
 - [Parse errors](#parse-errors)
 - [The drawing looks wrong](#the-drawing-looks-wrong)

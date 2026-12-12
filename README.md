@@ -161,7 +161,7 @@ $diagram->toMarkdown();   // a fenced Mermaid block, for a README
 ```
 
 `toSvgDocument()` hands back an `atelier/svg` document when the diagram has to compose into a
-larger drawing. See [Renderers](docs/renderers.md).
+larger drawing. See [Renderers](docs/reference/renderers.md).
 
 ## Theming
 
@@ -188,9 +188,10 @@ and the [gallery](docs/gallery.md) for every type in every preset.
 - [Untrusted input](docs/guides/untrusted-input.md): drawing Mermaid that users write.
 - [Accessibility](docs/guides/accessibility.md): names, descriptions, alt text and contrast.
 - [Troubleshooting](docs/guides/troubleshooting.md): parse errors and drawings that look wrong.
-- [Renderers](docs/renderers.md): SVG, Markdown, and canonical Mermaid.
 - [Coming from Mermaid](docs/coming-from-mermaid.md): what reads the same, what differs, and how to check your sources.
 - [Mermaid reference](docs/reference/mermaid.md): detection, common syntax, lenient mode, diagnostics, and a compatibility matrix.
+- [API](docs/reference/api.md), [Renderers](docs/reference/renderers.md) and [Diagnostic codes](docs/reference/diagnostic-codes.md).
+- [Upgrading](UPGRADE.md) from 0.8.0.
 
 The full documentation is published at [ateliersvg.com/diagram](https://ateliersvg.com/diagram/).
 

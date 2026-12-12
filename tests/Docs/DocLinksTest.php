@@ -70,7 +70,7 @@ final class DocLinksTest extends TestCase
      */
     private static function anchors(string $page): array
     {
-        preg_match_all('/^#{1,6} (.+)$/m', self::withoutCode((string) file_get_contents($page)), $matches);
+        preg_match_all('/^#{1,6} (.+)$/m', (string) preg_replace('/^```.*?^```$/ms', '', (string) file_get_contents($page)), $matches);
         $anchors = [];
         $seen = [];
         foreach ($matches[1] as $heading) {

@@ -1,0 +1,87 @@
+---
+order: 61
+title: Renderers
+description: The two outputs: SVG from a laid-out scene, and canonical Mermaid from a model. Post-processing with atelier/svg, and the pieces below the facade.
+---
+# Renderers
+
+Two renderers, one per output. `Renderer\Svg\SvgRenderer` draws the SVG from the `Scene` a layout engine produced. `Renderer\Markdown\MarkdownRenderer` writes canonical Mermaid from the model. The `Diagram` facade fronts both.
+
+- [SVG](#svg)
+- [Mermaid and Markdown](#mermaid-and-markdown)
+- [Below the facade](#below-the-facade)
+
+## SVG
+
+```php
+use Atelier\Diagram\Diagram;
+
+$diagram = Diagram::fromMermaid($source);
+
+$svg = $diagram->toSvg();              // a string
+$diagram->saveSvg('diagram.svg');      // the same, written to a file
+$document = $diagram->toSvgDocument(); // an Atelier\Svg\Document
+```
+
+All three take an optional `Theme` (see [Theming](../guides/theming.md)). `saveSvg()` throws an `Exception\RuntimeException` when it cannot write the file.
+
+What the SVG holds:
+
+- One element per scene item: `rect`, `circle`, `line`, `path`, `text` and `g`, with coordinates rounded to two decimals. Arrowheads are filled paths, not `<marker>` elements, so any SVG reader draws them.
+- Colours as plain attributes, never CSS. A background pattern or a pie hatch is a `<pattern>` in `<defs>`.
+- On the root: `class="atelier-diagram"` and `data-renderer="atelier/diagram"`, for your CSS and scripts.
+- With a title or a description: `role="img"`, `<title>` and `<desc>`. See [Accessibility](../guides/accessibility.md).
+
+### Post-processing with atelier/svg
+
+`toSvgDocument()` returns an `Atelier\Svg\Document`, the entry point to the `atelier/svg` toolbox: optimizer, sanitizer, validator.
+
+```php
+use Atelier\Diagram\Diagram;
+use Atelier\Svg\Dumper\CompactXmlDumper;
+use Atelier\Svg\Optimizer\Optimizer;
+use Atelier\Svg\Optimizer\OptimizerPresets;
+
+$document = Diagram::fromMermaid($source)->toSvgDocument();
+
+(new Optimizer(OptimizerPresets::web()))->optimize($document);
+
+$svg = (new CompactXmlDumper())->dump($document);
+```
+
+## Mermaid and Markdown
+
+```php
+use Atelier\Diagram\Diagram;
+
+$diagram = Diagram::fromMermaid($source);
+
+$mermaid = $diagram->toMermaid();    // canonical Mermaid
+$markdown = $diagram->toMarkdown();  // the same in a ```mermaid fence
+```
+
+`MarkdownRenderer` renders a model, not a scene: `(new MarkdownRenderer())->renderMermaid($model)`, or `render($model)` for the fenced form. The facade's `toMermaid()` adds what the `Diagram` carries besides the model: the theme, `accTitle` and `accDescr`.
+
+The output is canonical: the header first, one statement per line indented with four spaces, statements in a fixed order, no trailing spaces. Equivalent spellings come out the same, and writing, reading and writing again gives the same text. See [round-trip guarantees](mermaid.md#round-trip-guarantees) for what is normalised and what is lost.
+
+A model built in PHP can hold what Mermaid cannot write: a state id with a space, a git history that does not start on `main`, a commit id with a quote, a label with Mermaid's control characters. `toMermaid()` then throws an `Exception\InvalidArgumentException` naming the element. Venn diagrams have no Mermaid form: `toMermaid()`, `toMarkdown()` and `MarkdownRenderer` throw for them.
+
+## Below the facade
+
+A layout engine produces a `Scene`; any `Renderer\RendererInterface` consumes it:
+
+```php
+use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Layout\State\StateLayoutEngine;
+use Atelier\Diagram\Renderer\Svg\SvgRenderer;
+use Atelier\Diagram\State\StateDiagram;
+use Atelier\Diagram\Theme\Theme;
+
+$model = Diagram::fromMermaid("stateDiagram-v2\n    [*] --> Idle\n")->getModel();
+assert($model instanceof StateDiagram);
+
+$scene = (new StateLayoutEngine())->layout($model, Theme::default());
+$svg = (new SvgRenderer())->render($scene);
+```
+
+`Layout\LayoutRegistry::default()->layout($model, $theme)` picks the engine of any model. The scene holds positioned shapes, text and paths, with plain colour strings and no SVG types, so another renderer can draw it without touching the layouts.

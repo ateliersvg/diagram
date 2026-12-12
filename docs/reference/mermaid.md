@@ -207,7 +207,7 @@ Unsupported flowchart syntax: a link takes two dashes, as in "A --> B" [parser.u
   | ^^^^^^
 ```
 
-Messages say what to write instead when they can: a common mistake names the fix, a Mermaid feature this package does not read is named as such, a rejected presentation statement ends with `parse with strict: false to drop it`, and an unknown header suggests the closest one.
+Messages say what to write instead when they can: a common mistake names the fix, a Mermaid feature this package does not read is named as such, a rejected presentation statement ends with `parse with strict: false to drop it`, and an unknown header suggests the closest one. [Diagnostic codes](diagnostic-codes.md) lists every code with an example.
 
 ## Input limits
 

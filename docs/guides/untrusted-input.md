@@ -39,7 +39,7 @@ if ($result->isFailure()) {
 | `getException()` | the `ParseException` of the failure, or null |
 | `getWarnings()` | the statements a lenient parse dropped and the settings it did not apply, as `ParserDiagnostic`s |
 
-`Diagram::fromMermaid()` throws a `ParseException` instead. Either way, every rejection of the text has a message, a code and a line.
+`Diagram::fromMermaid()` throws a `ParseException` instead. Either way, every rejection of the text has a message, a code and a line; see [Diagnostic codes](../reference/diagnostic-codes.md).
 
 ## Strict or lenient
 
