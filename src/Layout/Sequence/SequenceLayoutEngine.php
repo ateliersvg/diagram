@@ -165,13 +165,22 @@ final class SequenceLayoutEngine
 
         $messageLabelReserve = $this->messageLabelReserve($diagram, $theme, $messageLabelWidth, $context);
 
-        // A note beside the first or the last lifeline needs room outside it.
+        // A note beside the first or the last lifeline needs room outside
+        // it, and inside the frames of the fragments it is in.
         $sideRoom = [0.0, 0.0];
         $outer = [array_key_first($diagram->participants), array_key_last($diagram->participants)];
         foreach ($diagram->notes as $index => $note) {
+            [$slot, $row] = $noteSlots[$index];
+            $depth = 0;
+            foreach ($diagram->blocks as $block) {
+                // Above its row, a note is outside the frames that open there.
+                $opened = 'pre' === $slot ? $block->firstMessageIndex < $row : $block->firstMessageIndex <= $row;
+                $depth += (int) ('post' !== $slot && $opened && $row <= $block->lastMessageIndex);
+            }
+            $frames = $depth > 0 ? $su + 0.8 * $su * ($depth - 1) + 0.5 * $su : 0.0;
             foreach ([[NotePlacement::LeftOf, 0], [NotePlacement::RightOf, 1]] as [$placement, $side]) {
                 if ($placement === $note->placement && $note->participants[0] === $diagram->participants[$outer[$side]]->id) {
-                    $sideRoom[$side] = max($sideRoom[$side], $noteBoxes[$index]['w'] + 1.5 * $su - $minTrackWidth / 2.0);
+                    $sideRoom[$side] = max($sideRoom[$side], $noteBoxes[$index]['w'] + 1.5 * $su - $minTrackWidth / 2.0 + $frames);
                 }
             }
         }
