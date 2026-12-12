@@ -50,6 +50,7 @@ return [
     'timeline-breaks' => Atelier\Diagram\Timeline\TimelineDiagram::class,
     'mindmap-breaks' => Atelier\Diagram\Mindmap\MindmapDiagram::class,
     'block-breaks' => Atelier\Diagram\Block\BlockDiagram::class,
+    'block-links' => Atelier\Diagram\Block\BlockDiagram::class,
     'class-breaks' => Atelier\Diagram\ClassDiagram\ClassDiagram::class,
     'er-breaks' => Atelier\Diagram\Er\ErDiagram::class,
     'kanban-breaks' => Atelier\Diagram\Kanban\KanbanDiagram::class,

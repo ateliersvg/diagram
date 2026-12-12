@@ -138,6 +138,24 @@ final class BlockLayoutEngineTest extends TestCase
         $this->assertLessThanOrEqual($lines[0]->y1 - 0.5 * $lines[0]->style->strokeWidth, $halo->y + $halo->height, 'The label sits above the line.');
     }
 
+    /**
+     * As in Mermaid, `---` and `===` end with no head, the line reaching the
+     * block, and `--x` with a cross on the line.
+     */
+    public function testALinkEndsWithTheHeadItNames(): void
+    {
+        $scene = (new BlockLayoutEngine())->layout(Diagram::fromMermaid("block-beta\n  a b c d\n  a --- b\n  b === c\n  c --x d\n")->getModel(), Theme::default());
+        $lines = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode));
+        $heads = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode));
+
+        $this->assertCount(3, $lines);
+        $this->assertCount(1, $heads, 'Only the cross: no arrowhead on an open link.');
+        $this->assertSame(2, substr_count($heads[0]->data, 'M '), 'A cross is two strokes.');
+        foreach ($lines as $line) {
+            $this->assertEqualsWithDelta(2.0 * Theme::default()->spacingUnit, $line->x2 - $line->x1, 0.01, 'Each line runs from border to border.');
+        }
+    }
+
     public function testBlocksKeepTheirSourceOrderOnOneRowWithoutColumns(): void
     {
         $diagram = Diagram::fromMermaid("block-beta\n    Solver[\"LayoutSolver\"] Grid Text[\"TextBlock\"]\n    block:primitives[\"Primitives\"]\n        Rect\n        Insets\n    end\n    Solver -- \"solves\" --> Grid\n")->getModel();

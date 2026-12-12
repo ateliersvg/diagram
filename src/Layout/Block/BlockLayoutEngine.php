@@ -16,6 +16,7 @@ use Atelier\Diagram\Layout\Support\PathData;
 use Atelier\Diagram\Layout\Support\RectBuckets;
 use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
 use Atelier\Diagram\Layout\Support\TitleArtist;
+use Atelier\Diagram\Model\ArrowHead;
 use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\NodeInterface;
@@ -212,17 +213,20 @@ final class BlockLayoutEngine
             );
             $connection = $connections[$index];
             $end = $connection->endPoint();
-            // The shaft stops at the base of the head, which it would blunt.
+            // The shaft stops at the base of an arrowhead, which it would blunt.
             $points = $connection->points;
             $last = \count($points) - 1;
             $reach = hypot($points[$last]->x - $points[$last - 1]->x, $points[$last]->y - $points[$last - 1]->y);
-            if ($reach > $head) {
+            if (ArrowHead::Arrow === $relationship->head && $reach > $head) {
                 $points[$last] = new Point($end->x - ($points[$last]->x - $points[$last - 1]->x) / $reach * $head, $end->y - ($points[$last]->y - $points[$last - 1]->y) / $reach * $head);
             }
             $nodes[] = 1 === $last
                 ? new LineNode($points[0]->x, $points[0]->y, $points[1]->x, $points[1]->y, $style)
                 : new PathNode(PathData::polyline($points), $style);
-            $nodes[] = $this->arrowHeads->arrow($end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, $head, 0.45 * $su, $theme->edgeColor);
+            $tip = $this->arrowHeads->node($relationship->head, $end->x, $end->y, $connection->tipTangent->x, $connection->tipTangent->y, $head, 0.45 * $su, $theme->edgeColor, $style->strokeWidth);
+            if (null !== $tip) {
+                $nodes[] = $tip;
+            }
             if (null !== $relationship->label) {
                 // Beside a straight across or down line, not over it, so
                 // that the halo does not hide it; on a slanted one, which

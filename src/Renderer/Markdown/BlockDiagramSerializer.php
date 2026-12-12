@@ -7,6 +7,7 @@ namespace Atelier\Diagram\Renderer\Markdown;
 use Atelier\Diagram\Block\BlockDiagram;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Flow\FlowLine;
+use Atelier\Diagram\Model\ArrowHead;
 
 /**
  * Writes the Mermaid `block-beta` grammar, the styles after the structure.
@@ -50,12 +51,18 @@ final class BlockDiagramSerializer
         foreach ($diagram->relationships as $relationship) {
             $this->assertSerializableId($relationship->from, 'block relationship source');
             $this->assertSerializableId($relationship->to, 'block relationship target');
-            [$open, $close] = match ($relationship->line) {
-                FlowLine::Solid => ['--', '-->'],
-                FlowLine::Dotted => ['-.', '.->'],
-                FlowLine::Thick => ['==', '==>'],
+            [$open, $close, $plain] = match ($relationship->line) {
+                FlowLine::Solid => ['--', '--', '-'],
+                FlowLine::Dotted => ['-.', '.-', ''],
+                FlowLine::Thick => ['==', '==', '='],
             };
-            $link = FlowLine::Dotted === $relationship->line ? '-.->' : $close;
+            $close .= match ($relationship->head) {
+                ArrowHead::Arrow => '>',
+                ArrowHead::None => $plain,
+                ArrowHead::Cross => 'x',
+                ArrowHead::Open => throw new InvalidArgumentException(\sprintf('Cannot render block diagram to Mermaid: link "%s" to "%s" uses an open arrowhead, which Mermaid does not draw on a block link.', $relationship->from, $relationship->to)),
+            };
+            $link = FlowLine::Dotted === $relationship->line ? '-'.$close : $close;
             if (null !== $relationship->label) {
                 $this->assertSerializableText($relationship->label->text, 'block relationship label');
                 $link = $open.' "'.MermaidSerializable::lineBreaks($relationship->label->text).'" '.$close;

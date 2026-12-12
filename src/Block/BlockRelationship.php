@@ -6,6 +6,7 @@ namespace Atelier\Diagram\Block;
 
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Flow\FlowLine;
+use Atelier\Diagram\Model\ArrowHead;
 use Atelier\Diagram\Model\Label;
 
 final readonly class BlockRelationship
@@ -15,6 +16,7 @@ final readonly class BlockRelationship
         public string $to,
         public ?Label $label = null,
         public FlowLine $line = FlowLine::Solid,
+        public ArrowHead $head = ArrowHead::Arrow,
     ) {
         if ('' === trim($from) || '' === trim($to)) {
             throw new InvalidArgumentException('Block relationship endpoints must be non-empty.');

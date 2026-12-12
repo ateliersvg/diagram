@@ -82,7 +82,7 @@ Sections are now optional, and one period can carry several events: `2026-03 : B
 | `accTitle` or `accDescr` in a block diagram, which Mermaid rejects | `Mermaid reads no accTitle or accDescr in a block-beta diagram; parse with strict: false to drop it` | nothing, or `describedAs()` in PHP |
 | an `accDescr { … }` block in a mindmap or a kanban board | `Mermaid reads no accDescr block in a mindmap diagram; …` | nothing, or `describedAs()` in PHP |
 
-**Read differently.** A one-line `accTitle: …` or `accDescr: …` in a mindmap or a kanban board was read as the accessible name or description; it is now a node or a card, as Mermaid reads it. A C4 `$tags="v1"` was read as the description text; it is now kept as an attribute and not drawn. A second `style` for one state replaces the first, in the builder as in the parser. The frontmatter title of a requirement diagram is drawn.
+**Read differently.** A one-line `accTitle: …` or `accDescr: …` in a mindmap or a kanban board was read as the accessible name or description; it is now a node or a card, as Mermaid reads it. A C4 `$tags="v1"` was read as the description text; it is now kept as an attribute and not drawn. A second `style` for one state replaces the first, in the builder as in the parser. The frontmatter title of a requirement diagram is drawn. A block link `a --- b` has no arrowhead, as in Mermaid.
 
 ### Mermaid output
 
@@ -94,6 +94,7 @@ Sections are now optional, and one period can carry several events: `2026-03 : B
 - Requirement field values that hold more than words are quoted: `id: "REQ-1"`, and so is a value starting with a requirement keyword, `type: "test suite"`. `risk` and `verifyMethod` are written bare.
 - A git branch name that is not a plain word, starts with a digit or `title`, or is a git graph keyword, is quoted: `branch "my feature"`, `branch "2024-fix"`, `branch "commit"`; one holding a double quote is single-quoted.
 - A mindmap root built without a shape is written as a plain label.
+- A block link `a --- b` is written `---`, where 0.8.0 wrote `-->`.
 - `describedAs()` on a block diagram, a mindmap or a kanban board is not written: Mermaid has no `accTitle` or `accDescr` there. The SVG keeps the title and description.
 
 ### Drawings

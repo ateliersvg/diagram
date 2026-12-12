@@ -12,6 +12,7 @@ use Atelier\Diagram\Block\BlockRelationship;
 use Atelier\Diagram\Exception\InvalidArgumentException;
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Flow\FlowLine;
+use Atelier\Diagram\Model\ArrowHead;
 use Atelier\Diagram\Parser\BlockDiagramParser;
 use Atelier\Diagram\Parser\Support\HeaderParser;
 use Atelier\Diagram\Renderer\Markdown\BlockDiagramSerializer;
@@ -425,5 +426,48 @@ final class BlockDiagramParserTest extends TestCase
         $written = (new BlockDiagramSerializer())->serialize($diagram);
         $this->assertStringContainsString("    a ==> b\n    b -.-> c\n    a -- \"x\" --> c\n    b == \"y\" ==> c\n    c -. \"z\" .-> a\n", $written);
         $this->assertEquals($diagram, (new BlockDiagramParser())->parse($written));
+    }
+
+    /**
+     * Mermaid reads any link its lexer takes, `-.-`, `--->`, `--x`, `===`,
+     * and draws the head its last character names: an arrow for `>`, a
+     * cross for `x`, none otherwise. They used to fail with "Duplicate
+     * block id", or, for `===`, gain an arrowhead.
+     */
+    public function testReadsEveryLinkMermaidReadsWithTheHeadItNames(): void
+    {
+        $source = "block-beta\n    a b c\n    a -.- b\n    b ---> c\n    a --x c\n    b === c\n    c -..-x a\n    a ==x b\n    b -- \"x\" --- c\n    c == \"y\" === a\n    a -. \"z\" .-x c\n";
+        $diagram = (new BlockDiagramParser())->parse($source);
+
+        $this->assertSame([ArrowHead::None, ArrowHead::Arrow, ArrowHead::Cross, ArrowHead::None, ArrowHead::Cross, ArrowHead::Cross, ArrowHead::None, ArrowHead::None, ArrowHead::Cross], array_map(static fn (BlockRelationship $link): ArrowHead => $link->head, $diagram->relationships));
+        $this->assertSame([FlowLine::Dotted, FlowLine::Solid, FlowLine::Solid, FlowLine::Thick, FlowLine::Dotted, FlowLine::Thick, FlowLine::Solid, FlowLine::Thick, FlowLine::Dotted], array_map(static fn (BlockRelationship $link): FlowLine => $link->line, $diagram->relationships));
+        $written = (new BlockDiagramSerializer())->serialize($diagram);
+        $this->assertStringContainsString("    a -.- b\n    b --> c\n    a --x c\n    b === c\n    c -.-x a\n    a ==x b\n    b -- \"x\" --- c\n    c == \"y\" === a\n    a -. \"z\" .-x c\n", $written);
+        $this->assertEquals($diagram, (new BlockDiagramParser())->parse($written));
+    }
+
+    /**
+     * A circle end and a head at the start Mermaid draws, but the model has
+     * neither: they are refused with what to write instead, not read as a
+     * row of blocks.
+     */
+    public function testACircleEndOrAHeadAtTheStartIsRefusedForWhatItIs(): void
+    {
+        foreach (['a --o b' => 'circle-ended links are not supported', 'a <--> b' => 'links with a head at the start are not supported', 'a x-. "l" .-x b' => 'links with a head at the start are not supported'] as $link => $message) {
+            try {
+                (new BlockDiagramParser())->parse("block-beta\n    a b\n    ".$link."\n");
+                $this->fail('Expected a ParseException for '.$link.'.');
+            } catch (ParseException $exception) {
+                $this->assertStringContainsString($message, $exception->getMessage());
+                $this->assertSame(3, $exception->getLineNumber());
+            }
+        }
+    }
+
+    public function testALinkWithAnOpenArrowheadCannotBeWritten(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('link "a" to "b" uses an open arrowhead');
+        (new BlockDiagramSerializer())->serialize((new BlockDiagramBuilder())->relationship('a', 'b', head: ArrowHead::Open)->build());
     }
 }
