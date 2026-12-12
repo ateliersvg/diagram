@@ -543,11 +543,16 @@ final readonly class Preamble
      * Drops the optional `;` that ends a statement. Entities such as `#59;`
      * and `&amp;` end with the same character and stay, except on a style
      * line that holds a colour, where Mermaid takes `#f96;` for the colour
-     * and the end of the statement.
+     * and the end of the statement. A number right before it keeps it, on
+     * an `autonumber` line: Mermaid's lexer reads a number there only when
+     * a space or a line end follows, so it rejects `autonumber 10;`.
      */
     private static function stripTerminator(string $raw): string
     {
         $trimmed = rtrim($raw);
+        if (1 === preg_match('/^\s*autonumber\b.*[0-9];$/', $trimmed)) {
+            return $raw;
+        }
         $styled = 1 === preg_match('/^\s*(?:classDef|style|linkStyle)\s.*:\S*#.*;$/', $trimmed);
         if (!str_ends_with($trimmed, ';') || (!$styled && 1 === preg_match('/[#&][A-Za-z0-9]+;$/', $trimmed))) {
             return $raw;

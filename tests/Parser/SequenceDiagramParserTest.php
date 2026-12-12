@@ -6,12 +6,14 @@ namespace Atelier\Diagram\Tests\Parser;
 
 use Atelier\Diagram\Exception\ParseException;
 use Atelier\Diagram\Parser\SequenceDiagramParser;
+use Atelier\Diagram\Renderer\Markdown\SequenceDiagramSerializer;
 use Atelier\Diagram\Sequence\MessageArrow;
 use Atelier\Diagram\Sequence\SequenceBlockKind;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(SequenceDiagramParser::class)]
+#[CoversClass(SequenceDiagramSerializer::class)]
 final class SequenceDiagramParserTest extends TestCase
 {
     public function testParsesParticipantsTitleAndMessages(): void
@@ -259,5 +261,26 @@ final class SequenceDiagramParserTest extends TestCase
             $this->assertSame(4, $exception->getDiagnostic()->span->startLine);
             $this->assertSame(4, $exception->getDiagnostic()->span->endLine);
         }
+    }
+
+    public function testAnAutonumberFollowedByASpacedSemicolonStillReads(): void
+    {
+        // Mermaid reads a number only before a space or a line end: "10 ;" is fine, "10;" is not.
+        $diagram = (new SequenceDiagramParser())->parse("sequenceDiagram\n    autonumber 10 ;\n    autonumber;\n    A->>B: hi\n");
+
+        $this->assertSame([10.0, null], array_map(static fn ($change): ?float => $change->start, $diagram->numbering));
+    }
+
+    public function testAFragmentTitleBreaksAtABrTag(): void
+    {
+        $source = "sequenceDiagram\n    loop Every minute<br/>until done\n        A->>B: Ping\n    end\n    alt is ok<br>first try\n        B-->>A: Pong\n    else failed <br /> retry\n        B-->>A: Error\n    end\n    rect rgb(191, 223, 255)\n        A->>B: Pay\n    end\n";
+        $diagram = (new SequenceDiagramParser())->parse($source);
+
+        $this->assertSame(["Every minute\nuntil done", "is ok\nfirst try", 'rgb(191, 223, 255)'], array_map(static fn ($block): string => $block->label, $diagram->blocks));
+        $this->assertSame("failed\nretry", $diagram->blocks[1]->branches[1]->label);
+        $mermaid = (new SequenceDiagramSerializer())->serialize($diagram);
+        $this->assertStringContainsString("loop Every minute<br/>until done\n", $mermaid);
+        $this->assertStringContainsString("else failed<br/>retry\n", $mermaid);
+        $this->assertEquals($diagram, (new SequenceDiagramParser())->parse($mermaid));
     }
 }

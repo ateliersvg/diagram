@@ -89,7 +89,10 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
             $blocks->observe($line);
 
             if (null !== $match = StatementMatcher::for($line)->matchRule(self::rule(self::BLOCK, '/^(loop|alt|opt|par|critical|break|rect)\s+(.+)$/'))) {
-                $label = ParserValues::nonEmptyLabel($line, $match->get(2), 'Sequence block');
+                // A title breaks at `<br>`, as Mermaid draws it; a rect's colour does not.
+                $label = SequenceBlockKind::Rect->value === $match->get(1)
+                    ? ParserValues::nonEmptyLabel($line, $match->get(2), 'Sequence block')
+                    : ParserValues::multilineLabel($line, $match->get(2), 'Sequence block');
                 if (SequenceBlockKind::Rect->value === $match->get(1) && 1 !== preg_match(SequenceBlock::COLOR_PATTERN, $label)) {
                     throw ParseErrors::syntax($line, 'Sequence rect expects a colour such as rgb(191, 223, 255)');
                 }
@@ -103,7 +106,7 @@ final class SequenceDiagramParser implements MermaidDiagramParserInterface
 
             if (null !== $match = StatementMatcher::for($line)->matchRule(self::rule(self::BRANCH, '/^(else|and|option)\s+(.+)$/'))) {
                 $frame = $this->branchFrame($blocks, $line, $match->get(1));
-                $label = ParserValues::nonEmptyLabel($line, $match->get(2), 'Sequence branch');
+                $label = ParserValues::multilineLabel($line, $match->get(2), 'Sequence branch');
                 $this->assertCurrentBranchHasMessages($frame->id, $branchStarts, $builder->messageCount(), $frame->startLine);
                 $branchStarts[$frame->id][] = $builder->messageCount();
                 $branchLabels[$frame->id][] = $label;

@@ -57,7 +57,7 @@ Mermaid settings other than the theme (`themeVariables`, `look`, `flowchart`, a 
 | Grammar | Labels that break |
 |---|---|
 | `flowchart`, `graph` | node, link and subgraph labels |
-| `sequenceDiagram` | messages, notes, participant and actor labels |
+| `sequenceDiagram` | messages, notes, participant and actor labels, the titles of `loop`, `alt`, `opt`, `par`, `critical` and `break` and of their branches |
 | `stateDiagram-v2` | state descriptions, composite labels, transition labels, notes |
 | `classDiagram` | relation labels |
 | `erDiagram` | relationship labels |
@@ -66,7 +66,7 @@ Mermaid settings other than the theme (`themeVariables`, `look`, `flowchart`, a 
 | `kanban` | card labels |
 | `block-beta`, `block` | block, group and link labels |
 
-Anywhere else, `<br>` stays text: titles, journey sections and tasks (Mermaid's journey draws the tag), sequence fragment labels, class members, and the pie, gantt, git graph, requirement, architecture and C4 grammars.
+Anywhere else, `<br>` stays text: titles, journey sections and tasks (Mermaid's journey draws the tag), class members, and the pie, gantt, git graph, requirement, architecture and C4 grammars.
 
 Long labels also wrap: flowchart nodes at 200px on the default theme (`25 * spacingUnit`, as Mermaid wraps them), diamonds narrower (`16 * spacingUnit`) and never more than 2.4 times as wide as they are tall, mindmap nodes at `25 * spacingUnit`, timeline events at `24 * spacingUnit`, and sequence messages to the distance between the lifelines they join, at most `24 * spacingUnit`.
 
@@ -147,7 +147,7 @@ Header: `sequenceDiagram`. Then:
 | Statement | Meaning |
 |---|---|
 | `title Text` | optional title |
-| `autonumber` / `autonumber off` / `autonumber 10 5` | number the messages that follow, stop, or restart at 10 counting by 5 (a start alone counts by 1); every message counts, numbered or not |
+| `autonumber` / `autonumber off` / `autonumber 10 5` | number the messages that follow, stop, or restart at 10 counting by 5 (a start alone counts by 1); every message counts, numbered or not. As in Mermaid, a `;` right after the number is an error: `autonumber 10;` is rejected, `autonumber 10 ;` is read |
 | `participant A` / `actor A` | declare a participant drawn as a box, or as a person |
 | `participant A as Alice` | declare with a display label (`actor` too) |
 | `A->>B: label` / `A-->>B: label` | message / dashed reply; endpoints are auto-declared |

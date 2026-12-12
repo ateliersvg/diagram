@@ -49,6 +49,8 @@ final class ParserHintsTest extends TestCase
         yield 'a dash and an arrow in a bracket' => ["flowchart LR\n    A[x->y] --o B\n", 'circle-ended links are not supported'];
         yield 'a dash and an arrow in a state note' => ["stateDiagram-v2\n    note \"a->b\" as N\n", 'Unsupported state diagram syntax at line 2'];
         yield 'autonumber with three decimals' => ["sequenceDiagram\n    autonumber 1.125\n    A->>B: hi\n", 'Unsupported sequence diagram syntax at line 2'];
+        yield 'a semicolon right after an autonumber number' => ["sequenceDiagram\n    autonumber 10;\n    A->>B: hi\n", 'Mermaid reads no ";" right after an autonumber number'];
+        yield 'a semicolon right after an autonumber step' => ["sequenceDiagram\n    autonumber 10 5;\n    A->>B: hi\n", 'Mermaid reads no ";" right after an autonumber number'];
         yield 'an order in a branch name' => ["gitGraph\n    branch \"my order: 1\"\n", 'Unsupported gitGraph syntax at line 2'];
     }
 
