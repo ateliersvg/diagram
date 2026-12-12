@@ -86,7 +86,7 @@ Diagram::of($diagram)->saveSvg('out.svg');
 
   | Argument | Type | Description |
   |---|---|---|
-  | `$format` | `string` | `%Y-%m-%d` by default. |
+  | `$format` | `string` | Without one, `%Y-%m-%d`, and `%H:%M` for the ticks within a day that do not fall at midnight. |
 
 `tickInterval()`
 : Puts one axis tick every interval instead of about ten.
@@ -124,19 +124,19 @@ Diagram::of($diagram)->saveSvg('out.svg');
 | Setting | Default | Effect |
 |---|---|---|
 | `title(string)` | none | centered heading above the chart |
-| `axisFormat(string)` | `%Y-%m-%d` | tick labels |
+| `axisFormat(string)` | `%Y-%m-%d`, `%H:%M` within a day | tick labels |
 | `tickInterval(string)` | about ten ticks | tick spacing |
-| `Theme::spacingUnit` | per preset | row height, axis width (64 units), margins |
+| `Theme::spacingUnit` | per preset | row height, axis width (64 to 140 units), margins |
 
 - **Durations**: `ms`, `s`, `m` and `h` add exact time; `d` and `w` add whole days, rounding as dayjs does; `M` and `y` add whole months or years and keep the day of the month when the target month has it. Dates are in UTC.
-- **Ticks**: without `tickInterval`, the ticks fall where d3 puts about ten of them; weeks start on Sunday. An interval that would draw more than 10,000 ticks gives way to the default ones, as in Mermaid.
+- **Ticks**: without `tickInterval`, the ticks fall where d3 puts about ten of them; weeks start on Sunday. An interval that would draw more than 10,000 ticks gives way to the default ones, as in Mermaid. The axis widens, up to 140 spacing units, until its labels clear each other; past that, only every second (third…) tick is labelled, and every tick keeps its grid line. A label that would repeat the one before it is not written.
 - **Labels**: a label sits inside its bar when it fits, to the right of it otherwise; a milestone's label is always to its right.
 
 `Layout\Gantt\GanttLayoutEngine` draws one row per task in source order, each section as a tinted band named in a left column, and the axis below grid lines across the rows. No today line is drawn, so the same chart always gives the same SVG.
 
 ## Themes
 
-Each section takes the next of `accentColors`, for its band and its bars. A `done` task is muted in `mutedTextColor`, an `active` one is filled with `nodeFillColor` and outlined in its section color, and a `crit` one is edged in `textColor`. Labels inside a bar are written in `inkOn()` of the bar, the others and the section names in `textColor`, and the axis in `mutedTextColor`.
+Each section takes the next of `accentColors`, for its band and its bars; every other band is a little stronger. A `done` task is its section color faded into the band, with a dashed edge, an `active` one is filled with `nodeFillColor` and outlined in its section color, and a `crit` one is ringed in `textColor`, a gap away from the bar, so each reads without color. On a theme with a `backgroundPattern`, the plot covers the pattern. Labels inside a bar are written in `inkOn()` of the bar, the others and the section names in `textColor`, and the axis in `mutedTextColor`.
 
 All presets apply (`Theme::default()`, `dark()`, `blueprint()`, `mono()`, `neutral()`). See [Theming](../theming.md).
 

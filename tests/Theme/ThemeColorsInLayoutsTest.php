@@ -146,10 +146,10 @@ final class ThemeColorsInLayoutsTest extends TestCase
         \assert($chart instanceof GanttChart);
         $scene = (new GanttLayoutEngine())->layout($chart, $theme);
 
-        $rects = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && null !== $node->style->opacity));
-        [$band, $bar] = $rects;
-        \assert($band instanceof RectNode && $bar instanceof RectNode && null !== $band->style->fill && null !== $bar->style->fill);
-        $under = Contrast::over($bar->style->fill, (float) $bar->style->opacity, Contrast::over($band->style->fill, (float) $band->style->opacity, $theme->backgroundColor));
+        // A done bar is opaque: its section color faded into the band under it.
+        $bar = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && $node->cornerRadius > 0.0))[0];
+        \assert($bar instanceof RectNode && null !== $bar->style->fill && null === $bar->style->opacity);
+        $under = $bar->style->fill;
         $label = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && 'Write the code' === $node->text))[0];
         \assert($label instanceof TextNode);
 

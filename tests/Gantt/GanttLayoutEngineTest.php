@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace Atelier\Diagram\Tests\Gantt;
 
+use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Gantt\GanttChart;
 use Atelier\Diagram\Gantt\GanttChartBuilder;
 use Atelier\Diagram\Gantt\GanttTag;
 use Atelier\Diagram\Layout\Gantt\GanttLayoutEngine;
+use Atelier\Diagram\Layout\Support\ThemeTextMeasurer;
+use Atelier\Diagram\Model\LineStyle;
 use Atelier\Diagram\Scene\LineNode;
 use Atelier\Diagram\Scene\PathNode;
 use Atelier\Diagram\Scene\RectNode;
 use Atelier\Diagram\Scene\Scene;
 use Atelier\Diagram\Scene\Style\TextAnchor;
 use Atelier\Diagram\Scene\TextNode;
+use Atelier\Diagram\Theme\Contrast;
 use Atelier\Diagram\Theme\Theme;
 use Atelier\Layout\Text\FontWeight;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(GanttLayoutEngine::class)]
@@ -35,12 +41,13 @@ final class GanttLayoutEngineTest extends TestCase
             ->task('Ship', null, '0d', tags: [GanttTag::Milestone]));
 
         $bars = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && $node->cornerRadius > 0.0));
-        $this->assertCount(4, $bars);
-        [$research, $prototype, $done, $critical] = $bars;
+        $this->assertCount(5, $bars);
+        [$research, $prototype, $done, $ring, $critical] = $bars;
         $this->assertSame([$theme->accentColors[0], $theme->accentColors[0]], [$research->style->fill, $research->style->stroke]);
         $this->assertSame([$theme->nodeFillColor, $theme->accentColors[0]], [$prototype->style->fill, $prototype->style->stroke]);
-        $this->assertSame([$theme->mutedTextColor, 0.35], [$done->style->fill, $done->style->opacity]);
-        $this->assertSame([$theme->accentColors[1], $theme->textColor, 2.0 * $theme->strokeWidth], [$critical->style->fill, $critical->style->stroke, $critical->style->strokeWidth]);
+        $this->assertSame([$theme->accentColors[1], LineStyle::Dashed], [$done->style->stroke, $done->style->lineStyle]);
+        $this->assertSame([$theme->accentColors[1], $theme->accentColors[1]], [$critical->style->fill, $critical->style->stroke]);
+        $this->assertSame([null, $theme->textColor], [$ring->style->fill, $ring->style->stroke]);
         $this->assertEqualsWithDelta($research->x + $research->width, $prototype->x, 1e-9, 'The prototype starts when the research ends.');
         $this->assertGreaterThan($research->y, $prototype->y);
         $this->assertEqualsWithDelta(2.0 * $prototype->width, $research->width, 1e-9);
@@ -88,6 +95,133 @@ final class GanttLayoutEngineTest extends TestCase
         $this->assertSame('A long title wider than the chart itself, by quite some way indeed', $scene->title);
         $this->assertCount(1, array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode));
         $this->assertGreaterThan(64.0 * Theme::default()->spacingUnit, $scene->width);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function crowdedAxes(): iterable
+    {
+        yield 'twenty days' => ["gantt\n    dateFormat YYYY-MM-DD\n    section A\n    One :2014-01-06, 10d\n    Two :2014-01-16, 10d\n"];
+        yield 'a quarter hour over six hours' => ["gantt\n    dateFormat YYYY-MM-DD HH:mm\n    axisFormat %H:%M\n    tickInterval 15minute\n    section A\n    Standup :2024-01-01 09:00, 15m\n    Meetings :2024-01-01 14:00, 90m\n"];
+        yield 'a minute over a day' => ["gantt\n    dateFormat YYYY-MM-DD HH:mm\n    axisFormat %H:%M\n    tickInterval 1minute\n    section A\n    Day :2024-01-01 00:00, 1d\n"];
+    }
+
+    #[DataProvider('crowdedAxes')]
+    public function testTickLabelsNeverOverlap(string $source): void
+    {
+        foreach ([Theme::default(), Theme::blueprint()] as $theme) {
+            $labels = $this->tickLabels($source, $theme);
+            $measurer = ThemeTextMeasurer::for($theme);
+            $this->assertGreaterThan(1, \count($labels));
+            for ($index = 1; $index < \count($labels); ++$index) {
+                [$before, $after] = [$labels[$index - 1], $labels[$index]];
+                $room = ($measurer->measureLine($before->text, $before->style->fontSize)->width + $measurer->measureLine($after->text, $after->style->fontSize)->width) / 2.0;
+                $this->assertGreaterThanOrEqual($room + $theme->spacingUnit, $after->x - $before->x, \sprintf('"%s" and "%s" overlap.', $before->text, $after->text));
+            }
+        }
+    }
+
+    public function testAnAxisWithoutAFormatWritesTheHoursOfADayAndNeverALabelTwice(): void
+    {
+        $labels = array_map(static fn (TextNode $node): string => $node->text, $this->tickLabels("gantt\n    dateFormat YYYY-MM-DD\n    section S\n    Only one :2024-01-01, 1d\n", Theme::default()));
+
+        $this->assertSame(['2024-01-01', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00', '2024-01-02'], $labels);
+    }
+
+    public function testAFormatCoarserThanTheTicksWritesEachLabelOnceAndKeepsEveryGridLine(): void
+    {
+        $source = "gantt\n    dateFormat YYYY-MM-DD\n    axisFormat %Y-%m\n    section S\n    Long :2024-01-20, 30d\n";
+
+        $labels = array_map(static fn (TextNode $node): string => $node->text, $this->tickLabels($source, Theme::default()));
+        $grid = array_filter($this->scene($source, Theme::default())->nodes, static fn ($node): bool => $node instanceof LineNode && null !== $node->style->opacity);
+
+        $this->assertSame(['2024-01', '2024-02'], $labels);
+        $this->assertGreaterThan(2, \count($grid));
+    }
+
+    public function testSectionBandsReachTheLabelsWrittenPastThePlot(): void
+    {
+        $scene = $this->scene("gantt\n    dateFormat YYYY-MM-DD\n    section Short\n    A :2024-01-01, 10d\n    A milestone with a long label :milestone, 2024-01-11, 0d\n    section Next\n    B :2024-01-01, 2d\n", Theme::default());
+        $measurer = ThemeTextMeasurer::for(Theme::default());
+        $label = $this->text($scene, 'A milestone with a long label');
+        $bands = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && 0.0 === $node->cornerRadius));
+
+        $this->assertCount(2, $bands);
+        foreach ($bands as $band) {
+            $this->assertGreaterThanOrEqual($label->x + $measurer->measureLine($label->text, $label->style->fontSize)->width, $band->x + $band->width);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{Theme}>
+     */
+    public static function presets(): iterable
+    {
+        yield 'default' => [Theme::default()];
+        yield 'dark' => [Theme::dark()];
+        yield 'blueprint' => [Theme::blueprint()];
+        yield 'mono' => [Theme::mono()];
+        yield 'neutral' => [Theme::neutral()];
+    }
+
+    #[DataProvider('presets')]
+    public function testDoneAndCriticalTasksReadWithoutColorAndKeepTheirSection(Theme $theme): void
+    {
+        $scene = $this->scene("gantt\n    dateFormat YYYY-MM-DD\n    section A\n    Plain :2024-01-01, 10d\n    Finished :done, 2024-01-01, 10d\n    Urgent :crit, 2024-01-01, 10d\n    Gate :crit, milestone, 2024-01-11, 0d\n", $theme);
+        $rects = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof RectNode && $node->cornerRadius > 0.0));
+        [$plain, $done, $ring, $urgent] = $rects;
+        $diamonds = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof PathNode));
+
+        $this->assertCount(4, $rects);
+        $this->assertSame([LineStyle::Solid, LineStyle::Dashed], [$plain->style->lineStyle, $done->style->lineStyle]);
+        $this->assertSame($plain->style->stroke, $done->style->stroke, 'A done bar keeps its section color.');
+        $this->assertNotSame($plain->style->fill, $done->style->fill);
+        $this->assertNull($done->style->opacity, 'A done bar is opaque: grid lines do not show through it.');
+        $this->assertGreaterThanOrEqual(4.5, Contrast::ratio($this->text($scene, 'Finished')->style->fill, (string) $done->style->fill));
+        // The ring sits a gap away around the bar, in the text color, whatever the bar color.
+        $this->assertSame($theme->textColor, $ring->style->stroke);
+        $this->assertLessThan($urgent->x, $ring->x);
+        $this->assertGreaterThan($urgent->x + $urgent->width, $ring->x + $ring->width);
+        $this->assertLessThan($urgent->y, $ring->y);
+        $this->assertCount(2, $diamonds, 'A critical milestone is ringed too.');
+        $this->assertSame($theme->textColor, $diamonds[0]->style->stroke);
+    }
+
+    public function testNeighbouringBandsDifferInStrengthAndCoverAPatternedCanvas(): void
+    {
+        $source = "gantt\n    dateFormat YYYY-MM-DD\n    section A\n    One :2024-01-01, 2d\n    section B\n    Two :2024-01-03, 2d\n";
+        $theme = Theme::blueprint();
+        $rects = array_values(array_filter($this->scene($source, $theme)->nodes, static fn ($node): bool => $node instanceof RectNode && 0.0 === $node->cornerRadius));
+        [$cover, $first, $second] = $rects;
+
+        $this->assertSame([$theme->backgroundColor, null], [$cover->style->fill, $cover->style->opacity]);
+        $this->assertSame($first->y, $cover->y);
+        $this->assertGreaterThanOrEqual($second->y + $second->height, $cover->y + $cover->height);
+        $this->assertNotSame($first->style->opacity, $second->style->opacity);
+        $this->assertCount(2, array_filter($this->scene($source, Theme::default())->nodes, static fn ($node): bool => $node instanceof RectNode && 0.0 === $node->cornerRadius), 'A plain canvas needs no cover.');
+    }
+
+    private function scene(string $source, Theme $theme): Scene
+    {
+        $chart = Diagram::fromMermaid($source)->getModel();
+        \assert($chart instanceof GanttChart);
+
+        return (new GanttLayoutEngine(ThemeTextMeasurer::for($theme)))->layout($chart, $theme);
+    }
+
+    /**
+     * The tick labels under the axis, left to right.
+     *
+     * @return list<TextNode>
+     */
+    private function tickLabels(string $source, Theme $theme): array
+    {
+        $scene = $this->scene($source, $theme);
+        $axis = array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof LineNode && null === $node->style->opacity))[0];
+        \assert($axis instanceof LineNode);
+
+        return array_values(array_filter($scene->nodes, static fn ($node): bool => $node instanceof TextNode && $node->y > $axis->y1));
     }
 
     private function layout(GanttChartBuilder $builder): Scene
