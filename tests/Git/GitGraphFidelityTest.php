@@ -244,7 +244,7 @@ final class GitGraphFidelityTest extends TestCase
     public function testABranchNameWithADoubleQuoteCannotBeWritten(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('branch name "a"b" must be non-empty and contain no whitespace or double quote');
+        $this->expectExceptionMessage('branch name "a"b" must be non-empty and contain no double quote or line break');
 
         (new GitGraphSerializer())->serialize(new GitGraph(branches: [new Branch('a"b')], commits: []));
     }

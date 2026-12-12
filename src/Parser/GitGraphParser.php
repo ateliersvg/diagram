@@ -50,6 +50,9 @@ final class GitGraphParser implements MermaidDiagramParserInterface
     private const string MERGE = 'git.merge';
     private const string CHERRY_PICK = 'git.cherry_pick';
 
+    /** A branch name: bare, or quoted as Mermaid allows. */
+    private const string NAME = '("[^"]*"|\'[^\']*\'|\S+)';
+
     public function parse(string $source, ?ParserInputLimits $limits = null, ?HeaderMatch $header = null): GitGraph
     {
         $builder = new GitGraphBuilder();
@@ -121,22 +124,22 @@ final class GitGraphParser implements MermaidDiagramParserInterface
             return;
         }
 
-        if (null !== $match = $matcher->matchRule(self::rule(self::BRANCH, '/^branch\s+(\S+)(?:\s+order:\s*(\d+))?$/'))) {
+        if (null !== $match = $matcher->matchRule(self::rule(self::BRANCH, '/^branch\s+'.self::NAME.'(?:\s+order:\s*(\d+))?$/'))) {
             $order = $match->optional(2);
-            $builder->branch($match->get(1), null === $order ? null : (int) $order);
+            $builder->branch(self::name($match->get(1)), null === $order ? null : (int) $order);
 
             return;
         }
 
-        if (null !== $match = $matcher->matchRule(self::rule(self::OPERATION, '/^(?:checkout|switch)\s+(\S+)$/'))) {
-            $builder->checkout($match->get(1));
+        if (null !== $match = $matcher->matchRule(self::rule(self::OPERATION, '/^(?:checkout|switch)\s+'.self::NAME.'$/'))) {
+            $builder->checkout(self::name($match->get(1)));
 
             return;
         }
 
-        if (null !== $match = $matcher->matchRule(self::rule(self::MERGE, '/^merge\s+(\S+)(\s+\S.*)?$/'))) {
+        if (null !== $match = $matcher->matchRule(self::rule(self::MERGE, '/^merge\s+'.self::NAME.'(\s+\S.*)?$/'))) {
             [$parsed, $type] = $this->attributes($line, trim($match->optional(2) ?? ''), 'merge');
-            $builder->merge($match->get(1), $parsed['id'] ?? null, $parsed['tag'] ?? null, $type);
+            $builder->merge(self::name($match->get(1)), self::id($parsed['id'] ?? null), $parsed['tag'] ?? null, $type);
 
             return;
         }
@@ -163,7 +166,7 @@ final class GitGraphParser implements MermaidDiagramParserInterface
     private function parseCommit(Line $line, string $attributes, GitGraphBuilder $builder): void
     {
         [$parsed, $type] = $this->attributes($line, $attributes, 'commit');
-        $builder->commit($parsed['id'] ?? null, $parsed['tag'] ?? null, $type, $parsed['msg'] ?? null);
+        $builder->commit(self::id($parsed['id'] ?? null), $parsed['tag'] ?? null, $type, $parsed['msg'] ?? null);
     }
 
     /**
@@ -196,6 +199,22 @@ final class GitGraphParser implements MermaidDiagramParserInterface
         );
 
         return [$parsed, $type];
+    }
+
+    /**
+     * A branch name without the quotes around it.
+     */
+    private static function name(string $written): string
+    {
+        return 1 === preg_match('/^(["\'])(.*)\1$/', $written, $match) ? $match[2] : $written;
+    }
+
+    /**
+     * A commit id; Mermaid generates one for an empty id, as for none.
+     */
+    private static function id(?string $id): ?string
+    {
+        return '' === $id ? null : $id;
     }
 
     private static function rule(string $name, string $pattern): StatementRule

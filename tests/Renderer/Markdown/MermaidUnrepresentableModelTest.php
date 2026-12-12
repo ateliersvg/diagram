@@ -226,12 +226,12 @@ final class MermaidUnrepresentableModelTest extends TestCase
             'must be trimmed and non-empty',
         ];
 
-        yield 'git branch name contains whitespace' => [
+        yield 'git branch name is empty' => [
             static fn (): string => (new GitGraphSerializer())->serialize(new GitGraph(
                 branches: [new Branch('main'), new Branch('')],
                 commits: [],
             )),
-            'branch name "" must be non-empty and contain no whitespace',
+            'branch name "" must be non-empty and contain no double quote or line break',
         ];
 
         yield 'git pending branch forks from a missing commit' => [
