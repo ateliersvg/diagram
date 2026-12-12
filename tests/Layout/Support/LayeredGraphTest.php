@@ -66,4 +66,12 @@ final class LayeredGraphTest extends TestCase
 
         $this->assertSame([0, 1], $graph->rank);
     }
+
+    public function testASourceSitsJustAboveItsNearestSuccessor(): void
+    {
+        // 0 -> 1 -> 2 -> 3 and 4 -> 3, 4 -> 2: 4 joins at rank 1, not 0.
+        $graph = LayeredGraph::of(5, [[0, 1], [1, 2], [2, 3], [4, 3], [4, 2]]);
+
+        $this->assertSame([0, 1, 2, 3, 1], $graph->rank);
+    }
 }
