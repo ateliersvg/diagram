@@ -181,7 +181,8 @@ final readonly class GraphLayout
             $bounds = self::extent([...array_values($frames), ...array_values($clusterFrames), ...$reach], $connections);
             $width = max($minWidth, $bounds->width + 2.0 * $margin);
             $height = max($minHeight, $top + $bounds->height + $margin);
-            $shift = [self::snapped(($width - $bounds->width) / 2.0 - $bounds->x), self::snapped($top - $bounds->y)];
+            // A drawing smaller than the canvas sits in its middle, both ways.
+            $shift = [self::snapped(($width - $bounds->width) / 2.0 - $bounds->x), self::snapped($top + ($height - $top - $margin - $bounds->height) / 2.0 - $bounds->y)];
             if (0.0 !== $shift[0] || 0.0 !== $shift[1]) {
                 $origin = [$origin[0] + $shift[0], $origin[1] + $shift[1]];
                 $settled = false;

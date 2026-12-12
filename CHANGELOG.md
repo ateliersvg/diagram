@@ -103,6 +103,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Requirement diagrams with an id such as `REQ-1` serialized to Mermaid that Mermaid rejects
 - C4 `Container_Boundary` and `Boundary` were drawn as "System Boundary" and written back as `System_Boundary`; a boundary keeps its kind, and is drawn as in Mermaid, its label with `[SYSTEM]`, `[CONTAINER]` or `[system]` under it
 - Requirement field values sat half the field name's width further right than needed; the name column is now its measured width with a small margin
+- A flowchart, class, ER, requirement or C4 drawing shorter than the smallest canvas sat at its top over an empty band; it is centred both ways
 - A mindmap `::icon()` line read as a node
 - A block declared twice moved out of its group, and the group was lost; a second declaration is now rejected
 - CJK and emoji labels were measured as narrow Latin letters and overflowed their boxes: ideographs (the supplementary planes' too, such as 𠮷), kana, Hangul and fullwidth forms take a full em, emoji, keycaps and tag-spelled subdivision flags 1.15 em, and combining marks, joiners, variation selectors and skin tones nothing; a line of CJK text, which has no spaces, may now break between two wide glyphs, though not before closing punctuation or a small kana, so it wraps in nodes and timeline cards

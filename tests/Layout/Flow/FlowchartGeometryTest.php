@@ -335,6 +335,15 @@ final class FlowchartGeometryTest extends TestCase
         $this->assertSame($tips, array_values(array_unique($tips)));
     }
 
+    public function testADrawingSmallerThanTheCanvasSitsInItsMiddle(): void
+    {
+        $arrangement = (new FlowchartLayoutEngine())->arrange((new FlowchartParser())->parse("flowchart TD\n    A\n"), Theme::default());
+
+        $frame = $arrangement->frames['A'];
+        $this->assertEqualsWithDelta($arrangement->width - $frame->right(), $frame->x, 1.0);
+        $this->assertEqualsWithDelta($arrangement->height - $frame->bottom(), $frame->y, 1.0);
+    }
+
     public function testAChildSitsUnderItsOnlyParent(): void
     {
         $flowchart = (new FlowchartParser())->parse("flowchart TD\n    A[A rather wide parent node] --> B\n    A --> C\n    C --> D\n");
