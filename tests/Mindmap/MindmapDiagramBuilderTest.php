@@ -117,4 +117,31 @@ final class MindmapDiagramBuilderTest extends TestCase
 
         new MindmapNode('id', '   ');
     }
+
+    public function testKeepsAnIconAndClassesOnANode(): void
+    {
+        $diagram = (new MindmapDiagramBuilder())
+            ->root('Atelier', 'root', icon: 'fa fa-book')
+            ->child('root', 'Layout', classes: ['urgent', 'large'])
+            ->build();
+
+        $this->assertSame(['fa fa-book', []], [$diagram->root->icon, $diagram->root->classes]);
+        $this->assertSame([null, ['urgent', 'large']], [$diagram->root->children[0]->icon, $diagram->root->children[0]->classes]);
+    }
+
+    public function testRejectsAnIconMermaidCannotRead(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Mindmap icon "fa (book)" must be non-empty, on one line, without parentheses.');
+
+        new MindmapNode('a', 'A', icon: 'fa (book)');
+    }
+
+    public function testRejectsAClassMermaidCannotRead(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Mindmap class "a b" must be letters, digits, "_" or "-".');
+
+        new MindmapNode('a', 'A', classes: ['a b']);
+    }
 }

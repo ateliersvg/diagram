@@ -33,7 +33,6 @@ final readonly class Preamble
         'flowchart' => '/^(?:click\s|direction\s+(?:TB|TD|BT|LR|RL)$)/',
         'graph' => '/^(?:click\s|direction\s+(?:TB|TD|BT|LR|RL)$)/',
         'classDiagram' => '/^(?:click\s|link\s|callback\s)/',
-        'mindmap' => '/^:::?\S/',
         'sequenceDiagram' => '/^(?:links?\s|properties\s)/',
         'gantt' => '/^(?:(?i:click)\s|(?i:todayMarker)\s(?!off$)|(?i:topAxis)$)/',
         'C4Context' => '/^Update[A-Za-z]+\(.*\)$/',

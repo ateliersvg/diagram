@@ -70,7 +70,6 @@ final class ParserHintsTest extends TestCase
         yield 'a block class given before its block' => ["block-beta\n    class A hot\n    A\n"];
         yield 'a flowchart click' => ["flowchart LR\n    A --> B\n    click A call f()\n"];
         yield 'a flowchart style the grammar rejects' => ["flowchart LR\n    A --> B\n    style A fill:rgb(1,2,3)\n"];
-        yield 'a mindmap icon' => ["mindmap\n  root\n    ::icon(fa fa-book)\n"];
         yield 'a class css class on an unknown class' => ["classDiagram\n    class A\n    cssClass \"B\" hot\n"];
     }
 

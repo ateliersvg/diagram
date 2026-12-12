@@ -91,7 +91,6 @@ foreach ($result->getWarnings() as $warning) {
 | `block-beta`, `block` | a `classDef`, `class` or `style` that a strict parse rejects |
 | `classDiagram` | `click`, `link`, `callback`, a `classDef`, `cssClass` or `style` that a strict parse rejects, and the `:::name` of a statement it rejects |
 | `sequenceDiagram` | `link`, `links`, `properties` |
-| `mindmap` | `::icon()` and `:::class` lines |
 | `C4Context`, `C4Container`, `C4Component` | `Update*()` macros |
 
 Only presentation is dropped. A statement that would change the structure of the diagram still fails, in either mode.
@@ -304,10 +303,11 @@ Header: `mindmap`. Then:
 |---|---|
 | `Atelier` / `root((Atelier))` | the single root node, the least indented line |
 | `  Layout` | child of the closest node above that sits further left |
-| `  id[Square]` / `id(Rounded)` / `id((Circle))` / `id{{Hexagon}}` | shaped node |
+| `  id[Square]` / `id(Rounded)` / `id((Circle))` / `id))Bang((` / `id)Cloud(` / `id{{Hexagon}}` | shaped node; as in Mermaid, the opening delimiter decides, and `(` closed by anything but `)` is a cloud |
+| `  ::icon(fa fa-book)` / `  :::urgent large` | icon or classes of the node above; written back, not drawn |
 | `  id["Mermaid (in, out)"]` | quoted label, for text holding brackets |
 
-Indentation is relative, in spaces. A shaped node keeps its written id, and a plain one gets a generated id. The bang and cloud shapes, `::icon()` and `:::class` lines, markdown labels, and multiple roots are rejected; lenient mode drops icons and classes.
+Indentation is relative, in spaces. A shaped node keeps its written id, and a plain one gets a generated id. Markdown labels and multiple roots are rejected.
 
 ## Requirement diagram subset
 

@@ -43,6 +43,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - A Mermaid directive may share its line with the header: `%%{init: …}%% flowchart TD`
 - State, class, ER and block diagram styles: `classDef`, `class` (`cssClass` in a class diagram), `:::name` and `style`, read, drawn and written back where Mermaid draws them the same way; `classDef()`, `addClass()` and `style()` on their builders
 - Mermaid's `<br>` breaks labels in flowchart, sequence, state, class, ER, timeline, mindmap, kanban and block diagrams (kept as `"\n"`, written back as `<br/>`, or `<br>` in a timeline, which reads only that one), and long flowchart, mindmap, timeline and sequence message labels wrap instead of overflowing
+- Mindmap: the bang `))x((` and cloud `)x(` shapes, read as Mermaid reads delimiters, drawn and written back (`MindmapShape::Bang`, `Cloud`); `::icon()` and `:::class` lines kept on the node above (`MindmapNode::$icon`, `$classes`) and written back, not drawn
 
 ### Changed
 
@@ -74,6 +75,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `FlowchartBuilder::subgraph()` takes `$nodes`, a list or a closure, in place of `$nodeIds`: a call naming `nodeIds:` must be updated
 - A flowchart `classDef`, `class`, `style` or `linkStyle` is read in strict mode and kept in lenient mode; lenient mode drops only one that a strict parse rejects
 - The same goes for state, class, ER and block diagrams: their styles are read in strict mode, and lenient mode drops only one that a strict parse rejects
+- Mindmaps spread over both sides of the root as Mermaid's do, each child one gap beyond its own parent, each top-level branch in an accent of its own (outline, tint and connectors), on a canvas that fits the content; the 420 x 260 minimum is gone
 
 ### Fixed
 

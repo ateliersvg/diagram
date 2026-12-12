@@ -21,6 +21,12 @@ final class MindmapDiagramSerializer
     private function nodeLines(MindmapNode $node, int $depth): array
     {
         $lines = [str_repeat('  ', $depth).$this->nodeText($node)];
+        if (null !== $node->icon) {
+            $lines[] = str_repeat('  ', $depth + 1).'::icon('.$node->icon.')';
+        }
+        if ([] !== $node->classes) {
+            $lines[] = str_repeat('  ', $depth + 1).':::'.implode(' ', $node->classes);
+        }
         foreach ($node->children as $child) {
             $lines = [...$lines, ...$this->nodeLines($child, $depth + 1)];
         }

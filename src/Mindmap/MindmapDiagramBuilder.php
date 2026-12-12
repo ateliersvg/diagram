@@ -26,29 +26,42 @@ final class MindmapDiagramBuilder
      */
     private array $shapes = [];
 
+    /**
+     * @var array<string, array{?string, list<string>}> icon and classes
+     */
+    private array $decorations = [];
+
     private int $autoIdSequence = 0;
 
-    public function root(string $label, ?string $id = null, MindmapShape $shape = MindmapShape::Default): self
+    /**
+     * @param string|null  $icon    an icon font class, as Mermaid's `::icon(fa fa-book)`; written back, not drawn
+     * @param list<string> $classes CSS classes, as Mermaid's `:::urgent large`; written back, not drawn
+     */
+    public function root(string $label, ?string $id = null, MindmapShape $shape = MindmapShape::Default, ?string $icon = null, array $classes = []): self
     {
         if (null !== $this->rootId) {
             throw new InvalidArgumentException('Mindmap diagram must contain exactly one root.');
         }
 
         $id ??= $this->nextId();
-        $this->addNode($id, $label, $shape);
+        $this->addNode($id, $label, $shape, $icon, $classes);
         $this->rootId = $id;
 
         return $this;
     }
 
-    public function child(string $parentId, string $label, ?string $id = null, MindmapShape $shape = MindmapShape::Default): self
+    /**
+     * @param string|null  $icon    an icon font class, as Mermaid's `::icon(fa fa-book)`; written back, not drawn
+     * @param list<string> $classes CSS classes, as Mermaid's `:::urgent large`; written back, not drawn
+     */
+    public function child(string $parentId, string $label, ?string $id = null, MindmapShape $shape = MindmapShape::Default, ?string $icon = null, array $classes = []): self
     {
         if (!isset($this->labels[$parentId])) {
             throw new InvalidArgumentException(\sprintf('Mindmap child references unknown parent "%s".', $parentId));
         }
 
         $id ??= $this->nextId();
-        $this->addNode($id, $label, $shape);
+        $this->addNode($id, $label, $shape, $icon, $classes);
         $this->children[$parentId][] = $id;
 
         return $this;
@@ -71,7 +84,10 @@ final class MindmapDiagramBuilder
         return new MindmapDiagram($this->buildNode($this->rootId));
     }
 
-    private function addNode(string $id, string $label, MindmapShape $shape): void
+    /**
+     * @param list<string> $classes
+     */
+    private function addNode(string $id, string $label, MindmapShape $shape, ?string $icon, array $classes): void
     {
         $id = trim($id);
         $label = trim($label);
@@ -88,6 +104,7 @@ final class MindmapDiagramBuilder
 
         $this->labels[$id] = $label;
         $this->shapes[$id] = $shape;
+        $this->decorations[$id] = [$icon, $classes];
         $this->children[$id] = [];
     }
 
@@ -98,6 +115,7 @@ final class MindmapDiagramBuilder
             $this->labels[$id],
             array_map(fn (string $childId): MindmapNode => $this->buildNode($childId), $this->children[$id]),
             $this->shapes[$id],
+            ...$this->decorations[$id],
         );
     }
 
