@@ -1,7 +1,7 @@
 ---
 order: 15
 title: Coming from Mermaid
-description: What reads the same as in Mermaid, what differs (line breaks, themes, directives, lenient mode, unsupported features), and how to check your sources with tryFromMermaid().
+description: Check which Mermaid diagrams Atelier Diagram reads in PHP, how themes and directives differ, and how to test your sources with tryFromMermaid().
 ---
 # Coming from Mermaid
 

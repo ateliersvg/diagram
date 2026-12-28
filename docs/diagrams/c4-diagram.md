@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG C4 diagram in PHP'
 order: 150
 title: C4
 description: People, systems, containers and components in boundaries, joined by relationships with a technology. Mermaid C4 syntax, PHP builder, layout, themes and errors.

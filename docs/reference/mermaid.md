@@ -1,7 +1,7 @@
 ---
 order: 50
 title: Mermaid reference
-description: How Diagram::fromMermaid() detects a grammar and reads the frontmatter, directives, accessibility statements and line breaks; lenient mode, diagnostics, limits, round-trip, and a compatibility matrix per grammar.
+description: Check Mermaid syntax support by diagram type and see how Diagram::fromMermaid() handles directives, accessibility, line breaks and parsing errors.
 ---
 # Mermaid reference
 

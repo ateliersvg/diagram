@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Pie chart in PHP'
 order: 85
 title: Pie chart
 description: Labelled values drawn as slices of a whole, with a legend. Mermaid pie syntax, PHP builder, layout, themes and errors.

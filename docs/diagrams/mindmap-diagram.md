@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Mindmap in PHP'
 order: 100
 title: Mindmap
 description: Ideas branching from one root. Mermaid mindmap syntax, PHP builder, layout, themes and errors.
@@ -109,7 +110,7 @@ Header: `mindmap`. Indentation carries the structure.
 
 ## Builder API
 
-`Diagram::mindmap()` returns a `MindmapDiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`.
+`Diagram::mindmap()` returns a `MindmapDiagramBuilder`. Its methods return the builder, except `diagram()` and `build()`. A mindmap has no `title()`.
 
 `root()`
 : Sets the root. A second call throws.
@@ -140,8 +141,6 @@ Header: `mindmap`. Indentation carries the structure.
   | Argument | Type | Description |
   |---|---|---|
   | `$byDepth` | `bool` | `true` by default; `false` goes back to colouring by branch. |
-
-A mindmap has no `title()`.
 
 `diagram()`
 : Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.

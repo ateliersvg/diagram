@@ -1,7 +1,7 @@
 ---
 order: 33
 title: Untrusted input
-description: Drawing Mermaid that users write: tryFromMermaid(), strict or lenient mode, input limits, what the SVG can and cannot contain, and how to show errors.
+description: 'Drawing Mermaid that users write: tryFromMermaid(), strict or lenient mode, input limits, what the SVG can and cannot contain, and how to show errors.'
 ---
 # Untrusted input
 

@@ -20,7 +20,11 @@ flowchart LR
 The SVG then starts with:
 
 ```xml
-<svg … role="img"><title>Deploy pipeline</title><desc>Every push is built and tested; a green build ships to staging.</desc>…
+<svg xmlns="http://www.w3.org/2000/svg" role="img">
+  <title>Deploy pipeline</title>
+  <desc>Every push is built and tested; a green build ships to staging.</desc>
+  <!-- Diagram content -->
+</svg>
 ```
 
 - [Names and descriptions](#names-and-descriptions)

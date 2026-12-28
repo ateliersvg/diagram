@@ -1,7 +1,7 @@
 ---
 order: 60
 title: API
-description: The public API at a glance: the Diagram facade, the builders and models of each type, parsing and diagnostics, themes, renderers and exceptions.
+description: 'The public API at a glance: the Diagram facade, the builders and models of each type, parsing and diagnostics, themes, renderers and exceptions.'
 ---
 # API
 

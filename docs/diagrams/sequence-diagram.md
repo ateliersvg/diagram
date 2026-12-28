@@ -1,7 +1,8 @@
 ---
+metaTitle: 'SVG Sequence diagram in PHP'
 order: 30
 title: Sequence
-description: Participants and the messages they exchange over time, with activations, notes, numbering and nested blocks. Mermaid sequenceDiagram syntax, PHP builder, layout, themes and errors.
+description: Draw SVG sequence diagrams in PHP or Mermaid with participants, messages, activations, notes, automatic numbering and nested blocks.
 ---
 # Sequence diagrams
 

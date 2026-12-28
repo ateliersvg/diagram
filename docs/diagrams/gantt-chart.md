@@ -1,7 +1,8 @@
 ---
+metaTitle: 'SVG Gantt chart in PHP'
 order: 87
 title: Gantt chart
-description: Tasks on a time axis, in sections, placed from dates, durations and dependencies as Mermaid places them. Mermaid gantt syntax, PHP builder, layout, themes and errors.
+description: Build SVG Gantt charts in PHP or Mermaid. Group tasks into sections and schedule them using dates, durations and dependencies.
 ---
 # Gantt charts
 

@@ -1,7 +1,7 @@
 ---
 order: 35
 title: Troubleshooting
-description: Common parse errors and what to write instead, and fixes for drawings that look wrong: the theme, text overflow, layout differences, toMermaid() failures.
+description: 'Common parse errors and what to write instead, and fixes for drawings that look wrong: the theme, text overflow, layout differences, toMermaid() failures.'
 ---
 # Troubleshooting
 

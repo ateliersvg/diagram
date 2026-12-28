@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Class diagram in PHP'
 order: 40
 title: Class
 description: Classes with members and stereotypes, joined by UML relations with multiplicities. Mermaid classDiagram syntax, PHP builder, styles, layout, themes and errors.

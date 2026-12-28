@@ -1,7 +1,7 @@
 ---
 order: 32
 title: Embedding
-description: Putting a diagram in a page: inline SVG, an img tag, a file, a controller, a data URI, Mermaid fences in Markdown; sizing, dark mode, fonts, several diagrams on one page, and caching.
+description: Embed SVG diagrams in HTML or Markdown. Choose inline SVG, an image or a data URI and control sizing, fonts, dark mode and caching.
 ---
 # Embedding
 

@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Timeline in PHP'
 order: 80
 title: Timeline
 description: Events by period, in sections, drawn as one lane per section. Mermaid timeline syntax, PHP builder, layout, themes and errors.

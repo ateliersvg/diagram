@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Journey diagram in PHP'
 order: 90
 title: Journey
 description: A user's tasks in sections, each scored from 1 to 5. Mermaid journey syntax, PHP builder, layout, themes and errors.

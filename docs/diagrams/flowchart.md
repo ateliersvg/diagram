@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Flowchart in PHP'
 order: 10
 title: Flowchart
 description: Steps and decisions as shaped nodes, links and subgraphs. Mermaid flowchart syntax, PHP builder, styles, layout, themes and errors.
