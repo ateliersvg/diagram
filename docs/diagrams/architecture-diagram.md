@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Architecture diagram in PHP'
 order: 140
 title: Architecture
 description: Services, groups and the edges between them, placed by the sides they leave and enter. Mermaid architecture-beta syntax, PHP builder, layout, themes and errors.

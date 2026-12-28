@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Kanban in PHP'
 order: 120
 title: Kanban
 description: Columns of work cards. Mermaid kanban syntax, PHP builder, layout, themes and errors.

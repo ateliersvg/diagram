@@ -1,9 +1,8 @@
 <h1 align="center">
-  <img src=".github/atelier-diagram.svg"
-       alt="Atelier Diagram">
+  <img src=".github/atelier-diagram.svg" alt="Atelier Diagram">
 </h1>
 
-<p align="center">Seventeen diagram families, from PHP or from Mermaid, rendered to SVG without a browser.</p>
+<p align="center">Create SVG diagrams with PHP or Mermaid.</p>
 
 <p align="center">
   <img alt="PHP Version" src="https://img.shields.io/badge/PHP-8.3%2B-7e73ee?labelColor=14141c">
@@ -11,32 +10,29 @@
   <img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/ateliersvg/diagram/CI.yml?branch=main&label=Tests&labelColor=14141c&color=7e73ee">
   <img alt="PHPUnit" src="https://img.shields.io/badge/PHPUnit-12%20%7C%2013-7e73ee?labelColor=14141c">
   <img alt="PHPStan" src="https://img.shields.io/badge/PHPStan-max-7e73ee?labelColor=14141c">
-  <img alt="License" src="https://img.shields.io/github/license/ateliersvg/diagram?label=License&labelColor=14141c&color=7e73ee">
+  <img alt="License" src="https://img.shields.io/badge/License-MIT-7e73ee?labelColor=14141c">
 </p>
 
-Build a typed model with a fluent builder, or parse a documented Mermaid subset, then render
-deterministic SVG. No headless browser, no JavaScript runtime, no external binary.
-
 ```php
-echo Diagram::fromMermaid($source)->toSvg();
+use Atelier\Diagram\Diagram;
+
+echo Diagram::fromMermaid(<<<MERMAID
+    flowchart LR
+        Cart -->|checkout| Payment
+        Payment --> Receipt
+    MERMAID)
+    ->toSvg();
 ```
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/quick-start-dark.svg">
-    <img src="docs/images/readme/quick-start-light.svg" width="600"
-         alt="A state diagram: Draft goes to Review on submit, Review goes back to Draft on reject or on to Approved on approve">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/getting-started-dark.svg">
+    <img src="docs/images/getting-started.svg" width="440" alt="Cart leads to Payment on checkout, then to Receipt">
   </picture>
 </p>
 
-<p align="center"><sub>The <a href="#quick-start">Quick start</a> source, drawn with <code>Theme::default()</code>, or <code>Theme::dark()</code> on a dark page.</sub></p>
-
-The same model renders back to canonical Mermaid, and round-trip tests hold both directions to
-it. Backed by an extensive test suite and PHPStan at its highest level.
-
-**[Diagram types](#seventeen-diagram-types) · [Build from PHP](#build-from-php) ·
-[Parse Mermaid](#parse-mermaid) · [Render](#render) · [Theming](#theming) ·
-[Documentation](#documentation)**
+**[Diagram types](#diagram-types) · [PHP builders](#php-builders) · [Mermaid](#mermaid) ·
+[Themes](#themes) · [Node styles](#node-styles) · [Export](#export)**
 
 ## Installation
 
@@ -44,14 +40,193 @@ it. Backed by an extensive test suite and PHPStan at its highest level.
 composer require atelier/diagram
 ```
 
-Requires PHP 8.3 or later. Depends on `atelier/svg` for output and `atelier/layout` for
-spatial maths, both pure PHP.
+Requires PHP 8.3 or later with `ext-mbstring`. Composer installs `atelier/svg` for SVG output
+and `atelier/layout` for geometry.
+
+## Diagram types
+
+Version 0.8.0 includes 15 PHP builders. Every type except Venn also accepts Mermaid.
+The previews link to examples and include Gantt and Pie from `main`.
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/git-graph.md">
+        <strong>Git graph</strong><br>
+        <img src="docs/images/git-graph.svg" width="232" alt="A feature branch merges back into main">
+      </a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/mindmap-diagram.md">
+        <strong>Mindmap</strong><br>
+        <img src="docs/images/mindmap-diagram.svg" width="232" alt="Branches from Atelier to SVG, Diagram and Layout">
+      </a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/kanban-diagram.md">
+        <strong>Kanban</strong><br>
+        <img src="docs/images/kanban-diagram.svg" width="232" alt="Tasks move from Todo to Doing to Done">
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/flowchart.md">
+        <strong>Flowchart</strong><br>
+        <img src="docs/images/flowchart.svg" width="72" alt="A decision splits an order into payment and stock checks">
+      </a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/sequence-diagram.md">
+        <strong>Sequence</strong><br>
+        <img src="docs/images/sequence-diagram.svg" width="100" alt="A customer, API and database exchange messages">
+      </a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/timeline-diagram.md">
+        <strong>Timeline</strong><br>
+        <img src="docs/images/timeline-diagram.svg" width="124" alt="Milestones on a product launch timeline">
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/class-diagram.md">
+        <strong>Class</strong><br>
+        <img src="docs/images/class-diagram.svg" width="124" alt="Shape and Circle, Order and OrderLine">
+      </a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/er-diagram.md">
+        <strong>ER</strong><br>
+        <img src="docs/images/er-diagram.svg" width="106" alt="Customers place orders with line items">
+      </a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/requirement-diagram.md">
+        <strong>Requirement</strong><br>
+        <img src="docs/images/requirement-diagram.svg" width="127" alt="A checkout component satisfies a payment requirement">
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/c4-diagram.md">
+        <strong>C4</strong><br>
+        <img src="docs/images/c4-diagram.svg" width="113" alt="A buyer reaches the API through a web app">
+      </a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/venn-diagram.md">
+        <strong>Venn</strong><br>
+        <img src="docs/images/venn-diagram.svg" width="91" alt="Frontend, backend and operations skills overlap">
+      </a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/architecture-diagram.md">
+        <strong>Architecture</strong><br>
+        <img src="docs/images/architecture-diagram.svg" width="227" alt="A checkout service connects to payments and storage">
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/state-diagram.md">
+        <strong>State</strong><br>
+        <img src="docs/images/state-diagram.svg" width="232" alt="An order moves through checkout and shipping">
+      </a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/block-diagram.md">
+        <strong>Block</strong><br>
+        <img src="docs/images/block-diagram.svg" width="232" alt="A layout solver between a grid and a text measurer">
+      </a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/journey-diagram.md">
+        <strong>Journey</strong><br>
+        <img src="docs/images/journey-diagram.svg" width="232" alt="Scores across browsing and payment">
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><strong>In development</strong><br><sub>Available on main</sub></td>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/gantt-chart.md">
+        <strong>Gantt</strong><br>
+        <img src="docs/images/gantt-chart.svg" width="232" alt="Release tasks grouped by design, build and launch">
+      </a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="docs/diagrams/pie-chart.md">
+        <strong>Pie</strong><br>
+        <img src="docs/images/pie-chart.svg" width="173" alt="Build time divided among five tasks">
+      </a>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>Compare types, use cases and Mermaid headers</summary>
+
+| Type | What it shows | Mermaid header |
+|---|---|---|
+| [Flowchart](docs/diagrams/flowchart.md) | steps and decisions | `flowchart` |
+| [State](docs/diagrams/state-diagram.md) | states and the transitions between them | `stateDiagram-v2` |
+| [Sequence](docs/diagrams/sequence-diagram.md) | messages between participants, in order | `sequenceDiagram` |
+| [Class](docs/diagrams/class-diagram.md) | classes, their members and relations | `classDiagram` |
+| [ER](docs/diagrams/er-diagram.md) | entities, attributes and cardinalities | `erDiagram` |
+| [Requirement](docs/diagrams/requirement-diagram.md) | requirements and what satisfies or verifies them | `requirementDiagram` |
+| [C4](docs/diagrams/c4-diagram.md) | people, systems, containers and components | `C4Context`, `C4Container`, `C4Component` |
+| [Architecture](docs/diagrams/architecture-diagram.md) | services and their links, grouped | `architecture` (also `architecture-beta` in development) |
+| [Block](docs/diagrams/block-diagram.md) | blocks on a grid, joined by arrows | `block` (also `block-beta` in development) |
+| [Git graph](docs/diagrams/git-graph.md) | commits, branches and merges | `gitGraph` |
+| [Timeline](docs/diagrams/timeline-diagram.md) | events by period, in sections | `timeline` |
+| [Journey](docs/diagrams/journey-diagram.md) | a user's tasks, each scored | `journey` |
+| [Mindmap](docs/diagrams/mindmap-diagram.md) | ideas branching from one root | `mindmap` |
+| [Venn](docs/diagrams/venn-diagram.md) | how two or three sets overlap | builder only |
+| [Kanban](docs/diagrams/kanban-diagram.md) | cards in columns | `kanban` |
+| [Gantt](docs/diagrams/gantt-chart.md) | tasks on a time axis, with dependencies | `gantt` (development only) |
+| [Pie](docs/diagrams/pie-chart.md) | shares of a whole | `pie` (development only) |
+
+</details>
 
 ## Quick start
 
-```php
-use Atelier\Diagram\Diagram;
+### PHP builders
 
+```php
+use Atelier\Diagram\Model\Direction;
+
+$builder = Diagram::state()
+    ->direction(Direction::LeftToRight)
+    ->initial('Draft')
+    ->transition('Draft', 'Review', 'submit')
+    ->transition('Review', 'Draft', 'reject')
+    ->transition('Review', 'Approved', 'approve')
+    ->final('Approved');
+
+$diagram = Diagram::of($builder->build());
+echo $diagram->toSvg();
+```
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/quick-start-dark.svg">
+    <img src="docs/images/readme/quick-start-light.svg" width="600" alt="Draft moves to Review, which can return to Draft or proceed to Approved">
+  </picture>
+</p>
+
+On `main`, call `$builder->diagram()` to create the diagram directly.
+
+### Mermaid
+
+Pass a string to `Diagram::fromMermaid()` or read a Mermaid file with `file_get_contents()`.
+
+<details>
+<summary>Show the same order in Mermaid</summary>
+
+```php
 $source = <<<'MERMAID'
 stateDiagram-v2
     direction LR
@@ -62,166 +237,127 @@ stateDiagram-v2
     Approved --> [*]
 MERMAID;
 
-file_put_contents('order.svg', Diagram::fromMermaid($source)->toSvg());
+echo Diagram::fromMermaid($source)
+    ->toSvg();
 ```
 
-The grammar is detected from the first significant line. See
-[Getting started](docs/getting-started.md).
+</details>
 
-## Seventeen diagram types
+## Styling
 
-| To show | Type | Mermaid header |
-|---|---|---|
-| steps and decisions | [Flowchart](docs/diagrams/flowchart.md) | `flowchart` |
-| states and the transitions between them | [State](docs/diagrams/state-diagram.md) | `stateDiagram-v2` |
-| messages between participants, in order | [Sequence](docs/diagrams/sequence-diagram.md) | `sequenceDiagram` |
-| classes, their members and relations | [Class](docs/diagrams/class-diagram.md) | `classDiagram` |
-| entities, attributes and cardinalities | [ER](docs/diagrams/er-diagram.md) | `erDiagram` |
-| requirements and what satisfies or verifies them | [Requirement](docs/diagrams/requirement-diagram.md) | `requirementDiagram` |
-| people, systems, containers and components | [C4](docs/diagrams/c4-diagram.md) | `C4Context`, `C4Container`, `C4Component` |
-| services and their links, grouped | [Architecture](docs/diagrams/architecture-diagram.md) | `architecture-beta` |
-| blocks on a grid, joined by arrows | [Block](docs/diagrams/block-diagram.md) | `block-beta` |
-| tasks on a time axis, with dependencies | [Gantt](docs/diagrams/gantt-chart.md) | `gantt` |
-| events by period, in sections | [Timeline](docs/diagrams/timeline-diagram.md) | `timeline` |
-| commits, branches and merges | [Git graph](docs/diagrams/git-graph.md) | `gitGraph` |
-| a user's tasks, each scored | [Journey](docs/diagrams/journey-diagram.md) | `journey` |
-| shares of a whole | [Pie](docs/diagrams/pie-chart.md) | `pie` |
-| how two or three sets overlap | [Venn](docs/diagrams/venn-diagram.md) | builder only |
-| ideas branching from one root | [Mindmap](docs/diagrams/mindmap-diagram.md) | `mindmap` |
-| cards in columns | [Kanban](docs/diagrams/kanban-diagram.md) | `kanban` |
+### Themes
 
-Each page gives the Mermaid syntax, the PHP builder, the options and the theme fields, with
-rendered figures. Venn diagrams have no text form in this package.
+The same Git history in three themes. Each theme sets the colors, fonts, spacing
+and stroke widths. Font size and spacing also affect the layout.
 
-## Build from PHP
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/git-graph.svg" width="220" alt="Blue and orange branches on white"><br>
+      <code>Theme::default()</code>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/git-graph-dark.svg" width="220" alt="Cyan and yellow branches on a dark background"><br>
+      <code>Theme::dark()</code>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/gallery/git-graph-blueprint.svg" width="220" alt="Cyan and pink branches over a drafting grid"><br>
+      <code>Theme::blueprint()</code>
+    </td>
+  </tr>
+</table>
 
-Every type has a fluent builder reached from the facade, and each one speaks its own domain:
-states and transitions, participants and messages, commits and branches. The order machine of
-the Quick start, built in PHP and given a title:
-
-```php
-use Atelier\Diagram\Diagram;
-use Atelier\Diagram\Model\Direction;
-
-Diagram::state()
-    ->title('Order lifecycle')
-    ->direction(Direction::LeftToRight)
-    ->initial('Draft')
-    ->transition('Draft', 'Review', 'submit')
-    ->transition('Review', 'Approved', 'approve')
-    ->transition('Review', 'Draft', 'reject')
-    ->final('Approved')
-    ->diagram()
-    ->saveSvg('order-php.svg');
-```
-
-`diagram()` wraps the model for rendering. `build()` returns the model itself, typed and
-immutable, to inspect, test, and render more than once through `Diagram::of($model)`.
-
-Nested structures take a closure, so the code reads like the diagram:
-
-```php
-use Atelier\Diagram\Sequence\SequenceDiagramBuilder;
-
-Diagram::sequence()
-    ->message('Web', 'Api', 'POST /orders')
-    ->loop('Retry up to 3 times', fn (SequenceDiagramBuilder $retry) => $retry
-        ->message('Api', 'Db', 'INSERT order')
-        ->noteRightOf('Db', 'Unique index on cart id'))
-    ->diagram()
-    ->saveSvg('order-sequence.svg');
-```
-
-## Parse Mermaid
-
-Sixteen of the seventeen families parse an exactly specified Mermaid grammar: flowchart shapes
-and link kinds, sequence fragments and notes, composite states, UML class relations, ER keys.
-Anything outside it throws a `ParseException` carrying the offending line number, rather than
-silently rendering something else.
-
-```php
-$diagram = Diagram::fromMermaid($source);   // throws on anything unsupported
-$maybe   = Diagram::tryFromMermaid($source); // a ParseResult instead of an exception
-$lenient = Diagram::fromMermaid($source, strict: false); // drops the presentation statements it cannot draw
-```
-
-`strict: false` drops the presentation statements listed under [Lenient mode](docs/reference/mermaid.md#lenient-mode), such as `click` or a style statement with a property outside the supported set, and `Diagram::tryFromMermaid()` lists each one in `ParseResult::getWarnings()`; the styles a grammar reads are drawn in both modes.
-
-Frontmatter titles and `%%` comment lines are read for every grammar, `accTitle` / `accDescr` for every grammar whose Mermaid lexer has them (all but block, mindmap and kanban, where Mermaid reads a one-line one as a node or a card).
-
-What the parser accepts, the Markdown renderer emits, and round-trip tests hold both sides to
-it. See the [Mermaid reference](docs/reference/mermaid.md), and [Coming from Mermaid](docs/coming-from-mermaid.md) to check sources written for Mermaid.
-
-## Render
-
-```php
-$diagram = Diagram::fromMermaid($source);
-
-$diagram->toSvg();        // a string of SVG markup
-$diagram->saveSvg($path); // the same, written to a file
-$diagram->toMermaid();    // canonical Mermaid, back from the model
-$diagram->toMarkdown();   // a fenced Mermaid block, for a README
-```
-
-`toSvgDocument()` hands back an `atelier/svg` document when the diagram has to compose into a
-larger drawing. See [Renderers](docs/reference/renderers.md).
-
-## Theming
-
-Five presets, and every colour, font and spacing value is a field you can override.
+Choose a theme when rendering.
 
 ```php
 use Atelier\Diagram\Theme\Theme;
 
-$diagram->toSvg(Theme::dark());
+$light = $diagram->toSvg(Theme::default());
+$dark = $diagram->toSvg(Theme::dark());
+$blueprint = $diagram->toSvg(Theme::blueprint());
 ```
 
-`default`, `dark`, `blueprint`, `mono`, and `neutral`. A Mermaid source's `config: theme:` picks
-`default`, `dark` or `neutral`; a theme passed to `toSvg()` wins. See [Theming](docs/guides/theming.md),
-and the [gallery](docs/gallery.md) for every type in every preset.
+Use `Theme::mono()` for grayscale or `Theme::neutral()` for warm paper tones.
+The [gallery](docs/gallery.md) shows all five presets on each diagram type.
+
+### Node styles
+
+On `main`, use the [PHP builder](#php-builders) to highlight **Review** and **Approved**.
+
+```php
+use Atelier\Diagram\Theme\Theme;
+
+$theme = Theme::default()
+    ->withFont('Helvetica, Arial, sans-serif', 16)
+    ->withSpacingUnit(10);
+
+$builder
+    ->classDef('success', 'fill:#dcfce7,stroke:#15803d,color:#14532d')
+    ->addClass('success', 'Approved')
+    ->style('Review', 'fill:#fef3c7,stroke:#b45309,stroke-width:3px')
+    ->diagram()
+    ->saveSvg('order-styled.svg', $theme);
+```
+
+<p align="center">
+  <img src=".github/order-styled.svg" width="700" alt="Draft leads to Review in amber. Approval leads to the green Approved state and rejection returns to Draft.">
+</p>
+
+Use `classDef()` to share a style across states and `style()` for a single state.
+
+Flowcharts also support `edgeStyle()` in PHP and `linkStyle` in Mermaid.
+See [Styling](docs/guides/styling.md) for supported properties and diagram types,
+and [Theming](docs/guides/theming.md) for custom themes and CSS variables.
+
+## Export
+
+Use `saveSvg()` to write the diagram to a file.
+
+```php
+$diagram->saveSvg('order.svg');
+```
+
+Use `toSvg()` for inline markup or `toSvgDocument()` to combine the drawing
+with other elements in an Atelier SVG document.
+
+For types that support Mermaid, you can also export the model as text.
+
+```php
+$source = $diagram->toMermaid();
+$markdown = $diagram->toMarkdown();
+```
+
+`toMermaid()` writes canonical Mermaid. Spacing and declarations can change.
+`toMarkdown()` wraps the result in a fenced Mermaid block for a README.
+See [Renderers](docs/reference/renderers.md).
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md): install, first diagram, first render.
-- [Coming from Mermaid](docs/coming-from-mermaid.md): what reads the same, what differs, and how to check your sources.
-- [Every diagram type](docs/diagrams/overview.md): the seventeen side by side.
-- [Theming](docs/guides/theming.md): presets and their values, your own theme, CSS variables.
-- [Gallery](docs/gallery.md): every diagram type in the five presets.
-- [Styling](docs/guides/styling.md): classDef, class, style and linkStyle, type by type.
-- [Embedding](docs/guides/embedding.md): inline SVG, images, files, dark mode, caching.
-- [Untrusted input](docs/guides/untrusted-input.md): drawing Mermaid that users write.
-- [Accessibility](docs/guides/accessibility.md): names, descriptions, alt text and contrast.
-- [Troubleshooting](docs/guides/troubleshooting.md): parse errors and drawings that look wrong.
-- [Mermaid reference](docs/reference/mermaid.md): detection, common syntax, lenient mode, diagnostics, and a compatibility matrix.
-- [API](docs/reference/api.md), [Renderers](docs/reference/renderers.md) and [Diagnostic codes](docs/reference/diagnostic-codes.md).
-- [Upgrading](UPGRADE.md) from 0.8.0.
+- [Build your first diagram](docs/getting-started.md)
+- [Import Mermaid diagrams](docs/coming-from-mermaid.md)
+- [Compare diagram types](docs/diagrams/overview.md)
+- [Explore the theme gallery](docs/gallery.md)
+- [Embed an SVG](docs/guides/embedding.md)
+- [Add accessible names and descriptions](docs/guides/accessibility.md)
+- [Handle untrusted Mermaid input](docs/guides/untrusted-input.md)
+- [Upgrade from 0.8.0](UPGRADE.md)
 
-The full documentation is published at [ateliersvg.com/diagram](https://ateliersvg.com/diagram/).
+[Full documentation](https://ateliersvg.com/diagram/)
 
 ## Contributing
 
-Contributions are welcome. Visit the [project on GitHub](https://github.com/ateliersvg/diagram)
-to [report a bug](https://github.com/ateliersvg/diagram/issues/new),
-[suggest a feature](https://github.com/ateliersvg/diagram/issues/new), or
-[open a pull request](https://github.com/ateliersvg/diagram/pulls).
+[Report a bug or suggest a feature](https://github.com/ateliersvg/diagram/issues/new)
+or [open a pull request](https://github.com/ateliersvg/diagram/pulls).
 
-Before submitting code, run:
+Run the checks before submitting a change.
 
 ```bash
-composer qa   # PHP-CS-Fixer, PHPStan at level max, and PHPUnit
+composer qa
 ```
 
-Changes to public behaviour need a test and a documentation update.
-The documentation figures are drawn from the examples in `docs/examples`: after changing one,
-or the rendering, run `php tools/generate-doc-figures.php`. `tests/Docs` fails on a stale figure.
-
-## Support
-
-Bug reports, security disclosures, and contribution guidelines are collected at
-[ateliersvg.com/support](https://ateliersvg.com/support/).
-
-Sharing the package or [starring it on GitHub](https://github.com/ateliersvg/diagram) helps more
-than you would think.
+Please add tests for your changes and update the documentation where needed.
+Regenerate the figures with `php tools/generate-doc-figures.php` after changing
+the renderer or the examples in `docs/examples`.
 
 ## License
 

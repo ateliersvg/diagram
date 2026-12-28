@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG State diagram in PHP'
 order: 20
 title: State
 description: States, transitions, composite states, choices, forks, joins and notes. Mermaid stateDiagram-v2 syntax, PHP builder, styles, layout, themes and errors.

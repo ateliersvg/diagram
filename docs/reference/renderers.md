@@ -1,7 +1,7 @@
 ---
 order: 61
 title: Renderers
-description: The two outputs: SVG from a laid-out scene, and canonical Mermaid from a model. Post-processing with atelier/svg, and the pieces below the facade.
+description: 'The two outputs: SVG from a laid-out scene, and canonical Mermaid from a model. Post-processing with atelier/svg, and the pieces below the facade.'
 ---
 # Renderers
 

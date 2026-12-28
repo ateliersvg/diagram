@@ -1,7 +1,8 @@
 ---
+metaTitle: 'SVG ER diagram in PHP'
 order: 60
 title: ER
-description: Entities with typed, keyed attributes, joined by relationships with a cardinality at each end. Mermaid erDiagram syntax, PHP builder, styles, layout, themes and errors.
+description: Draw SVG entity relationship diagrams in PHP or Mermaid. Define typed attributes, keys and cardinality at both ends of each relationship.
 ---
 # ER diagrams
 
@@ -116,7 +117,7 @@ Each end of a relationship has its own token, as in Mermaid:
 
 | Mermaid feature | Here | Write instead |
 |---|---|---|
-| `"This ❤ Unicode"`, `"This **is** _Markdown_"` (quoted entity names) | rejected | an id: `UNICODE` |
+| `"Café du port"`, `"This **is** _Markdown_"` (quoted entity names) | rejected | an id: `UNICODE` |
 | `CAR 1 to zero or more NAMED-DRIVER : allows` (cardinality in words) | rejected | `CAR \|\|--o{ NAMED-DRIVER : allows` |
 | `p[Person] {` (entity alias) | rejected | `Person {` |
 | `direction LR` | rejected | nothing: relationships run top to bottom |

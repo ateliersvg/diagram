@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Git graph in PHP'
 order: 50
 title: Git graph
 description: Branches, commits, merges and cherry-picks on lanes. Mermaid gitGraph syntax and settings, PHP builder, layout, themes and errors.

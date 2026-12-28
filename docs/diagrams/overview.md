@@ -1,7 +1,7 @@
 ---
 order: 0
 title: Diagram types
-description: The seventeen diagram types: which one to choose, with a thumbnail of each.
+description: 'The seventeen diagram types: which one to choose, with a thumbnail of each.'
 ---
 # Diagram types
 

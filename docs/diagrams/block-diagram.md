@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Block diagram in PHP'
 order: 130
 title: Block
 description: Blocks on a grid, groups and the links between them. Mermaid block-beta syntax, PHP builder, styles, layout, themes and errors.
