@@ -107,8 +107,9 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
                     continue;
                 }
 
-                if (null !== $frame && '}' !== $line->content) {
-                    $open[array_key_last($open)]['empty'] = false;
+                if (null !== $frame && $frame['empty'] && '}' !== $line->content) {
+                    $frame['empty'] = false;
+                    $open[array_key_last($open)] = $frame;
                 }
                 $matcher = new StatementMatcher($line);
 
@@ -158,7 +159,8 @@ final class StateDiagramParser implements MermaidDiagramParserInterface
                     if (null === $frame) {
                         $rootDirection = $direction;
                     } else {
-                        $open[array_key_last($open)]['direction'] = $direction;
+                        $frame['direction'] = $direction;
+                        $open[array_key_last($open)] = $frame;
                     }
                 }
             } catch (InvalidArgumentException $exception) {
