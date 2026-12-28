@@ -223,7 +223,7 @@ block
   | `$text` | `string` | Title; a blank one throws. |
 
 `diagram()`
-: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `save()` or `toMermaid()`.
 
 `build()`
 : Returns the immutable `BlockDiagram`. A diagram without a block, a group left open and a group without a block throw.

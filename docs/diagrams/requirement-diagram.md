@@ -177,7 +177,7 @@ Header: `requirementDiagram`.
   | `$title` | `string` | Title. |
 
 `diagram()`
-: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `save()` or `toMermaid()`.
 
 `build()`
 : Returns the immutable `RequirementDiagram`. A diagram without a node throws.

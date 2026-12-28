@@ -204,7 +204,7 @@ Header: `classDiagram` or `classDiagram-v2`; `toMermaid()` writes `classDiagram`
   | `$title` | `string` | Title; a blank one throws. |
 
 `diagram()`
-: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `save()` or `toMermaid()`.
 
 `build()`
 : Returns the immutable `ClassDiagram`, classes in the order they were first named. A diagram without a class throws.

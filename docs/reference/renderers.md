@@ -7,9 +7,40 @@ description: 'The two outputs: SVG from a laid-out scene, and canonical Mermaid 
 
 Two renderers, one per output. `Renderer\Svg\SvgRenderer` draws the SVG from the `Scene` a layout engine produced. `Renderer\Markdown\MarkdownRenderer` writes canonical Mermaid from the model. The `Diagram` facade fronts both.
 
+- [Save to a file](#save-to-a-file)
 - [SVG](#svg)
 - [Mermaid and Markdown](#mermaid-and-markdown)
 - [Below the facade](#below-the-facade)
+
+## Save to a file
+
+`save()` uses the last extension, ignoring case. Each call returns the original diagram.
+
+```php
+use Atelier\Diagram\Diagram;
+use Atelier\Diagram\Theme\Theme;
+
+$diagram = Diagram::fromMermaid("flowchart LR\n    Cart --> Payment");
+
+$diagram
+    ->save('checkout.svg', Theme::dark())
+    ->save('checkout.mmd')
+    ->save('checkout.md');
+```
+
+| Extension | File contents |
+|---|---|
+| `.svg` | SVG markup from `toSvg()` |
+| `.mmd` | Canonical Mermaid source from `toMermaid()` |
+| `.md` | A fenced Mermaid block from `toMarkdown()` |
+
+A theme argument applies to that file alone. Mermaid and Markdown include the theme
+setting only for the `default`, `dark` and `neutral` presets that Mermaid recognises.
+
+A missing or unsupported extension raises `Exception\InvalidArgumentException`.
+The same exception is thrown for a text export of a Venn diagram. Rendering happens
+before the file is opened, so a failed conversion leaves existing content intact.
+A successful save replaces the file contents. A failed write raises `Exception\RuntimeException`.
 
 ## SVG
 
@@ -19,11 +50,11 @@ use Atelier\Diagram\Diagram;
 $diagram = Diagram::fromMermaid($source);
 
 $svg = $diagram->toSvg();              // a string
-$diagram->saveSvg('diagram.svg');      // the same, written to a file
+$diagram->save('diagram.svg');         // the same, written to a file
 $document = $diagram->toSvgDocument(); // an Atelier\Svg\Document
 ```
 
-All three take an optional `Theme` (see [Theming](../guides/theming.md)). `saveSvg()` throws an `Exception\RuntimeException` when it cannot write the file.
+All three take an optional `Theme` (see [Theming](../guides/theming.md)).
 
 What the SVG holds:
 

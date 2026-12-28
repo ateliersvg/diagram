@@ -10,7 +10,7 @@ description: Embed SVG diagrams in HTML or Markdown. Choose inline SVG, an image
 | Form | Code | Page CSS and fonts | Accessible name |
 |---|---|---|---|
 | [Inline](#inline-svg) | `echo $diagram->toSvg()` | reach the SVG | the SVG's `<title>` |
-| [`<img>`](#an-image-file) | `$diagram->saveSvg('public/flow.svg')` | do not reach it | the `alt` attribute |
+| [`<img>`](#an-image-file) | `$diagram->save('public/flow.svg')` | do not reach it | the `alt` attribute |
 | [Controller](#serve-from-a-controller) | a response with `Content-Type: image/svg+xml` | do not reach it | the `alt` attribute |
 | [Data URI](#a-data-uri) | `'data:image/svg+xml;base64,'.base64_encode($svg)` | do not reach it | the `alt` attribute |
 | [Mermaid fences](#replace-mermaid-fences-in-markdown) | inline SVG in place of each fence | reach the SVG | the SVG's `<title>` |
@@ -60,14 +60,15 @@ Inline, the SVG's text is selectable and searchable, page CSS reaches it, and it
 ```php
 use Atelier\Diagram\Diagram;
 
-Diagram::fromMermaid($source)->saveSvg('public/flow.svg');
+Diagram::fromMermaid($source)
+    ->save('public/flow.svg');
 ```
 
 ```html
 <img src="/flow.svg" alt="Deploy pipeline: push, build, test, staging" width="620">
 ```
 
-`saveSvg()` returns the diagram, and throws a `RuntimeException` when the file cannot be written. Serve the file as `image/svg+xml`.
+`save()` returns the diagram, and throws a `RuntimeException` when the file cannot be written. Serve the file as `image/svg+xml`.
 
 An SVG in an `<img>` is drawn on its own: page CSS, page fonts and the SVG's `<title>` do not reach the reader. Write the `alt` text; see [Accessibility](accessibility.md).
 
@@ -204,8 +205,8 @@ use Atelier\Diagram\Diagram;
 use Atelier\Diagram\Theme\Theme;
 
 $diagram = Diagram::fromMermaid($source);
-$diagram->saveSvg('public/flow.svg', Theme::default());
-$diagram->saveSvg('public/flow-dark.svg', Theme::dark());
+$diagram->save('public/flow.svg', Theme::default());
+$diagram->save('public/flow-dark.svg', Theme::dark());
 ```
 
 ```html
@@ -246,7 +247,8 @@ is_dir($cache) || mkdir($cache);
 
 $file = $cache.'/'.hash('xxh128', $source."\0".serialize($theme)."\0".$version).'.svg';
 if (!is_file($file)) {
-    Diagram::fromMermaid($source)->saveSvg($file, $theme);
+    Diagram::fromMermaid($source)
+        ->save($file, $theme);
 }
 ```
 
