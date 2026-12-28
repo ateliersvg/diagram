@@ -108,7 +108,7 @@ Line numbers in diagnostics always count from the first line of the source as wr
 
 A source can name Mermaid's theme, in the frontmatter or in an init directive; the init directive wins. `default`, `dark` and `neutral` select the presets of the same name; `forest` and `base` select none, with a warning.
 
-The source's theme applies when `toSvg()`, `toSvgDocument()` or `saveSvg()` is given none; a theme passed there wins. `toMermaid()` writes it back as `config: theme:` when it is one of the three presets.
+The source's theme applies when `toSvg()`, `toSvgDocument()` or `save()` is given none; a theme passed there wins. `toMermaid()` writes it back as `config: theme:` when it is one of the three presets.
 
 Other settings (`themeVariables`, `look`, `layout`, `flowchart`, a `%%{wrap}%%` directive…) are not applied. Each one is a warning in `ParseResult::getWarnings()`, such as `Ignored setting look`, in strict and lenient mode alike. A directive that cannot be read is reported and skipped; an init directive that cannot be read drops the other init directives too, as in Mermaid. None of them fails the parse.
 

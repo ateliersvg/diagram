@@ -41,8 +41,9 @@ foreach ($sources as $source) {
         continue;
     }
 
-    $diagram->saveSvg($outputDir.'/'.$name.'.svg');
-    file_put_contents($outputDir.'/'.$name.'.mmd', $diagram->toMermaid());
+    $diagram
+        ->save($outputDir.'/'.$name.'.svg')
+        ->save($outputDir.'/'.$name.'.mmd');
     echo 'Wrote '.$outputDir.'/'.$name.'.svg'.\PHP_EOL;
 
     foreach ($result->getWarnings() as $warning) {

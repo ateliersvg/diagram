@@ -35,7 +35,8 @@ foreach (glob($examples.'/*.php') ?: [] as $builder) {
         throw new RuntimeException(sprintf('%s does not return a Diagram.', $builder));
     }
 
-    $diagram->saveSvg($outputDir.'/'.$type.'.svg', Theme::default());
-    $diagram->saveSvg($outputDir.'/'.$type.'-dark.svg', Theme::dark());
+    $diagram
+        ->save($outputDir.'/'.$type.'.svg', Theme::default())
+        ->save($outputDir.'/'.$type.'-dark.svg', Theme::dark());
     echo 'Wrote '.$outputDir.'/'.$type.'.svg and its dark twin'.\PHP_EOL;
 }

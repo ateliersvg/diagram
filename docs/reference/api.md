@@ -32,11 +32,12 @@ Classes marked `@internal` in their docblock are not part of the public API and 
 | `getModel()` | `Model\DiagramModel` | the model |
 | `toSvg(?Theme\Theme $theme = null)` | `string` | the SVG document |
 | `toSvgDocument(?Theme\Theme $theme = null)` | `Atelier\Svg\Document` | the SVG as an `atelier/svg` document |
-| `saveSvg(string $path, ?Theme\Theme $theme = null)` | `Diagram` | writes the SVG; throws `Exception\RuntimeException` |
+| `save(string $path, ?Theme\Theme $theme = null)` | `Diagram` | [writes SVG, Mermaid or Markdown](renderers.md#save-to-a-file) by file extension |
+| `saveSvg(string $path, ?Theme\Theme $theme = null)` | `Diagram` | deprecated, always writes SVG |
 | `toMermaid()` | `string` | canonical Mermaid |
 | `toMarkdown()` | `string` | canonical Mermaid in a ` ```mermaid ` fence |
 
-The theme used by `toSvg()`, `toSvgDocument()` and `saveSvg()` is the argument, else the diagram's own theme, else `Theme::default()`. `toMermaid()` and `toMarkdown()` throw `Exception\InvalidArgumentException` for a Venn diagram, and for a model that Mermaid cannot write.
+The theme used by `toSvg()`, `toSvgDocument()` and `save()` is the argument, else the diagram's own theme, else `Theme::default()`. `toMermaid()` and `toMarkdown()` throw `Exception\InvalidArgumentException` for a Venn diagram, and for a model that Mermaid cannot write.
 
 ## Types: builders, models, layouts
 
@@ -122,8 +123,8 @@ Every exception of the package implements `Exception\ExceptionInterface`:
 | Class | Extends | Thrown for |
 |---|---|---|
 | `Exception\ParseException` | `Exception\RuntimeException` | Mermaid the parser does not read; `getLineNumber()`, `getSourceLine()`, `getDiagnostic()` |
-| `Exception\RuntimeException` | `\RuntimeException` | a file `saveSvg()` cannot write |
-| `Exception\InvalidArgumentException` | `\InvalidArgumentException` | a bad argument: a blank title, a style it cannot read, a model `toMermaid()` cannot write |
+| `Exception\RuntimeException` | `\RuntimeException` | a file `save()` cannot write |
+| `Exception\InvalidArgumentException` | `\InvalidArgumentException` | an unsupported file extension, a blank title, a style it cannot read, a model `toMermaid()` cannot write |
 | `Exception\InvalidDiagramException` | `Exception\InvalidArgumentException` | a state, git or Venn diagram that is not valid as a whole, such as a duplicate state id or more than three Venn sets |
 
 ```php

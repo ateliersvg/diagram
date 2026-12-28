@@ -131,7 +131,7 @@ Mermaid "venn-beta" diagrams are not supported, expected "stateDiagram-v2", "sta
   | `$title` | `string` | Title; a blank one throws. |
 
 `diagram()`
-: Builds the model and wraps it in a `Diagram`, ready for `toSvg()` or `saveSvg()`.
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()` or `save()`.
 
 `build()`
 : Returns the immutable `VennDiagram`. Fewer than two sets throws.

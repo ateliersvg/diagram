@@ -32,7 +32,7 @@ $diagram = Diagram::flowchart()
 `Diagram::flowchart()` returns a builder. Each call adds to the diagram; `edge()` declares the nodes it names, and the flow runs left to right instead of top down. `diagram()` checks the whole and returns a `Diagram`, ready to render:
 
 ```php
-file_put_contents('checkout.svg', $diagram->toSvg());
+$diagram->save('checkout.svg');
 ```
 
 <picture>
@@ -67,9 +67,18 @@ The first line names the type. Both diagrams are the same: `$diagram->toMermaid(
 use Atelier\Diagram\Theme\Theme;
 
 $svg = $diagram->toSvg();                        // a string
-$diagram->saveSvg('checkout.svg');               // the same, written to a file
 $dark = $diagram->toSvg(Theme::dark());          // another theme
 $mermaid = $diagram->toMermaid();                // canonical Mermaid
+```
+
+Use the extension to choose the [file format](reference/renderers.md#save-to-a-file).
+Each call returns the same diagram.
+
+```php
+$diagram
+    ->save('checkout.svg', Theme::dark())
+    ->save('checkout.mmd')
+    ->save('checkout.md');
 ```
 
 ## When the source is wrong

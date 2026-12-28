@@ -202,7 +202,7 @@ Header: `C4Context`, `C4Container` or `C4Component`.
   | `$text` | `string` | Title; an empty one throws. |
 
 `diagram()`
-: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `save()` or `toMermaid()`.
 
 `build()`
 : Returns the immutable `C4Diagram`. A diagram without an element throws.

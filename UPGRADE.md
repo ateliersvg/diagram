@@ -6,6 +6,12 @@ Most code written for 0.8.0 runs unchanged: new arguments come last and have def
 
 ### PHP API
 
+**Saving files.** Replace `$diagram->saveSvg('order.svg', $theme)` with
+`$diagram->save('order.svg', $theme)`. The new method also accepts `.mmd` and `.md`.
+The deprecated `saveSvg()` still writes SVG regardless of the filename. For a temporary
+path without an extension, append `.svg` to the destination name or write the string
+returned by `toSvg()` yourself.
+
 **`FlowchartBuilder::subgraph()`: `$nodeIds` is now `$nodes`.** It takes a list of ids, as before, or a closure that declares the subgraph's nodes. A call that names the argument must be updated; a positional call is unchanged.
 
 ```php

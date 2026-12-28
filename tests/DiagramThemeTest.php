@@ -33,7 +33,7 @@ final class DiagramThemeTest extends TestCase
         $path = sys_get_temp_dir().'/atelier-diagram-theme-'.uniqid().'.svg';
 
         try {
-            $diagram->saveSvg($path, Theme::blueprint());
+            $diagram->save($path, Theme::blueprint());
 
             $this->assertSame($plain->toSvg(Theme::blueprint()), $diagram->toSvg(Theme::blueprint()));
             $this->assertSame($plain->toSvg(Theme::blueprint()), file_get_contents($path));

@@ -220,7 +220,7 @@ Header: `stateDiagram-v2` or `stateDiagram`. Without a `direction` line, the dia
   | `$title` | `string` | Title; a blank one throws. |
 
 `diagram()`
-: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `save()` or `toMermaid()`.
 
 `build()`
 : Returns the immutable `StateDiagram`. A diagram without a state throws, and so does a state id declared in two scopes.

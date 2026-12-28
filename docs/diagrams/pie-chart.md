@@ -120,7 +120,7 @@ Style statements are rejected in both modes: lenient mode drops nothing in a pie
   | `$title` | `string` | Title; a blank one throws. |
 
 `diagram()`
-: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `saveSvg()` or `toMermaid()`.
+: Builds the model and wraps it in a `Diagram`, ready for `toSvg()`, `save()` or `toMermaid()`.
 
 `build()`
 : Returns the immutable `PieChart`. A chart without a slice throws, and so does one whose values are all zero.

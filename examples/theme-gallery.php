@@ -92,7 +92,7 @@ foreach ($diagrams as $diagramName => $diagram) {
         $slug = strtolower($diagramName).'-'.$themeName;
         $slug = preg_replace('/[^a-z0-9]+/', '-', $slug) ?? $slug;
         $file = $slug.'.svg';
-        $diagram->saveSvg($outputDir.'/'.$file, $theme);
+        $diagram->save($outputDir.'/'.$file, $theme);
         $cells .= sprintf(
             '<figure><figcaption>%s</figcaption><img src="%s" alt="%s %s"></figure>',
             htmlspecialchars($themeName, \ENT_QUOTES),

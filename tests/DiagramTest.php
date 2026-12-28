@@ -41,6 +41,7 @@ use Atelier\Diagram\Timeline\TimelineDiagram;
 use Atelier\Diagram\Venn\VennDiagram;
 use Atelier\Svg\Dumper\CompactXmlDumper;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -316,6 +317,91 @@ final class DiagramTest extends TestCase
         $document = $diagram->toSvgDocument();
 
         $this->assertSame($diagram->toSvg(), (new CompactXmlDumper())->dump($document));
+    }
+
+    public function testSaveSelectsTheFormatFromTheExtensionAndReturnsTheDiagram(): void
+    {
+        $diagram = Diagram::state()
+            ->initial('Draft')
+            ->final('Draft')
+            ->diagram()
+            ->describedAs('Draft state')
+            ->withTheme(Theme::dark());
+        $path = sys_get_temp_dir().'/diagram-'.uniqid().'.order';
+
+        try {
+            $saved = $diagram
+                ->save($path.'.SVG')
+                ->save($path.'.mmd')
+                ->save($path.'.md');
+
+            $this->assertSame($diagram, $saved);
+            $this->assertSame($diagram->toSvg(), file_get_contents($path.'.SVG'));
+            $this->assertSame($diagram->toMermaid(), file_get_contents($path.'.mmd'));
+            $this->assertSame($diagram->toMarkdown(), file_get_contents($path.'.md'));
+        } finally {
+            @unlink($path.'.SVG');
+            @unlink($path.'.mmd');
+            @unlink($path.'.md');
+        }
+    }
+
+    public function testSaveAppliesTheThemeToOneFileOnly(): void
+    {
+        $diagram = Diagram::flowchart()->edge('A', 'B')->diagram()->withTheme(Theme::dark());
+        $path = sys_get_temp_dir().'/diagram-'.uniqid().'.mmd';
+
+        try {
+            $this->assertSame($diagram, $diagram->save($path, Theme::neutral()));
+            $this->assertSame($diagram->withTheme(Theme::neutral())->toMermaid(), file_get_contents($path));
+            $this->assertEquals(Theme::dark(), $diagram->getTheme());
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    #[TestWith([''])]
+    #[TestWith(['.png'])]
+    #[TestWith(['.svg.bak'])]
+    public function testSaveRejectsMissingOrUnsupportedExtensionsWithoutOverwriting(string $suffix): void
+    {
+        $path = sys_get_temp_dir().'/diagram-'.uniqid().$suffix;
+        file_put_contents($path, 'existing');
+
+        try {
+            $this->expectException(InvalidArgumentException::class);
+            $this->expectExceptionMessage('.svg, .mmd or .md');
+
+            Diagram::git()->commit()->diagram()->save($path);
+        } finally {
+            $this->assertSame('existing', file_get_contents($path));
+            @unlink($path);
+        }
+    }
+
+    #[TestWith(['mmd'])]
+    #[TestWith(['md'])]
+    public function testSaveRejectsTextOutputForVenn(string $extension): void
+    {
+        $diagram = Diagram::venn()->set('Cats')->set('Dogs')->diagram();
+        $path = sys_get_temp_dir().'/diagram-'.uniqid().'.'.$extension;
+
+        try {
+            $this->expectException(InvalidArgumentException::class);
+            $diagram->save($path);
+        } finally {
+            $this->assertFileDoesNotExist($path);
+        }
+    }
+
+    public function testSaveThrowsWhenFileCannotBeWritten(): void
+    {
+        $path = sys_get_temp_dir().'/diagram-test-missing-'.uniqid().'/output.md';
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Failed to write Markdown to file: '.$path);
+
+        Diagram::git()->commit()->diagram()->save($path);
     }
 
     public function testSaveSvgWritesTheRenderedSvg(): void

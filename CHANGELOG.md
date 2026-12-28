@@ -8,6 +8,7 @@ Entries marked **Breaking** can need a change to code, to Mermaid sources or to 
 
 ### Added
 
+- `Diagram::save()` writes SVG (`.svg`), Mermaid (`.mmd`) or Markdown (`.md`) by file extension and returns the diagram for chaining.
 - Themes: `Theme::with*()` methods, one per setting, each returning a checked copy; `Diagram::withTheme()` and `getTheme()`; `Theme::$edgeColor` and `withEdgeColor()`, the connector colour (null follows `nodeStrokeColor`); `Theme::inkOn()`, the theme text or background colour with the higher WCAG contrast on a fill; `Theme\Contrast`, with `distance()`, how far apart two colours look (CIE76)
 - `ShapeStyle::$hatch` / `$hatchAngle` and `LegendEntry::$hatch` / `$hatchAngle`: lines drawn over a fill, written to SVG as a `<pattern>`
 - `Diagram::describedAs()`, the accessible name and description written as SVG `<title>` / `<desc>` and Mermaid `accTitle` / `accDescr`; a description on several lines is written as an `accDescr { }` block; `Scene::withAccessibility()`
@@ -79,6 +80,7 @@ Entries marked **Breaking** can need a change to code, to Mermaid sources or to 
 
 ### Deprecated
 
+- `Diagram::saveSvg()` in favour of `save()` with a `.svg` filename.
 - `ParserDiagnosticCode` cases no parser raises: `ExpectedBlockKind`, `ExpectedOpenBlock`, `IndentationExpected`, `IndentationSkip`, `IndentationStep`, `UnsupportedBranch` and `UnsupportedModel`
 
 ### Removed

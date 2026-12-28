@@ -27,7 +27,7 @@ Styles set on single elements (`classDef`, `style`…) are covered in [Styling](
 
 ## Which theme is used
 
-`toSvg()`, `toSvgDocument()` and `saveSvg()` take an optional theme. Without one, they use the diagram's own theme, then `Theme::default()`:
+`toSvg()`, `toSvgDocument()` and `save()` take an optional theme. Without one, they use the diagram's own theme, then `Theme::default()`:
 
 ```php
 use Atelier\Diagram\Diagram;
@@ -126,7 +126,8 @@ $theme = new Theme(
     spacingUnit: 8.0,
 );
 
-Diagram::fromMermaid($source)->saveSvg('diagram.svg', $theme);
+Diagram::fromMermaid($source)
+    ->save('diagram.svg', $theme);
 ```
 
 | Field | Used for |

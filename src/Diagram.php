@@ -44,9 +44,9 @@ use Atelier\Svg\Document;
  * Two ways in. The builder factories (state(), flowchart(), sequence(), ...)
  * return the fluent builders unchanged; end the chain with ->diagram() to
  * get a wrapped diagram, or ->build() for the bare model. fromMermaid()
- * parses text and wraps the model directly. A wrapped diagram exits through
- * toSvg() / toSvgDocument() / saveSvg() (geometric) and toMarkdown() /
- * toMermaid() (textual, Mermaid-backed diagrams only).
+ * parses text and wraps the model directly. Use save() for files, toSvg()
+ * or toSvgDocument() for drawings, and toMarkdown() or toMermaid() for
+ * text output from Mermaid-backed diagrams.
  *
  * Engine dispatch is a match on the model class -- the documented reason
  * there is no LayoutEngineInterface. Advanced users compose the
@@ -58,7 +58,7 @@ use Atelier\Svg\Document;
  *     ->transition('Draft', 'Done', 'finish')
  *     ->final('Done')
  *     ->diagram()
- *     ->saveSvg('diagram.svg');
+ *     ->save('diagram.svg');
  *
  * $markdown = Diagram::fromMermaid($mermaidSource)->toMarkdown();
  * ```
@@ -275,7 +275,7 @@ final class Diagram
 
     /**
      * Returns a copy that renders with $theme when toSvg(), toSvgDocument()
-     * or saveSvg() is given none. Null drops the theme the copy carries.
+     * or save() is given none. Null drops the theme the copy carries.
      */
     public function withTheme(?Theme $theme): self
     {
@@ -317,17 +317,34 @@ final class Diagram
     }
 
     /**
-     * Renders to SVG and writes it to a file.
+     * Writes SVG (.svg), Mermaid (.mmd) or fenced Markdown (.md).
+     * An explicit theme applies only to this export.
+     *
+     * @throws InvalidArgumentException for an unsupported extension or a model Mermaid cannot represent
+     * @throws RuntimeException         if the file cannot be written
+     */
+    public function save(string $path, ?Theme $theme = null): self
+    {
+        $diagram = null === $theme ? $this : $this->withTheme($theme);
+
+        return match (strtolower(pathinfo($path, \PATHINFO_EXTENSION))) {
+            'svg' => $this->writeFile($path, $diagram->toSvg(), 'SVG'),
+            'mmd' => $this->writeFile($path, $diagram->toMermaid(), 'Mermaid'),
+            'md' => $this->writeFile($path, $diagram->toMarkdown(), 'Markdown'),
+            default => throw new InvalidArgumentException(\sprintf('Expected a file ending in .svg, .mmd or .md, got "%s".', $path)),
+        };
+    }
+
+    /**
+     * Writes SVG regardless of the file extension.
+     *
+     * @deprecated Use save() with a .svg path instead.
      *
      * @throws RuntimeException if the file cannot be written
      */
     public function saveSvg(string $path, ?Theme $theme = null): self
     {
-        if (false === @file_put_contents($path, $this->toSvg($theme))) {
-            throw new RuntimeException(\sprintf('Failed to write SVG to file: %s', $path));
-        }
-
-        return $this;
+        return $this->writeFile($path, $this->toSvg($theme), 'SVG');
     }
 
     /**
@@ -354,6 +371,15 @@ final class Diagram
     public function toMermaid(): string
     {
         return $this->withAccessibility($this->withThemeSetting((new MarkdownRenderer())->renderMermaid($this->model)));
+    }
+
+    private function writeFile(string $path, string $contents, string $format): self
+    {
+        if (\strlen($contents) !== @file_put_contents($path, $contents)) {
+            throw new RuntimeException(\sprintf('Failed to write %s to file: %s', $format, $path));
+        }
+
+        return $this;
     }
 
     private static function parsed(Preamble $preamble, string $source, ?ParserInputLimits $limits, bool $strict): self

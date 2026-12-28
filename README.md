@@ -296,7 +296,7 @@ $builder
     ->addClass('success', 'Approved')
     ->style('Review', 'fill:#fef3c7,stroke:#b45309,stroke-width:3px')
     ->diagram()
-    ->saveSvg('order-styled.svg', $theme);
+    ->save('order-styled.svg', $theme);
 ```
 
 <p align="center">
@@ -311,11 +311,18 @@ and [Theming](docs/guides/theming.md) for custom themes and CSS variables.
 
 ## Export
 
-Use `saveSvg()` to write the diagram to a file.
+On `main`, `save()` chooses the format from the filename. Each call returns the
+same diagram, so you can write all three files in one chain.
 
 ```php
-$diagram->saveSvg('order.svg');
+$diagram
+    ->save('order.svg')
+    ->save('order.mmd')
+    ->save('order.md');
 ```
+
+Version 0.8.0 uses `saveSvg('order.svg')` for SVG files. On `main`, `saveSvg()`
+is deprecated. Venn diagrams support SVG output only.
 
 Use `toSvg()` for inline markup or `toSvgDocument()` to combine the drawing
 with other elements in an Atelier SVG document.
