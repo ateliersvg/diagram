@@ -118,10 +118,25 @@ final class FlowchartBuilder
      * endpoint it touches joins the cluster, and a subgraph() call inside it
      * nests. The list form takes node ids that already exist.
      *
-     * @param non-empty-list<string>|\Closure(self): mixed $nodes
+     * The nodeIds argument keeps named calls from 0.8 working.
+     *
+     * @param non-empty-list<string>|(\Closure(self): mixed)|null $nodes
+     * @param non-empty-list<string>|null                         $nodeIds
      */
-    public function subgraph(string $id, string $label, array|\Closure $nodes, ?string $parentId = null, int $depth = 0): self
-    {
+    public function subgraph(
+        string $id,
+        string $label,
+        array|\Closure|null $nodes = null,
+        ?string $parentId = null,
+        int $depth = 0,
+        ?array $nodeIds = null,
+    ): self {
+        if (null !== $nodes && null !== $nodeIds) {
+            throw new InvalidArgumentException('Pass either nodes or nodeIds to subgraph(), not both.');
+        }
+
+        $nodes ??= $nodeIds ?? throw new InvalidArgumentException('Pass nodes or nodeIds to subgraph().');
+
         if (\is_array($nodes)) {
             // Inside a closure, the list form nests in the subgraph being built.
             if (null === $parentId && [] !== $this->open) {
