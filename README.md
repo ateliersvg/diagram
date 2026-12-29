@@ -13,6 +13,9 @@
   <img alt="License" src="https://img.shields.io/badge/License-MIT-7e73ee?labelColor=14141c">
 </p>
 
+Describe states, messages or dependencies in PHP or Mermaid.<br>
+Atelier Diagram lays out the drawing, routes connections and places labels for you.
+
 ```php
 use Atelier\Diagram\Diagram;
 
@@ -24,29 +27,12 @@ echo Diagram::fromMermaid(<<<MERMAID
     ->toSvg();
 ```
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/getting-started-dark.svg">
-    <img src="docs/images/getting-started.svg" width="440" alt="Cart leads to Payment on checkout, then to Receipt">
-  </picture>
-</p>
-
-**[Diagram types](#diagram-types) · [PHP builders](#php-builders) · [Mermaid](#mermaid) ·
+**[Installation](#installation) · [PHP builders](#php-builders) · [Mermaid](#mermaid) ·
 [Themes](#themes) · [Node styles](#node-styles) · [Export](#export)**
-
-## Installation
-
-```bash
-composer require atelier/diagram
-```
-
-Requires PHP 8.3 or later with `ext-mbstring`. Composer installs `atelier/svg` for SVG output
-and `atelier/layout` for geometry.
 
 ## Diagram types
 
-Version 0.8.0 includes 15 PHP builders. Every type except Venn also accepts Mermaid.
-The previews link to examples and include Gantt and Pie from `main`.
+Each of the 17 diagram types has a PHP builder. All except Venn also accept Mermaid.
 
 <table>
   <tr>
@@ -150,7 +136,6 @@ The previews link to examples and include Gantt and Pie from `main`.
     </td>
   </tr>
   <tr>
-    <td align="center" width="33%"><strong>In development</strong><br><sub>Available on main</sub></td>
     <td align="center" valign="top" width="33%">
       <a href="docs/diagrams/gantt-chart.md">
         <strong>Gantt</strong><br>
@@ -163,6 +148,7 @@ The previews link to examples and include Gantt and Pie from `main`.
         <img src="docs/images/pie-chart.svg" width="173" alt="Build time divided among five tasks">
       </a>
     </td>
+    <td align="center"><a href="https://ateliersvg.com/diagram/diagrams/">Browse online</a></td>
   </tr>
 </table>
 
@@ -178,18 +164,27 @@ The previews link to examples and include Gantt and Pie from `main`.
 | [ER](docs/diagrams/er-diagram.md) | entities, attributes and cardinalities | `erDiagram` |
 | [Requirement](docs/diagrams/requirement-diagram.md) | requirements and what satisfies or verifies them | `requirementDiagram` |
 | [C4](docs/diagrams/c4-diagram.md) | people, systems, containers and components | `C4Context`, `C4Container`, `C4Component` |
-| [Architecture](docs/diagrams/architecture-diagram.md) | services and their links, grouped | `architecture` (also `architecture-beta` in development) |
-| [Block](docs/diagrams/block-diagram.md) | blocks on a grid, joined by arrows | `block` (also `block-beta` in development) |
+| [Architecture](docs/diagrams/architecture-diagram.md) | services and their links, grouped | `architecture-beta`, `architecture` |
+| [Block](docs/diagrams/block-diagram.md) | blocks on a grid, joined by arrows | `block-beta`, `block` |
 | [Git graph](docs/diagrams/git-graph.md) | commits, branches and merges | `gitGraph` |
 | [Timeline](docs/diagrams/timeline-diagram.md) | events by period, in sections | `timeline` |
 | [Journey](docs/diagrams/journey-diagram.md) | a user's tasks, each scored | `journey` |
 | [Mindmap](docs/diagrams/mindmap-diagram.md) | ideas branching from one root | `mindmap` |
 | [Venn](docs/diagrams/venn-diagram.md) | how two or three sets overlap | builder only |
 | [Kanban](docs/diagrams/kanban-diagram.md) | cards in columns | `kanban` |
-| [Gantt](docs/diagrams/gantt-chart.md) | tasks on a time axis, with dependencies | `gantt` (development only) |
-| [Pie](docs/diagrams/pie-chart.md) | shares of a whole | `pie` (development only) |
+| [Gantt](docs/diagrams/gantt-chart.md) | tasks on a time axis, with dependencies | `gantt` |
+| [Pie](docs/diagrams/pie-chart.md) | shares of a whole | `pie` |
 
 </details>
+
+## Installation
+
+```bash
+composer require atelier/diagram
+```
+
+Requires PHP 8.3 or later with `ext-mbstring`. Composer installs `atelier/svg` for SVG output
+and `atelier/layout` for geometry.
 
 ## Quick start
 
@@ -206,8 +201,7 @@ $builder = Diagram::state()
     ->transition('Review', 'Approved', 'approve')
     ->final('Approved');
 
-$diagram = Diagram::of($builder->build());
-echo $diagram->toSvg();
+echo $builder->diagram()->toSvg();
 ```
 
 <p align="center">
@@ -216,8 +210,6 @@ echo $diagram->toSvg();
     <img src="docs/images/readme/quick-start-light.svg" width="600" alt="Draft moves to Review, which can return to Draft or proceed to Approved">
   </picture>
 </p>
-
-On `main`, call `$builder->diagram()` to create the diagram directly.
 
 ### Mermaid
 
@@ -272,6 +264,8 @@ Choose a theme when rendering.
 ```php
 use Atelier\Diagram\Theme\Theme;
 
+$diagram = $builder->diagram();
+
 $light = $diagram->toSvg(Theme::default());
 $dark = $diagram->toSvg(Theme::dark());
 $blueprint = $diagram->toSvg(Theme::blueprint());
@@ -282,7 +276,7 @@ The [gallery](docs/gallery.md) shows all five presets on each diagram type.
 
 ### Node styles
 
-On `main`, use the [PHP builder](#php-builders) to highlight **Review** and **Approved**.
+Use the [PHP builder](#php-builders) to highlight **Review** and **Approved**.
 
 ```php
 use Atelier\Diagram\Theme\Theme;
@@ -311,8 +305,8 @@ and [Theming](docs/guides/theming.md) for custom themes and CSS variables.
 
 ## Export
 
-On `main`, `save()` chooses the format from the filename. Each call returns the
-same diagram, so you can write all three files in one chain.
+`save()` selects SVG, Mermaid or Markdown from the file extension. It returns
+the same diagram so you can save several formats in one chain.
 
 ```php
 $diagram
@@ -321,8 +315,7 @@ $diagram
     ->save('order.md');
 ```
 
-Version 0.8.0 uses `saveSvg('order.svg')` for SVG files. On `main`, `saveSvg()`
-is deprecated. Venn diagrams support SVG output only.
+Venn diagrams support SVG output only.
 
 Use `toSvg()` for inline markup or `toSvgDocument()` to combine the drawing
 with other elements in an Atelier SVG document.
@@ -347,7 +340,6 @@ See [Renderers](docs/reference/renderers.md).
 - [Embed an SVG](docs/guides/embedding.md)
 - [Add accessible names and descriptions](docs/guides/accessibility.md)
 - [Handle untrusted Mermaid input](docs/guides/untrusted-input.md)
-- [Upgrade from 0.8.0](UPGRADE.md)
 
 [Full documentation](https://ateliersvg.com/diagram/)
 
