@@ -42,6 +42,37 @@ final class FlowchartBuilderTest extends TestCase
         $this->assertSame(['A', 'B'], $flowchart->subgraphs[1]->nodeIds);
     }
 
+    public function testSubgraphAcceptsTheOriginalNamedArgument(): void
+    {
+        $flowchart = (new FlowchartBuilder())
+            ->node('A')
+            ->node('B')
+            ->subgraph('inner', 'Inner', nodeIds: ['B'], parentId: 'outer', depth: 1)
+            ->subgraph('outer', 'Outer', nodes: ['A', 'B'])
+            ->build();
+
+        $this->assertSame(['B'], $flowchart->subgraphs[0]->nodeIds);
+        $this->assertSame('outer', $flowchart->subgraphs[0]->parentId);
+        $this->assertSame(1, $flowchart->subgraphs[0]->depth);
+        $this->assertSame(['A', 'B'], $flowchart->subgraphs[1]->nodeIds);
+    }
+
+    public function testSubgraphRejectsBothArgumentNames(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('either nodes or nodeIds');
+
+        (new FlowchartBuilder())->subgraph('group', 'Group', nodes: ['A'], nodeIds: ['B']);
+    }
+
+    public function testSubgraphRequiresNodes(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Pass nodes or nodeIds');
+
+        (new FlowchartBuilder())->subgraph('group', 'Group');
+    }
+
     public function testBuilderRejectsEmptyFlowchart(): void
     {
         $this->expectException(InvalidArgumentException::class);
